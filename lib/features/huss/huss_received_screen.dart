@@ -27,8 +27,9 @@ class HussReceivedScreen extends ConsumerWidget {
         child: FutureBuilder<UserProfile?>(
           future: ref.read(profileRepositoryProvider).getProfile(fromUid),
           builder: (context, snap) {
-            if (snap.connectionState != ConnectionState.done)
+            if (snap.connectionState != ConnectionState.done) {
               return const LoadingState();
+            }
             final p = snap.data;
             if (p == null) {
               return const EmptyState(

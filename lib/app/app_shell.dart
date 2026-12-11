@@ -38,6 +38,7 @@ class _AppShellState extends ConsumerState<AppShell>
     _settings = ref.read(appSettingsProvider);
     _settings.addListener(_settingsChanged);
     _startBeating();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _offerUpdate());
     // Idempotent: makes sure the theme plays whichever screen came first.
     unawaited(BackgroundMusic.instance.start());
   }
@@ -54,8 +55,9 @@ class _AppShellState extends ConsumerState<AppShell>
       return; // Not an error worth showing: the Settings row can retry.
     }
     final info = status.available;
-    if (!mounted || info == null || _settings.dismissedUpdate == info.version)
+    if (!mounted || info == null || _settings.dismissedUpdate == info.version) {
       return;
+    }
     final go = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(

@@ -160,8 +160,9 @@ void main() {
         for (var i = 0; i < 3; i++) {
           await tester.pump(const Duration(milliseconds: 500));
           final e = tester.takeException();
-          if (e != null)
+          if (e != null) {
             problems.add('splash: ${e.toString().split('\n').first}');
+          }
         }
         for (var i = 0; i < 10; i++) {
           await tester.pump(const Duration(seconds: 1));

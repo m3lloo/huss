@@ -114,8 +114,9 @@ class AppSettings extends ChangeNotifier {
 
   Future<void> _sync() async {
     final uid = _uid;
-    if (uid == null || _prefs == null)
+    if (uid == null || _prefs == null) {
       return; // no prefs object = test/unconfigured
+    }
     try {
       await FirebaseFirestore.instance.collection('userSettings').doc(uid).set({
         'soundEnabled': soundEnabled,

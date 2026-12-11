@@ -849,8 +849,9 @@ class _HussButtonState extends State<_HussButton>
   void didUpdateWidget(_HussButton old) {
     super.didUpdateWidget(old);
     _syncIdle();
-    if (widget.burst != old.burst && !reducedMotion(context))
+    if (widget.burst != old.burst && !reducedMotion(context)) {
       _burst.forward(from: 0);
+    }
   }
 
   void _syncIdle() {

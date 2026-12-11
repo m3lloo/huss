@@ -521,8 +521,9 @@ class _UpdateRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(updateCheckerProvider).enabled)
+    if (!ref.watch(updateCheckerProvider).enabled) {
       return const SizedBox.shrink();
+    }
     final status = ref.watch(updateStatusProvider);
     final online = isOnline(ref);
     final info = status.value?.available;
@@ -556,16 +557,18 @@ class _UpdateRow extends ConsumerWidget {
       color = AppColors.accent;
       onTap = () async {
         final ok = await downloadUpdate(info);
-        if (!ok && context.mounted)
+        if (!ok && context.mounted) {
           showSnack(context, 'Could not open the download.');
+        }
       };
       trailing = Tag('New', icon: Icons.auto_awesome_rounded);
     } else if (current != null) {
       subtitle = 'Version $current. You are up to date';
     }
-    if (!online && info == null)
+    if (!online && info == null) {
       subtitle =
           '${current == null ? '' : 'Version $current. '}Needs a connection';
+    }
 
     return InfoRow(
       leading: IconBubble(icon, color: color),

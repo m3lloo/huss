@@ -681,8 +681,9 @@ class BlockyCharacterPainter extends CustomPainter {
         final fc = _V((a.x + c.x) / 2, (a.y + c.y) / 2, (a.z + c.z) / 2);
         // Make it point away from the block's centre.
         final out = fc - center;
-        if (n.x * out.x + n.y * out.y + n.z * out.z < 0)
+        if (n.x * out.x + n.y * out.y + n.z * out.z < 0) {
           n = _V(-n.x, -n.y, -n.z);
+        }
         final nl = math.sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
         if (nl == 0) continue;
         final toCam = cam - fc;

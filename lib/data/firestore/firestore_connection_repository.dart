@@ -74,8 +74,9 @@ class FirestoreConnectionRepository implements ConnectionRepository {
     required String myUid,
     required UserProfile target,
   }) async {
-    if (target.uid == myUid)
+    if (target.uid == myUid) {
       throw const AppFailure('That is your own HUSS code.');
+    }
     final id = Connection.pairId(myUid, target.uid);
     final ref = _connections.doc(id);
     var accepted = false;
@@ -198,8 +199,9 @@ class FirestoreConnectionRepository implements ConnectionRepository {
     required String myUid,
     required UserProfile target,
   }) async {
-    if (target.uid == myUid)
+    if (target.uid == myUid) {
       throw const AppFailure('You cannot block yourself.');
+    }
     try {
       final batch = _db.batch()
         ..set(_db.collection('blocks').doc('${myUid}_${target.uid}'), {

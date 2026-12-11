@@ -10,7 +10,6 @@ import '../../domain/models/auth_user.dart';
 import '../../domain/models/avatar_config.dart';
 import '../../core/motion/motion.dart';
 import '../../core/widgets/blocky_character.dart';
-import '../../core/widgets/ui.dart';
 import '../auth/auth_widgets.dart';
 import 'character_builder.dart';
 
@@ -95,8 +94,9 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
         final free = await ref
             .read(profileRepositoryProvider)
             .isUsernameAvailable(name);
-        if (!mounted || Validators.normalizeUsername(_username.text) != name)
+        if (!mounted || Validators.normalizeUsername(_username.text) != name) {
           return;
+        }
         setState(() {
           _checkedName = name;
           _check = free ? _NameCheck.available : _NameCheck.taken;
@@ -111,8 +111,9 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
     final local = Validators.username(v);
     if (local != null) return local;
     final name = Validators.normalizeUsername(v ?? '');
-    if (_check == _NameCheck.taken && _checkedName == name)
+    if (_check == _NameCheck.taken && _checkedName == name) {
       return 'That username is taken';
+    }
     return null;
   }
 
@@ -168,8 +169,9 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
         });
       }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() => _error = 'Something went wrong. Please try again.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

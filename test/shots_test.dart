@@ -1,7 +1,6 @@
 // Renders the real screens with fake data to PNGs in test/goldens/shots, so the
 // design can be reviewed by eye. Run with --update-goldens.
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show Size, SizedBox;
@@ -17,7 +16,8 @@ import 'package:huss/domain/models/auth_user.dart';
 import 'package:huss/domain/models/avatar_config.dart';
 import 'package:huss/domain/models/user_profile.dart';
 import 'package:huss/main.dart';
-import 'package:material_ui/material_ui.dart' show Scaffold, Scrollable, ThemeMode;
+import 'package:material_ui/material_ui.dart'
+    show Scaffold, Scrollable, ThemeMode;
 
 import 'fakes/fakes.dart';
 
@@ -176,7 +176,7 @@ void main() {
         await conns.sendRequest(myUid: p.uid, target: _me);
         await conns.accept(
           myUid: 'u1',
-          connectionId: Connection_pair('u1', p.uid),
+          connectionId: connectionPair('u1', p.uid),
         );
       }
       await conns.sendRequest(myUid: 'u5', target: _me);
@@ -234,12 +234,19 @@ void main() {
         );
       }
       if (dark) {
-        GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/settings');
+        GoRouter.of(tester.element(find.byType(Scaffold).first))
+            .go('/settings');
         await _settle(tester);
-        await tester.drag(find.byType(Scrollable).first, const Offset(0, -3000));
+        await tester.drag(
+          find.byType(Scrollable).first,
+          const Offset(0, -3000),
+        );
         await _settle(tester, 3);
         tester.takeException();
-        await expectLater(find.byType(HussApp), matchesGoldenFile('goldens/shots/settings_bottom.png'));
+        await expectLater(
+          find.byType(HussApp),
+          matchesGoldenFile('goldens/shots/settings_bottom.png'),
+        );
         GoRouter.of(tester.element(find.byType(Scaffold).first))
             .go('/account/edit-profile');
         await _settle(tester);
@@ -305,9 +312,7 @@ void _more() {
         tester.takeException();
         await expectLater(
           find.byType(HussApp),
-          matchesGoldenFile(
-            'goldens/shots/${tag}${r.replaceAll('/', '_')}.png',
-          ),
+          matchesGoldenFile('goldens/shots/$tag${r.replaceAll('/', '_')}.png'),
         );
       }
       await tester.pumpWidget(const SizedBox());
@@ -357,5 +362,5 @@ void _more() {
   });
 }
 
-String Connection_pair(String a, String b) =>
+String connectionPair(String a, String b) =>
     a.compareTo(b) < 0 ? '${a}_$b' : '${b}_$a';

@@ -124,8 +124,9 @@ class _HussReceiverState extends ConsumerState<HussReceiver> {
       );
     }
     if (BackgroundMusic.instance.disabledForTests ||
-        !settings.shouldPlaySound(now))
+        !settings.shouldPlaySound(now)) {
       return;
+    }
     try {
       final player = AudioPlayer(
         playerId: 'huss_alert_${DateTime.now().microsecondsSinceEpoch}',

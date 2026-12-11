@@ -38,8 +38,9 @@ class PushGateway {
             body: jsonEncode(payload),
           )
           .timeout(const Duration(seconds: 8));
-      if (res.statusCode != 200)
+      if (res.statusCode != 200) {
         debugPrint('HUSS push gateway: ${res.statusCode}');
+      }
     } catch (e) {
       debugPrint('HUSS push gateway failed: $e');
     }

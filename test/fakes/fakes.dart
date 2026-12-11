@@ -211,15 +211,18 @@ class FakeConnectionRepository implements ConnectionRepository {
     required String myUid,
     required UserProfile target,
   }) async {
-    if (target.uid == myUid)
+    if (target.uid == myUid) {
       throw const AppFailure('That is your own HUSS code.');
+    }
     final id = Connection.pairId(myUid, target.uid);
     final existing = _links[id];
     if (existing != null) {
-      if (existing.accepted)
+      if (existing.accepted) {
         throw const AppFailure('You are already connected.');
-      if (existing.requester == myUid)
+      }
+      if (existing.requester == myUid) {
         throw const AppFailure('You already sent them a request.');
+      }
       existing.accepted = true;
     } else {
       _links[id] = _Link([myUid, target.uid], myUid);
@@ -233,8 +236,9 @@ class FakeConnectionRepository implements ConnectionRepository {
     required String connectionId,
   }) async {
     final l = _links[connectionId]!;
-    if (l.requester == myUid)
+    if (l.requester == myUid) {
       throw const AppFailure('You do not have permission to do that.');
+    }
     l.accepted = true;
     _changes.add(null);
   }
@@ -348,8 +352,9 @@ class FakeHussRepository implements HussRepository {
               e.at.day == today.day,
         )
         .length;
-    if (sentToday >= hussDailyLimit)
+    if (sentToday >= hussDailyLimit) {
       throw const AppFailure('You reached today\'s HUSS limit.');
+    }
     final blocked = _connections.isBlocked(toUid, myUid);
     if (!linked || tooSoon || blocked) throw const AppFailure('WAIT A LITTLE!');
     final e = (id: key, from: myUid, to: toUid, at: _now());

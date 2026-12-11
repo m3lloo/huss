@@ -62,8 +62,9 @@ class NotificationSettingsScreen extends ConsumerWidget {
             : 'Notifications are on',
       );
     } catch (_) {
-      if (context.mounted)
+      if (context.mounted) {
         showSnack(context, 'Could not check notification permission.');
+      }
     }
   }
 

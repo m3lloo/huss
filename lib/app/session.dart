@@ -95,8 +95,9 @@ class SessionController extends ChangeNotifier {
     if (_status != SessionStatus.loading) return;
     final done = Completer<void>();
     void check() {
-      if (_status != SessionStatus.loading && !done.isCompleted)
+      if (_status != SessionStatus.loading && !done.isCompleted) {
         done.complete();
+      }
     }
 
     addListener(check);

@@ -74,8 +74,9 @@ class PrivacyScreen extends ConsumerWidget {
     } on AppFailure catch (e) {
       if (context.mounted) showSnack(context, e.message);
     } catch (_) {
-      if (context.mounted)
+      if (context.mounted) {
         showSnack(context, 'Something went wrong. Please try again.');
+      }
     }
   }
 

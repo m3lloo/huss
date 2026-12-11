@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -8,7 +7,6 @@ import 'package:huss/core/theme/app_colors.dart';
 import 'package:huss/core/widgets/blocky_character.dart';
 import 'package:huss/domain/models/avatar_config.dart';
 import 'package:material_ui/material_ui.dart' hide Colors;
-import 'package:material_ui/material_ui.dart' as m show Colors;
 
 /// These render PNGs for design review. Run with SHOTS=1.
 final _skip = Platform.environment['SHOTS'] == null;

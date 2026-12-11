@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/motion/motion.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/blocky_character.dart';
-import '../../core/widgets/ui.dart';
 import '../../domain/models/avatar_config.dart';
 
 enum _Cat {

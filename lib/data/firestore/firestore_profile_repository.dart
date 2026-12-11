@@ -51,8 +51,9 @@ class FirestoreProfileRepository implements ProfileRepository {
     // Lists ask for the same few profiles over and over, so keep them for a
     // short while instead of reading Firestore each time.
     final hit = _cache[uid];
-    if (hit != null && DateTime.now().difference(hit.at) < _cacheFor)
+    if (hit != null && DateTime.now().difference(hit.at) < _cacheFor) {
       return hit.profile;
+    }
     try {
       final s = await _user(uid).get();
       if (!s.exists) return null;

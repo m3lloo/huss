@@ -115,8 +115,9 @@ class _FadingBranchesState extends State<FadingBranches> {
                 duration: reduce ? Duration.zero : Motion.base,
                 curve: Motion.curve,
                 onEnd: () {
-                  if (_leaving != null && mounted)
+                  if (_leaving != null && mounted) {
                     setState(() => _leaving = null);
+                  }
                 },
                 child: TickerMode(
                   enabled: i == widget.currentIndex,
