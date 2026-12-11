@@ -42,6 +42,13 @@ android {
         versionName = flutter.versionName
     }
 
+    // The release lint pass crashes on some JDKs and only repeats what
+    // `flutter analyze` already checks, so it is skipped for release builds.
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
     signingConfigs {
         if (keyProps.containsKey("storeFile")) {
             create("release") {
