@@ -3,7 +3,7 @@
 Versions follow `MAJOR.MINOR.PATCH+BUILD` in `pubspec.yaml`. Bump the build number
 (`+N`) on every build you install, and the version when features change.
 
-## Redesign
+## 1.0.1+2 - Redesign
 
 - Fresh open layout (no boxed cards): big display type, hairline rows, colour fields. New fonts: Bricolage Grotesque (display) and Plus Jakarta Sans (body).
 - Light, dark and automatic theme, plus 8 accent colours chosen in Settings and applied live.
