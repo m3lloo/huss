@@ -81,14 +81,15 @@ Update downloads the APK, and Android's installer finishes the job. The reposito
 4. For Google sign-in, add the key's SHA-1 in Firebase console > Project settings > your Android app,
    then download the new `google-services.json`, put it in `android/app/`, and update the `GOOGLE_SERVICES_JSON` secret.
 
-**Publishing a version**
+**Publishing a version (automatic)**
 
-1. Add a line to `CHANGELOG.md`, bump `version:` in `pubspec.yaml` (for example `1.0.1+2`), commit and push.
-2. `git tag v1.0.1 && git push origin v1.0.1`
+1. Add a line to `CHANGELOG.md` and bump `version:` in `pubspec.yaml` (for example `1.0.2+3`).
+2. Commit and push to `main`. That is all.
 
-The **Release** workflow runs analyze and tests, builds `huss-v1.0.1.apk` with the version from the tag,
-and publishes it with generated notes. The **CI** workflow checks every push and pull request
-(analyze, tests, Firestore rules in the emulator).
+When **CI** passes on `main`, the **Release** workflow reads the version from `pubspec.yaml`. If there is
+no release for it yet, it builds `huss-v1.0.2.apk` (signed), creates the `v1.0.2` tag and publishes the
+release with generated notes. Pushes that do not change the version just run CI. You can also push a
+`v*` tag by hand or run the workflow manually from the Actions tab.
 
 The key never enters the repository: `android/key.properties`, `*.jks`, `google-services.json` and
 service-account keys are git-ignored and only reach CI through the secrets.
