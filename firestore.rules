@@ -1,0 +1,331 @@
+rules_version = '2';
+
+// Phase 2: accounts, usernames and HUSS codes.
+//
+// Everything is denied unless a rule below allows it. Usernames and codes are
+// reserved in their own documents so uniqueness is enforced by the database
+// (a document id can only exist once), and each reservation must be written in
+// the same transaction as the profile that uses it (checked with getAfter).
+//
+// Connections, HUSS events and device tokens get their rules in later phases.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function optInt(a, k, n) {
+      return !(k in a) || (a[k] is int && a[k] >= 0 && a[k] < n);
+    }
+
+    function validAvatar(a) {
+      return a is map
+        && a.keys().hasOnly(['skin', 'hair', 'hairColor', 'shirt', 'pants', 'accessory',
+                             'body', 'face', 'top', 'bottom', 'shoes'])
+        && a.skin is int && a.skin >= 0 && a.skin < 8
+        && a.hair is int && a.hair >= 0 && a.hair < 10
+        && a.hairColor is int && a.hairColor >= 0 && a.hairColor < 10
+        && a.shirt is int && a.shirt >= 0 && a.shirt < 12
+        && a.pants is int && a.pants >= 0 && a.pants < 8
+        && a.accessory is int && a.accessory >= 0 && a.accessory < 8
+        && optInt(a, 'body', 3) && optInt(a, 'face', 6) && optInt(a, 'top', 6)
+        && optInt(a, 'bottom', 4) && optInt(a, 'shoes', 4);
+    }
+
+    function validProfileFields(d) {
+      return d.displayName is string
+        && d.displayName.size() >= 1 && d.displayName.size() <= 30
+        && d.status is string && d.status.size() <= 60
+        && validAvatar(d.avatar);
+    }
+
+    // username -> uid. Create once, only for yourself, only alongside the
+    // profile that claims it. Can be read one at a time to check availability,
+    // never listed.
+    match /usernames/{name} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if isOwner(request.resource.data.uid)
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && name.matches('^[a-z0-9_]{3,20}$')
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.username == name;
+      allow update: if false;
+      allow delete: if isOwner(resource.data.uid);
+    }
+
+    // HUSS code -> uid. Same shape as usernames. A code can be replaced: the
+    // new one is created and the old one deleted in one transaction.
+    match /userCodes/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if isOwner(request.resource.data.uid)
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && code.matches('^[1-9][0-9]{5}$')
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.hussCode == code;
+      allow update: if false;
+      allow delete: if isOwner(resource.data.uid);
+    }
+
+    // Public profile. No email, no device tokens. Signed-in users can read a
+    // profile by uid (needed to show connections); nobody can list them.
+    match /users/{uid} {
+      allow get: if signedIn();
+      allow list: if false;
+
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(
+          ['uid', 'username', 'displayName', 'status', 'hussCode', 'avatar',
+           'isActive', 'createdAt', 'updatedAt'])
+        && request.resource.data.uid == uid
+        && request.resource.data.username is string
+        && request.resource.data.username.matches('^[a-z0-9_]{3,20}$')
+        && request.resource.data.hussCode is string
+        && request.resource.data.hussCode.matches('^[1-9][0-9]{5}$')
+        && request.resource.data.isActive == true
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && validProfileFields(request.resource.data)
+        // The username and code must be reserved to this user in the same write.
+        && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid
+        && getAfter(/databases/$(database)/documents/userCodes/$(request.resource.data.hussCode)).data.uid == uid;
+
+      // Owner edits: identity fields are frozen, a new code must be reserved
+      // in the same write.
+      allow update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(
+          ['uid', 'username', 'displayName', 'status', 'hussCode', 'avatar',
+           'isActive', 'createdAt', 'updatedAt'])
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.username == resource.data.username
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.isActive is bool
+        && request.resource.data.hussCode is string
+        && request.resource.data.hussCode.matches('^[1-9][0-9]{5}$')
+        && validProfileFields(request.resource.data)
+        && (request.resource.data.hussCode == resource.data.hussCode
+            || getAfter(/databases/$(database)/documents/userCodes/$(request.resource.data.hussCode)).data.uid == uid);
+
+      // Account deletion removes the profile (after re-authentication in the app).
+      allow delete: if isOwner(uid);
+    }
+
+    // Connection between two users. The id is `smallerUid_largerUid`, so a pair
+    // can only have one document. Only the two members can see it. The
+    // requester creates it pending; only the other member can accept it; either
+    // member can delete it (decline, cancel or remove).
+    match /connections/{id} {
+      // `resource == null` lets the app check "does a link already exist?"
+      // before creating one; a missing document reveals nothing.
+      allow get: if signedIn()
+        && (resource == null || request.auth.uid in resource.data.members);
+      allow list: if signedIn() && request.auth.uid in resource.data.members;
+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(
+          ['members', 'requesterId', 'status', 'createdAt', 'updatedAt'])
+        && request.resource.data.members is list
+        && request.resource.data.members.size() == 2
+        && request.resource.data.members[0] < request.resource.data.members[1]
+        && id == request.resource.data.members[0] + '_' + request.resource.data.members[1]
+        && request.auth.uid in request.resource.data.members
+        && request.resource.data.requesterId == request.auth.uid
+        && !exists(/databases/$(database)/documents/blocks/$(request.resource.data.members.removeAll([request.auth.uid])[0] + '_' + request.auth.uid))
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if signedIn()
+        && request.auth.uid in resource.data.members
+        && request.auth.uid != resource.data.requesterId
+        && resource.data.status == 'pending'
+        && request.resource.data.status == 'accepted'
+        && request.resource.data.members == resource.data.members
+        && request.resource.data.requesterId == resource.data.requesterId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if signedIn() && request.auth.uid in resource.data.members;
+    }
+
+    // Whole days since 1970 (UTC), from the server clock.
+    function today() {
+      return math.floor(request.time.toMillis() / 86400000);
+    }
+
+    function pairOf(a, b) {
+      return a < b ? a + '_' + b : b + '_' + a;
+    }
+
+    // A HUSS. Created only by the sender, only to someone they are connected
+    // to, and only together with a cooldown marker for that pair (same write).
+    // Events are never edited or deleted. Only the two people can read them.
+    match /huss/{id} {
+      allow get, list: if signedIn()
+        && (request.auth.uid == resource.data.from || request.auth.uid == resource.data.to);
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['from', 'to', 'createdAt'])
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to is string
+        && request.resource.data.to != request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && get(/databases/$(database)/documents/connections/$(pairOf(request.auth.uid, request.resource.data.to))).data.status == 'accepted'
+        && !exists(/databases/$(database)/documents/blocks/$(request.resource.data.to + '_' + request.auth.uid))
+        && getAfter(/databases/$(database)/documents/hussCooldowns/$(request.auth.uid + '_' + request.resource.data.to)).data.lastAt == request.time
+        // Daily cap: the same write must raise today's counter by exactly one.
+        && getAfter(/databases/$(database)/documents/hussQuota/$(request.auth.uid)).data.day == today()
+        && getAfter(/databases/$(database)/documents/hussQuota/$(request.auth.uid)).data.count ==
+           (exists(/databases/$(database)/documents/hussQuota/$(request.auth.uid))
+              && get(/databases/$(database)/documents/hussQuota/$(request.auth.uid)).data.day == today()
+            ? get(/databases/$(database)/documents/hussQuota/$(request.auth.uid)).data.count + 1
+            : 1);
+      allow update, delete: if false;
+    }
+
+    // How many HUSSes I sent today (UTC day). Raised by exactly one with every
+    // HUSS and capped at 300 a day, so a modified app cannot flood people.
+    match /hussQuota/{uid} {
+      allow get: if isOwner(uid);
+      allow list: if false;
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['day', 'count'])
+        && request.resource.data.day == today()
+        && request.resource.data.count is int
+        && request.resource.data.count >= 1
+        && request.resource.data.count <= 300
+        && request.resource.data.count ==
+           (resource != null && resource.data.day == today() ? resource.data.count + 1 : 1);
+      allow delete: if false;
+    }
+
+    // Last HUSS time per (sender, recipient). The 10 second gap is enforced
+    // here, so a modified app cannot spam someone.
+    match /hussCooldowns/{pair} {
+      allow read: if false;
+      allow create: if signedIn()
+        && pair.matches('^' + request.auth.uid + '_.+$')
+        && request.resource.data.keys().hasOnly(['lastAt'])
+        && request.resource.data.lastAt == request.time;
+      allow update: if signedIn()
+        && pair.matches('^' + request.auth.uid + '_.+$')
+        && request.resource.data.keys().hasOnly(['lastAt'])
+        && request.resource.data.lastAt == request.time
+        && request.time >= resource.data.lastAt + duration.value(10, 's');
+      allow delete: if false;
+    }
+
+    // QR invites: a random, short-lived token that points at its owner. The QR
+    // holds only the token (no credentials, no push tokens). The rules refuse to
+    // read an expired token and to create one that lives more than 15 minutes.
+    match /invites/{token} {
+      allow get: if signedIn() && resource.data.expiresAt > request.time;
+      allow list: if false;
+      allow create: if signedIn()
+        && token.matches('^[A-Za-z0-9]{24,40}$')
+        && request.resource.data.keys().hasOnly(['uid', 'expiresAt', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.expiresAt > request.time
+        && request.resource.data.expiresAt <= request.time + duration.value(15, 'm');
+      allow update: if false;
+      allow delete: if signedIn() && request.auth.uid == resource.data.uid;
+    }
+
+    // Blocks: `blocker_blocked`. Only the blocker can see or change them. The
+    // blocked person is simply refused (they cannot tell why) because the
+    // HUSS and connection rules check that a block does not exist.
+    match /blocks/{id} {
+      allow get, list: if signedIn() && request.auth.uid == resource.data.blocker;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['blocker', 'blocked', 'createdAt'])
+        && request.resource.data.blocker == request.auth.uid
+        && request.resource.data.blocked is string
+        && request.resource.data.blocked != request.auth.uid
+        && id == request.auth.uid + '_' + request.resource.data.blocked
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if signedIn() && request.auth.uid == resource.data.blocker;
+    }
+
+    // Notification preferences. The push worker reads them (admin access) to
+    // send a silent notification when sound is off or quiet hours apply.
+    match /userSettings/{uid} {
+      allow get: if isOwner(uid);
+      allow list: if false;
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(
+          ['soundEnabled', 'vibrationEnabled', 'quietEnabled', 'quietStart', 'quietEnd',
+           'tzOffset', 'updatedAt'])
+        && request.resource.data.soundEnabled is bool
+        && request.resource.data.vibrationEnabled is bool
+        && request.resource.data.quietEnabled is bool
+        && request.resource.data.quietStart is int
+        && request.resource.data.quietStart >= 0 && request.resource.data.quietStart < 1440
+        && request.resource.data.quietEnd is int
+        && request.resource.data.quietEnd >= 0 && request.resource.data.quietEnd < 1440
+        && request.resource.data.tzOffset is int
+        && request.resource.data.tzOffset >= -840 && request.resource.data.tzOffset <= 840
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isOwner(uid);
+    }
+
+    // Reactions to a HUSS (HUSS BACK!, laugh, eyes, fire, BRUH). Only between
+    // connected people, never after a block, and never edited.
+    match /reactions/{id} {
+      allow get, list: if signedIn()
+        && (request.auth.uid == resource.data.from || request.auth.uid == resource.data.to);
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['from', 'to', 'hussId', 'emoji', 'createdAt'])
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to is string
+        && request.resource.data.to != request.auth.uid
+        && request.resource.data.hussId is string
+        && id == request.resource.data.hussId + '_' + request.auth.uid
+        && get(/databases/$(database)/documents/huss/$(request.resource.data.hussId)).data.to == request.auth.uid
+        && get(/databases/$(database)/documents/huss/$(request.resource.data.hussId)).data.from == request.resource.data.to
+        && request.resource.data.emoji in ['huss_back', 'laugh', 'eyes', 'fire', 'bruh']
+        && request.resource.data.createdAt == request.time
+        && get(/databases/$(database)/documents/connections/$(pairOf(request.auth.uid, request.resource.data.to))).data.status == 'accepted'
+        && !exists(/databases/$(database)/documents/blocks/$(request.resource.data.to + '_' + request.auth.uid));
+      allow update, delete: if false;
+    }
+
+    // Who has the app open. Written only by the owner (the app reports every
+    // 45 seconds while it is open), readable only by accepted connections and
+    // never listed. `hidden` lets someone opt out of sharing.
+    match /presence/{uid} {
+      allow get: if isOwner(uid)
+        || (signedIn()
+            && get(/databases/$(database)/documents/connections/$(pairOf(request.auth.uid, uid))).data.status == 'accepted');
+      allow list: if false;
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['online', 'hidden', 'lastSeen'])
+        && request.resource.data.online is bool
+        && request.resource.data.hidden is bool
+        && request.resource.data.lastSeen == request.time;
+      allow delete: if isOwner(uid);
+    }
+
+    // FCM tokens of the signed-in user's devices. The owner can register,
+    // refresh and remove them but can never read them back. Only the push
+    // gateway (admin credentials) reads them to deliver a notification.
+    match /userDevices/{uid}/tokens/{token} {
+      allow read: if false;
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['token', 'platform', 'updatedAt'])
+        && request.resource.data.token == token
+        && request.resource.data.platform == 'android'
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isOwner(uid);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

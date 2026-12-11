@@ -1,0 +1,136 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../app/router.dart';
+import '../../app/session.dart';
+import '../../core/settings/app_settings.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/widgets/offline_banner.dart';
+
+import '../../domain/models/auth_user.dart';
+import '../../core/widgets/ui.dart';
+import 'sub_screen.dart';
+
+class PrivacyScreen extends ConsumerWidget {
+  const PrivacyScreen({super.key});
+
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    final user = ref.read(sessionProvider).user;
+    final password = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete your account?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'This permanently removes your profile, username, HUSS code, connections, blocks '
+              'and settings. HUSSes you already sent stay in the other person\'s history without '
+              'your name. This cannot be undone.',
+            ),
+            if (user?.hasPassword ?? true) ...[
+              const SizedBox(height: 16),
+              TextField(
+                controller: password,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Confirm your password',
+                ),
+              ),
+            ] else ...[
+              const SizedBox(height: 16),
+              const Text(
+                'You will be asked to sign in with Google again to confirm.',
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep my account'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 48),
+              backgroundColor: AppColors.error,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete forever'),
+          ),
+        ],
+      ),
+    );
+    final pw = password.text;
+    password.dispose();
+    if (ok != true || !context.mounted) return;
+    try {
+      await ref.read(authRepositoryProvider).deleteAccount(password: pw);
+      // The session notices the sign-out and the router returns to Welcome.
+    } on AppFailure catch (e) {
+      if (context.mounted) showSnack(context, e.message);
+    } catch (_) {
+      if (context.mounted)
+        showSnack(context, 'Something went wrong. Please try again.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return SubScreen(
+      title: 'Privacy',
+      children: [
+        const SectionLabel('Who can reach you'),
+        InfoRow(
+          leading: const IconBubble(Icons.lock_rounded),
+          title: 'Only people you accept',
+          subtitle: 'Nobody can HUSS you unless you are connected. Your email is never shown to anyone.',
+        ),
+        ListenableBuilder(
+          listenable: ref.watch(appSettingsProvider),
+          builder: (context, _) {
+            final settings = ref.read(appSettingsProvider);
+            return InfoRow(
+              leading: const IconBubble(Icons.visibility_rounded),
+              title: 'Show when I am online',
+              subtitle: settings.showOnline
+                  ? 'Friends see a green dot while the app is open, and how long ago you were last here.'
+                  : 'Friends cannot tell if you are online. You will not see theirs either.',
+              trailing: LabeledSwitch(
+                label: 'Show when I am online',
+                value: settings.showOnline,
+                onChanged: settings.setShowOnline,
+              ),
+              onTap: () => settings.setShowOnline(!settings.showOnline),
+            );
+          },
+        ),
+        InfoRow(
+          leading: IconBubble(Icons.block_rounded, color: AppColors.textMuted),
+          title: 'Blocked people',
+          trailing: chevron,
+          divider: false,
+          onTap: () => context.push(Routes.blocked),
+        ),
+        const SectionLabel('Your data'),
+        InfoRow(
+          leading: IconBubble(
+            Icons.delete_forever_rounded,
+            color: AppColors.error,
+          ),
+          title: 'Delete my account',
+          titleColor: AppColors.error,
+          subtitle: isOnline(ref)
+              ? 'Removes your profile, connections and settings for good'
+              : 'Needs a connection',
+          divider: false,
+          onTap: isOnline(ref) ? () => _delete(context, ref) : null,
+        ),
+      ],
+    );
+  }
+}

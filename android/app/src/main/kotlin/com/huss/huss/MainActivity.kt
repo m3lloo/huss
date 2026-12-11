@@ -1,0 +1,65 @@
+package com.huss.huss
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.ContentResolver
+import android.media.AudioAttributes
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+
+class MainActivity : FlutterActivity() {
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        WidgetBridge.register(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        createHussChannel()
+    }
+
+    // The HUSS ALERTS channel carries the HUSS HUSS HUSS sound. On Android 8+
+    // the sound belongs to the channel, so it must exist before a push arrives.
+    // Bump the id suffix (v1 -> v2) when the sound changes: a channel's sound
+    // cannot be edited after creation.
+    private fun createHussChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val sound = Uri.parse(
+            "${ContentResolver.SCHEME_ANDROID_RESOURCE}://$packageName/raw/huss_notification"
+        )
+        val channel = NotificationChannel(
+            "huss_alerts_v1", "HUSS ALERTS", NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Someone HUSSed you"
+            enableVibration(true)
+            setSound(
+                sound,
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            )
+        }
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(channel)
+
+        // Same alert with no sound or vibration: used when the person muted
+        // HUSS or quiet hours apply, so the HUSS still arrives, silently.
+        manager.createNotificationChannel(
+            NotificationChannel("huss_silent_v1", "HUSS (silent)", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "HUSSes while sound is off or during quiet hours"
+                setSound(null, null)
+                enableVibration(false)
+            }
+        )
+        // Connection requests and acceptances: normal system sound.
+        manager.createNotificationChannel(
+            NotificationChannel("huss_social_v1", "Connections", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Connection requests and acceptances"
+            }
+        )
+    }
+}

@@ -1,0 +1,591 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/motion/motion.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/widgets/blocky_character.dart';
+import '../../core/widgets/ui.dart';
+import '../../domain/models/avatar_config.dart';
+
+enum _Cat {
+  body('Body', Icons.accessibility_new_rounded),
+  hair('Hair', Icons.face_retouching_natural_rounded),
+  face('Face', Icons.mood_rounded),
+  top('Top', Icons.checkroom_rounded),
+  bottom('Bottom', Icons.straighten_rounded),
+  shoes('Shoes', Icons.snowshoeing_rounded),
+  extras('Extras', Icons.auto_awesome_rounded);
+
+  const _Cat(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
+
+/// A turntable preview plus tabs for every part of the character: body type,
+/// skin, hair, face, top, bottom, shoes and extras.
+class CharacterBuilder extends StatefulWidget {
+  const CharacterBuilder({
+    super.key,
+    required this.config,
+    required this.onChanged,
+  });
+
+  final AvatarConfig config;
+  final ValueChanged<AvatarConfig> onChanged;
+
+  @override
+  State<CharacterBuilder> createState() => _CharacterBuilderState();
+}
+
+class _CharacterBuilderState extends State<CharacterBuilder> {
+  _Cat _cat = _Cat.body;
+
+  AvatarConfig get c => widget.config;
+  void _set(AvatarConfig n) {
+    HapticFeedback.selectionClick();
+    widget.onChanged(n);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          height: 300,
+          width: double.infinity,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      radius: 0.5,
+                      colors: [
+                        AppColors.accent.withValues(
+                          alpha: AppPalette.current.dark ? 0.26 : 0.2,
+                        ),
+                        AppColors.accent.withValues(alpha: 0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              IdleBlockyCharacter(height: 280, config: c, interactive: true),
+              Positioned(
+                top: 0,
+                right: 0,
+                child: Column(
+                  children: [
+                    IconButton.filledTonal(
+                      tooltip: 'Randomize character',
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        backgroundColor: AppColors.surface,
+                        foregroundColor: AppColors.text,
+                      ),
+                      onPressed: () =>
+                          _set(AvatarConfig.random().copyWith(body: c.body)),
+                      icon: const Icon(Icons.casino_rounded),
+                    ),
+                  ],
+                ),
+              ),
+              Positioned(
+                bottom: 0,
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.swipe_rounded,
+                      size: 16,
+                      color: AppColors.textMuted,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Drag to turn around',
+                      style: TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 52,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: _Cat.values.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, i) {
+              final k = _Cat.values[i];
+              final on = k == _cat;
+              return Semantics(
+                button: true,
+                selected: on,
+                label: k.label,
+                child: GestureDetector(
+                  onTap: () => setState(() => _cat = k),
+                  child: AnimatedContainer(
+                    duration: reducedMotion(context)
+                        ? Duration.zero
+                        : Motion.base,
+                    curve: Motion.curve,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    decoration: BoxDecoration(
+                      color: on ? AppColors.accent : AppColors.surface,
+                      borderRadius: BorderRadius.circular(28),
+                    ),
+                    child: ExcludeSemantics(
+                      child: Row(
+                        children: [
+                          Icon(
+                            k.icon,
+                            size: 20,
+                            color: on
+                                ? AppColors.onAccent
+                                : AppColors.textMuted,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            k.label,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: on ? AppColors.onAccent : AppColors.text,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 16),
+        AnimatedSwitcher(
+          duration: reducedMotion(context) ? Duration.zero : Motion.quick,
+          child: KeyedSubtree(key: ValueKey(_cat), child: _panel()),
+        ),
+      ],
+    );
+  }
+
+  Widget _panel() {
+    switch (_cat) {
+      case _Cat.body:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _Label('I am a'),
+            Row(
+              children: [
+                for (var i = 0; i < AvatarConfig.bodyCount; i++) ...[
+                  if (i > 0) const SizedBox(width: 10),
+                  Expanded(
+                    child: _BodyChoice(
+                      label: AvatarConfig.bodyNames[i],
+                      icon: const [
+                        Icons.male_rounded,
+                        Icons.female_rounded,
+                        Icons.transgender_rounded,
+                      ][i],
+                      selected: c.body == i,
+                      onTap: () => _set(c.copyWith(body: i)),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 18),
+            _Label('Skin'),
+            _Swatches(
+              colors: AvatarConfig.skinTones,
+              selected: c.skin,
+              onSelected: (i) => _set(c.copyWith(skin: i)),
+              label: 'Skin',
+            ),
+          ],
+        );
+      case _Cat.hair:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _Label('Style'),
+            _Options(
+              count: AvatarConfig.hairStyleCount,
+              names: AvatarConfig.hairStyleNames,
+              selected: c.hair,
+              variant: (i) => c.copyWith(hair: i),
+              onSelected: _set,
+              base: c,
+            ),
+            if (c.hair != 3) ...[
+              const SizedBox(height: 18),
+              _Label('Colour'),
+              _Swatches(
+                colors: AvatarConfig.hairColors,
+                selected: c.hairColor,
+                onSelected: (i) => _set(c.copyWith(hairColor: i)),
+                label: 'Hair colour',
+              ),
+            ],
+          ],
+        );
+      case _Cat.face:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _Label('Expression'),
+            _Options(
+              count: AvatarConfig.faceCount,
+              names: AvatarConfig.faceNames,
+              selected: c.face,
+              variant: (i) => c.copyWith(face: i),
+              onSelected: _set,
+              base: c,
+            ),
+          ],
+        );
+      case _Cat.top:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _Label('Style'),
+            _Options(
+              count: AvatarConfig.topCount,
+              names: AvatarConfig.topNames,
+              selected: c.top,
+              variant: (i) => c.copyWith(top: i),
+              onSelected: _set,
+              base: c,
+              torso: true,
+            ),
+            const SizedBox(height: 18),
+            _Label('Colour'),
+            _Swatches(
+              colors: AvatarConfig.shirtColors,
+              selected: c.shirt,
+              onSelected: (i) => _set(c.copyWith(shirt: i)),
+              label: 'Top colour',
+            ),
+          ],
+        );
+      case _Cat.bottom:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _Label('Style'),
+            _Options(
+              count: AvatarConfig.bottomCount,
+              names: AvatarConfig.bottomNames,
+              selected: c.bottom,
+              variant: (i) => c.copyWith(bottom: i),
+              onSelected: _set,
+              base: c,
+              full: true,
+            ),
+            const SizedBox(height: 18),
+            _Label('Colour'),
+            _Swatches(
+              colors: AvatarConfig.pantsColors,
+              selected: c.pants,
+              onSelected: (i) => _set(c.copyWith(pants: i)),
+              label: 'Bottom colour',
+            ),
+            if (c.top == 5)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(
+                  'Dresses cover the bottom. Pick another top to show it.',
+                  style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                ),
+              ),
+          ],
+        );
+      case _Cat.shoes:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _Label('Style'),
+            _Options(
+              count: AvatarConfig.shoeCount,
+              names: AvatarConfig.shoeNames,
+              selected: c.shoes,
+              variant: (i) => c.copyWith(shoes: i),
+              onSelected: _set,
+              base: c,
+              full: true,
+            ),
+          ],
+        );
+      case _Cat.extras:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _Label('Hats, glasses and more'),
+            _Options(
+              count: AvatarConfig.accessoryCount,
+              names: AvatarConfig.accessoryNames,
+              selected: c.accessory,
+              variant: (i) => c.copyWith(accessory: i),
+              onSelected: _set,
+              base: c,
+            ),
+          ],
+        );
+    }
+  }
+}
+
+class _Label extends StatelessWidget {
+  const _Label(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Text(
+      text.toUpperCase(),
+      style: TextStyle(
+        color: AppColors.textMuted,
+        fontSize: 12,
+        fontWeight: FontWeight.w800,
+        letterSpacing: 1.4,
+      ),
+    ),
+  );
+}
+
+class _BodyChoice extends StatelessWidget {
+  const _BodyChoice({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: Motion.base,
+          curve: Motion.curve,
+          constraints: const BoxConstraints(minHeight: 84),
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.accent : AppColors.surface,
+            borderRadius: BorderRadius.circular(26),
+          ),
+          child: ExcludeSemantics(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icon,
+                  size: 30,
+                  color: selected ? AppColors.onAccent : AppColors.textMuted,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: selected ? AppColors.onAccent : AppColors.text,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Visual choices: each option is drawn on the character being built.
+class _Options extends StatelessWidget {
+  const _Options({
+    required this.count,
+    required this.names,
+    required this.selected,
+    required this.variant,
+    required this.onSelected,
+    required this.base,
+    this.full = false,
+    this.torso = false,
+  });
+
+  final int count;
+  final List<String> names;
+  final int selected;
+  final AvatarConfig Function(int) variant;
+  final ValueChanged<AvatarConfig> onSelected;
+  final AvatarConfig base;
+
+  /// Show the whole body (for bottoms and shoes) instead of the head.
+  final bool full;
+
+  /// Show head and torso.
+  final bool torso;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 6,
+      runSpacing: 10,
+      children: [
+        for (var i = 0; i < count; i++)
+          Semantics(
+            button: true,
+            selected: i == selected,
+            label: names[i],
+            child: GestureDetector(
+              onTap: () => onSelected(variant(i)),
+              child: SizedBox(
+                width: 80,
+                child: ExcludeSemantics(
+                  child: Column(
+                    children: [
+                      if (full)
+                        AnimatedContainer(
+                          duration: Motion.base,
+                          width: 72,
+                          height: 96,
+                          decoration: BoxDecoration(
+                            color: i == selected
+                                ? AppColors.accentSoft
+                                : AppColors.surface,
+                            borderRadius: BorderRadius.circular(22),
+                            border: Border.all(
+                              color: i == selected
+                                  ? AppColors.accent
+                                  : Colors.transparent,
+                              width: 2.5,
+                            ),
+                          ),
+                          child: Center(
+                            child: IdleBlockyCharacter(
+                              height: 90,
+                              config: variant(i),
+                              animate: false,
+                            ),
+                          ),
+                        )
+                      else
+                        AvatarBadge(
+                          config: variant(i),
+                          size: 72,
+                          ring: i == selected,
+                          crop: !torso,
+                        ),
+                      const SizedBox(height: 4),
+                      Text(
+                        names[i],
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: i == selected
+                              ? FontWeight.w800
+                              : FontWeight.w600,
+                          color: i == selected
+                              ? AppColors.text
+                              : AppColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _Swatches extends StatelessWidget {
+  const _Swatches({
+    required this.colors,
+    required this.selected,
+    required this.onSelected,
+    required this.label,
+  });
+
+  final List<Color> colors;
+  final int selected;
+  final ValueChanged<int> onSelected;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      children: [
+        for (var i = 0; i < colors.length; i++)
+          Semantics(
+            button: true,
+            selected: i == selected,
+            label: '$label option ${i + 1}',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => onSelected(i),
+              child: SizedBox(
+                width: 52,
+                height: 52,
+                child: Center(
+                  child: AnimatedContainer(
+                    duration: Motion.base,
+                    curve: Motion.curve,
+                    width: i == selected ? 42 : 34,
+                    height: i == selected ? 42 : 34,
+                    decoration: BoxDecoration(
+                      color: colors[i],
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: i == selected
+                            ? AppColors.text
+                            : AppColors.border,
+                        width: i == selected ? 2.5 : 1,
+                      ),
+                    ),
+                    child: i == selected
+                        ? Icon(
+                            Icons.check_rounded,
+                            size: 20,
+                            color:
+                                ThemeData.estimateBrightnessForColor(
+                                      colors[i],
+                                    ) ==
+                                    Brightness.dark
+                                ? Colors.white
+                                : const Color(0xFF0B0D0D),
+                          )
+                        : null,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
