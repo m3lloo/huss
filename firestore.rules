@@ -28,13 +28,13 @@ service cloud.firestore {
         && a.keys().hasOnly(['skin', 'hair', 'hairColor', 'shirt', 'pants', 'accessory',
                              'body', 'face', 'top', 'bottom', 'shoes'])
         && a.skin is int && a.skin >= 0 && a.skin < 8
-        && a.hair is int && a.hair >= 0 && a.hair < 10
+        && a.hair is int && a.hair >= 0 && a.hair < 12
         && a.hairColor is int && a.hairColor >= 0 && a.hairColor < 10
         && a.shirt is int && a.shirt >= 0 && a.shirt < 12
         && a.pants is int && a.pants >= 0 && a.pants < 8
-        && a.accessory is int && a.accessory >= 0 && a.accessory < 8
-        && optInt(a, 'body', 3) && optInt(a, 'face', 6) && optInt(a, 'top', 6)
-        && optInt(a, 'bottom', 4) && optInt(a, 'shoes', 4);
+        && a.accessory is int && a.accessory >= 0 && a.accessory < 11
+        && optInt(a, 'body', 3) && optInt(a, 'face', 6) && optInt(a, 'top', 7)
+        && optInt(a, 'bottom', 5) && optInt(a, 'shoes', 4);
     }
 
     function validProfileFields(d) {

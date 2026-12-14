@@ -15,12 +15,12 @@ final presenceProvider = StreamProvider.autoDispose.family<Presence?, String>((
   return ref.watch(presenceRepositoryProvider).watch(uid);
 });
 
-/// Ticks every 30 seconds so "Offline for 5m" keeps counting.
+/// Ticks every 15 seconds so a dot disappears soon after someone leaves.
 final presenceClockProvider = StreamProvider.autoDispose<DateTime>((
   ref,
 ) async* {
   yield DateTime.now();
-  yield* Stream.periodic(const Duration(seconds: 30), (_) => DateTime.now());
+  yield* Stream.periodic(const Duration(seconds: 15), (_) => DateTime.now());
 });
 
 /// [Presence] plus a clock, for the widgets below.

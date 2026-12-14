@@ -107,6 +107,8 @@ class AvatarConfig {
     'Afro',
     'Mohawk',
     'Side sweep',
+    'Pigtails',
+    'Spiky',
   ];
   static const accessoryNames = [
     'None',
@@ -117,6 +119,9 @@ class AvatarConfig {
     'Glasses',
     'Beanie',
     'Bow',
+    'Cat ears',
+    'Flower',
+    'Headband',
   ];
   static const bodyNames = ['Boy', 'Girl', 'Neutral'];
   static const faceNames = ['Happy', 'Grin', 'Cool', 'Wink', 'Wow', 'Sweet'];
@@ -127,8 +132,9 @@ class AvatarConfig {
     'Stripes',
     'Tank',
     'Dress',
+    'Overalls',
   ];
-  static const bottomNames = ['Jeans', 'Shorts', 'Skirt', 'Joggers'];
+  static const bottomNames = ['Jeans', 'Shorts', 'Skirt', 'Joggers', 'Cargo'];
   static const shoeNames = ['Sneakers', 'Boots', 'Slides', 'Hi-tops'];
 
   static int get skinCount => skinTones.length;

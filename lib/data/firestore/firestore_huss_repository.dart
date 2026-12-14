@@ -4,7 +4,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/models/auth_user.dart';
-import '../../domain/models/user_profile.dart';
 import '../../domain/models/huss_event.dart';
 import '../../domain/models/reaction.dart';
 import '../../domain/repositories/huss_repository.dart';
@@ -156,8 +155,6 @@ class FirestoreHussRepository implements HussRepository {
     );
   }
 
-  final _profileCache = <String, UserProfile>{};
-
   Future<List<HussEvent>> _toEvents(
     Iterable<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
     String myUid,
@@ -167,10 +164,8 @@ class FirestoreHussRepository implements HussRepository {
       final data = d.data();
       final sentByMe = data['from'] == myUid;
       final otherUid = (sentByMe ? data['to'] : data['from']) as String;
-      final other =
-          _profileCache[otherUid] ?? await _profiles.getProfile(otherUid);
+      final other = await _profiles.getProfile(otherUid);
       if (other == null) continue;
-      _profileCache[otherUid] = other;
       final ts = data['createdAt'];
       out.add(
         HussEvent(

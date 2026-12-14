@@ -158,6 +158,34 @@ class BlockyCharacterPainter extends CustomPainter {
                 bias: 0.01,
               ),
             );
+          case 4: // cargo: jeans with front pockets and cuffs
+            parts.add(
+              _Part(_V(x, 1.15, 0), _V(legW + 0.04, 1.75, torsoD), bottomC),
+            );
+            parts.add(
+              _Part(
+                _V(x, 1.35, torsoD / 2 + 0.03),
+                _V(legW * 0.7, 0.5, 0.07),
+                _shade(bottomC, 0.82),
+                bias: 0.03,
+              ),
+            );
+            parts.add(
+              _Part(
+                _V(x, 1.5, torsoD / 2 + 0.05),
+                _V(legW * 0.7, 0.1, 0.05),
+                _shade(bottomC, 0.65),
+                bias: 0.04,
+              ),
+            );
+            parts.add(
+              _Part(
+                _V(x, 0.44, 0),
+                _V(legW + 0.1, 0.12, torsoD + 0.06),
+                _shade(bottomC, 0.75),
+                bias: 0.01,
+              ),
+            );
           default: // skirt: only a short under layer
             parts.add(
               _Part(
@@ -337,6 +365,34 @@ class BlockyCharacterPainter extends CustomPainter {
             bias: 0.02,
           ),
         );
+      case 6: // overalls: bib and straps over a tee
+        final bib = _shade(bottomC, 1.0);
+        parts.add(
+          _Part(
+            _V(0, 2.65, 0),
+            _V(torsoW * 0.62, 1.3, torsoD + 0.05),
+            bib,
+            bias: 0.03,
+          ),
+        );
+        for (final side in [-1.0, 1.0]) {
+          parts.add(
+            _Part(
+              _V(side * torsoW * 0.22, 3.62, 0),
+              _V(0.2, 0.76, torsoD + 0.05),
+              bib,
+              bias: 0.03,
+            ),
+          );
+        }
+        parts.add(
+          _Part(
+            _V(0, 2.75, torsoD / 2 + 0.05),
+            _V(torsoW * 0.36, 0.34, 0.05),
+            _shade(bib, 0.8),
+            bias: 0.05,
+          ),
+        );
       case 5: // dress belt
         parts.add(
           _Part(
@@ -350,8 +406,7 @@ class BlockyCharacterPainter extends CustomPainter {
 
     // ---- arms ----
     final sleeve = switch (cfg.top) {
-      0 => 0.85,
-      3 => 0.85,
+      0 || 3 || 6 => 0.85,
       1 || 2 => 1.65,
       _ => 0.0,
     };
@@ -365,7 +420,7 @@ class BlockyCharacterPainter extends CustomPainter {
           _Part(
             _V(side * armX, shoulderY - sleeve / 2, 0),
             _V(armW + 0.06, sleeve, armW + 0.06),
-            cfg.top == 3 ? top : top,
+            top,
             pivot: pivot,
             rz: rz,
             bias: 0.01,
@@ -393,12 +448,52 @@ class BlockyCharacterPainter extends CustomPainter {
         head: true,
       ),
     );
-    parts.addAll(_hair(headY, hair, fem));
-    parts.addAll(_accessory(headY, top, fem));
+    // Only caps and beanies cover the hair. Everything else (bow, crown,
+    // ears, flower, headband, headphones) is mounted on the hair that is
+    // actually there, so no accessory can ever leave a bald patch.
+    final hidesHair = cfg.accessory == 1 || cfg.accessory == 6;
+    final hairParts = _hair(headY, hair, hidesHair);
+    parts.addAll(hairParts);
+    parts.addAll(_accessory(headY, top, hair, hairParts));
     return parts;
   }
 
-  List<_Part> _hair(double hy, Color hair, bool fem) {
+  /// Height of the hair above the head's centre at column ([x], [z]). A bare
+  /// head tops out at 0.56.
+  static double _topAt(List<_Part> hair, double hy, double x, double z) {
+    var t = 0.56;
+    for (final q in hair) {
+      if ((x - q.c.x).abs() <= q.s.x / 2 && (z - q.c.z).abs() <= q.s.z / 2) {
+        t = math.max(t, q.c.y - hy + q.s.y / 2);
+      }
+    }
+    return t;
+  }
+
+  /// Highest hair over a square footprint of half-size [r] around the crown.
+  static double _plateau(List<_Part> hair, double hy, double r) {
+    var t = _topAt(hair, hy, 0, 0);
+    for (final sx in [-r, r]) {
+      for (final sz in [-r, r]) {
+        t = math.max(t, _topAt(hair, hy, sx, sz));
+      }
+    }
+    return t;
+  }
+
+  /// Widest the hair gets sideways between heights [y0] and [y1] (relative to
+  /// the head's centre).
+  static double _sideReach(List<_Part> hair, double hy, double y0, double y1) {
+    var w = 0.57;
+    for (final q in hair) {
+      final lo = q.c.y - hy - q.s.y / 2, hi = q.c.y - hy + q.s.y / 2;
+      if (hi < y0 || lo > y1) continue;
+      w = math.max(w, q.c.x.abs() + q.s.x / 2);
+    }
+    return w;
+  }
+
+  List<_Part> _hair(double hy, Color hair, bool hide) {
     final h = hair;
     final dark = _shade(h, 0.85);
     _Part p(
@@ -425,55 +520,84 @@ class BlockyCharacterPainter extends CustomPainter {
       p(0.6, 0.2, -0.02, 0.1, 0.5, 1.0, c: dark),
       p(0, 0.44, 0.57, 1.18, 0.2, 0.12, hat: true),
     ];
+    final List<_Part> list;
     switch (config.hair) {
       case 0:
-        return cap;
+        list = cap;
       case 1: // flat top
-        return [...cap, p(0, 0.78, 0, 1.2, 0.35, 1.2, hat: true)];
+        list = [...cap, p(0, 0.78, 0, 1.2, 0.35, 1.2, hat: true)];
       case 2: // long
-        return [
+        list = [
           ...cap,
           p(0, -0.65, -0.58, 1.3, 1.9, 0.26),
           p(-0.66, -0.35, 0.0, 0.2, 1.4, 1.0),
           p(0.66, -0.35, 0.0, 0.2, 1.4, 1.0),
         ];
       case 3:
-        return const [];
+        list = const [];
       case 4: // bob
-        return [
+        list = [
           ...cap,
           p(0, -0.2, -0.58, 1.32, 1.0, 0.3),
           p(-0.66, -0.12, 0.0, 0.22, 0.9, 1.1),
           p(0.66, -0.12, 0.0, 0.22, 0.9, 1.1),
         ];
       case 5: // ponytail
-        return [
+        list = [
           ...cap,
           p(0, 0.35, -0.74, 0.3, 0.3, 0.3, c: dark),
           p(0, -0.35, -0.82, 0.34, 1.3, 0.34),
         ];
       case 6: // bun
-        return [...cap, p(0, 0.95, -0.1, 0.55, 0.5, 0.55, hat: true)];
+        list = [...cap, p(0, 0.95, -0.1, 0.55, 0.5, 0.55, hat: true)];
       case 7: // afro
-        return [
+        list = [
           p(0, 0.45, -0.1, 1.65, 1.15, 1.6, bias: 0.04, hat: true),
           p(0, 0.05, -0.6, 1.5, 0.9, 0.5),
         ];
       case 8: // mohawk
-        return [
+        list = [
           p(0, 0.72, -0.05, 0.28, 0.55, 1.15, hat: true),
           p(0, 0.2, -0.58, 0.28, 0.7, 0.2),
         ];
+      case 10: // pigtails
+        list = [
+          ...cap,
+          for (final s in [-1.0, 1.0]) ...[
+            p(s * 0.74, 0.32, -0.12, 0.26, 0.26, 0.26, c: dark),
+            p(s * 0.8, -0.2, -0.12, 0.3, 0.9, 0.3),
+          ],
+        ];
+      case 11: // spiky
+        list = [
+          ...cap,
+          p(-0.4, 0.82, 0.05, 0.26, 0.4, 0.26, hat: true),
+          p(0, 0.9, 0.05, 0.28, 0.56, 0.28, hat: true),
+          p(0.4, 0.82, 0.05, 0.26, 0.4, 0.26, hat: true),
+          p(-0.2, 0.84, -0.32, 0.26, 0.42, 0.26, hat: true),
+          p(0.2, 0.84, -0.32, 0.26, 0.42, 0.26, hat: true),
+        ];
       default: // side sweep
-        return [
+        list = [
           ...cap,
           p(-0.12, 0.35, 0.58, 1.0, 0.42, 0.12, hat: true),
           p(-0.5, 0.05, 0.58, 0.18, 0.5, 0.1),
         ];
     }
+    return hide
+        ? [
+            for (final q in list)
+              if (!q.hatSensitive) q,
+          ]
+        : list;
   }
 
-  List<_Part> _accessory(double hy, Color top, bool fem) {
+  List<_Part> _accessory(
+    double hy,
+    Color top,
+    Color hair,
+    List<_Part> hairParts,
+  ) {
     _Part p(
       double x,
       double y,
@@ -484,6 +608,7 @@ class BlockyCharacterPainter extends CustomPainter {
       Color c, {
       double bias = 0.08,
     }) => _Part(_V(x, hy + y, z), _V(w, h, d), c, bias: bias);
+    double topAt(double x, double z) => _topAt(hairParts, hy, x, z);
     switch (config.accessory) {
       case 1: // cap
         return [
@@ -496,23 +621,30 @@ class BlockyCharacterPainter extends CustomPainter {
           p(0, 0.1, 0.58, 1.16, 0.26, 0.08, _ink),
           p(0, 0.1, 0.6, 0.18, 0.06, 0.06, _ink, bias: 0.09),
         ];
-      case 3: // headphones
+      case 3: // headphones, worn over whatever hair there is
+        final reach = _sideReach(hairParts, hy, -0.3, 0.3);
+        final ex = math.max(0.7, reach + 0.07);
+        final bandY = _plateau(hairParts, hy, 0.6) + 0.06;
+        final stemTop = bandY - 0.06;
+        const stemBottom = 0.13;
+        final stemH = stemTop - stemBottom;
         return [
-          p(0, 0.66, 0, 1.4, 0.13, 0.22, _ink),
-          p(-0.66, 0.38, 0, 0.13, 0.5, 0.22, _ink),
-          p(0.66, 0.38, 0, 0.13, 0.5, 0.22, _ink),
-          p(-0.7, 0, 0, 0.28, 0.6, 0.62, _ink),
-          p(0.7, 0, 0, 0.28, 0.6, 0.62, _ink),
-          p(-0.72, 0, 0, 0.3, 0.38, 0.4, top, bias: 0.1),
-          p(0.72, 0, 0, 0.3, 0.38, 0.4, top, bias: 0.1),
+          p(0, bandY, 0, ex * 2 + 0.04, 0.13, 0.22, _ink),
+          p(-(ex - 0.04), stemBottom + stemH / 2, 0, 0.13, stemH, 0.22, _ink),
+          p(ex - 0.04, stemBottom + stemH / 2, 0, 0.13, stemH, 0.22, _ink),
+          p(-ex, 0, 0, 0.28, 0.6, 0.62, _ink),
+          p(ex, 0, 0, 0.28, 0.6, 0.62, _ink),
+          p(-(ex + 0.02), 0, 0, 0.3, 0.38, 0.4, top, bias: 0.1),
+          p(ex + 0.02, 0, 0, 0.3, 0.38, 0.4, top, bias: 0.1),
         ];
-      case 4: // crown
+      case 4: // crown, resting on top of the hair
         const gold = Color(0xFFFFC53D);
+        final t = _plateau(hairParts, hy, 0.5);
         return [
-          p(0, 0.66, 0, 1.02, 0.26, 1.02, gold),
-          p(-0.37, 0.92, 0, 0.22, 0.3, 0.22, gold),
-          p(0, 0.98, 0, 0.22, 0.42, 0.22, gold),
-          p(0.37, 0.92, 0, 0.22, 0.3, 0.22, gold),
+          p(0, t + 0.01, 0, 1.02, 0.26, 1.02, gold),
+          p(-0.37, t + 0.27, 0, 0.22, 0.3, 0.22, gold),
+          p(0, t + 0.33, 0, 0.22, 0.42, 0.22, gold),
+          p(0.37, t + 0.27, 0, 0.22, 0.3, 0.22, gold),
         ];
       case 5: // glasses
         return [
@@ -546,11 +678,76 @@ class BlockyCharacterPainter extends CustomPainter {
           p(0, 0.32, 0, 1.34, 0.16, 1.34, _shade(top, 0.75)),
           p(0, 0.86, 0, 0.3, 0.26, 0.3, _shade(top, 1.2)),
         ];
-      case 7: // bow
+      case 7: // bow, tied on the front corner of the hair
+        const bx = -0.34, bz = 0.28;
+        final y = topAt(bx, bz) + 0.1;
         return [
-          p(-0.2, 0.7, 0.1, 0.34, 0.3, 0.14, top),
-          p(0.2, 0.7, 0.1, 0.34, 0.3, 0.14, top),
-          p(0, 0.7, 0.1, 0.14, 0.16, 0.16, _shade(top, 0.7), bias: 0.1),
+          p(bx - 0.17, y, bz, 0.3, 0.3, 0.14, top),
+          p(bx + 0.17, y, bz, 0.3, 0.3, 0.14, top),
+          p(bx, y, bz, 0.14, 0.16, 0.18, _shade(top, 0.7), bias: 0.12),
+        ];
+      case 8: // cat ears
+        const pink = Color(0xFFFF9DB5);
+        return [
+          for (final s in [-1.0, 1.0]) ...[
+            p(
+              s * 0.4,
+              topAt(s * 0.4, -0.05) + 0.1,
+              -0.05,
+              0.34,
+              0.26,
+              0.22,
+              hair,
+            ),
+            p(
+              s * 0.4,
+              topAt(s * 0.4, -0.05) + 0.3,
+              -0.05,
+              0.2,
+              0.22,
+              0.2,
+              hair,
+            ),
+            p(
+              s * 0.4,
+              topAt(s * 0.4, -0.05) + 0.12,
+              0.06,
+              0.18,
+              0.2,
+              0.04,
+              pink,
+              bias: 0.1,
+            ),
+          ],
+        ];
+      case 9: // flower
+        const petal = Color(0xFFFF7EB6);
+        const gold = Color(0xFFFFC53D);
+        const fx = 0.36, fz = 0.28;
+        final y = topAt(fx, fz) + 0.14;
+        return [
+          p(fx - 0.14, y, fz, 0.17, 0.17, 0.08, petal),
+          p(fx + 0.14, y, fz, 0.17, 0.17, 0.08, petal),
+          p(fx, y - 0.14, fz, 0.17, 0.17, 0.08, petal),
+          p(fx, y + 0.14, fz, 0.17, 0.17, 0.08, petal),
+          p(fx, y, fz + 0.02, 0.16, 0.16, 0.08, gold, bias: 0.12),
+        ];
+      case 10: // headband, wrapped around the hair
+        var half = 0.66, front = 0.66, back = -0.66;
+        for (final q in hairParts) {
+          final lo = q.c.y - hy - q.s.y / 2, hi = q.c.y - hy + q.s.y / 2;
+          if (hi < 0.33 || lo > 0.5) continue;
+          half = math.max(half, q.c.x.abs() + q.s.x / 2 + 0.04);
+          front = math.max(front, q.c.z + q.s.z / 2 + 0.04);
+          back = math.min(back, q.c.z - q.s.z / 2 - 0.04);
+        }
+        const by = 0.42;
+        final mid = (front + back) / 2, len = front - back;
+        return [
+          p(0, by, front - 0.05, half * 2, 0.14, 0.1, top),
+          p(0, by, back + 0.05, half * 2, 0.14, 0.1, top),
+          p(-(half - 0.05), by, mid, 0.1, 0.14, len, top),
+          p(half - 0.05, by, mid, 0.1, 0.14, len, top),
         ];
       default:
         return const [];
@@ -571,11 +768,6 @@ class BlockyCharacterPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final parts = _build();
-    final hat =
-        config.accessory == 1 ||
-        config.accessory == 6 ||
-        config.accessory == 4 ||
-        config.accessory == 7;
     final hy = jump * 0.55;
 
     // Fit the figure (or just the head and shoulders) into the box.
@@ -635,12 +827,23 @@ class BlockyCharacterPainter extends CustomPainter {
       );
     }
 
+    // Where the camera sits in model space, for exact block ordering.
+    final cam3 = () {
+      // Undo the pitch, then the yaw, then the lean, for a camera at
+      // (0, 0, _camera) in world space.
+      final y = _camera * sp + focusY;
+      final z = _camera * cp;
+      final x = -z * sy;
+      final zr = z * cyw;
+      return _V(x * ct + y * st, -x * st + y * ct - hy, zr);
+    }();
+
     // Transform every block, then draw far to near.
-    final drawn = <({_Part part, List<_V> v, double depth})>[];
+    final drawn = <({_Part part, List<_V> v, double depth, _V lo, _V hi})>[];
     for (final part in parts) {
-      if (hat && part.hatSensitive) continue;
       final hx = part.s.x / 2, hyy = part.s.y / 2, hz = part.s.z / 2;
       final v = <_V>[];
+      var lo = const _V(1e9, 1e9, 1e9), hi = const _V(-1e9, -1e9, -1e9);
       for (var i = 0; i < 8; i++) {
         var p = _V(
           part.c.x + ((i & 1) != 0 ? hx : -hx),
@@ -652,12 +855,19 @@ class BlockyCharacterPainter extends CustomPainter {
           final cz = math.cos(part.rz), szn = math.sin(part.rz);
           p = _V(o.x * cz - o.y * szn, o.x * szn + o.y * cz, o.z) + part.pivot!;
         }
+        lo = _V(math.min(lo.x, p.x), math.min(lo.y, p.y), math.min(lo.z, p.z));
+        hi = _V(math.max(hi.x, p.x), math.max(hi.y, p.y), math.max(hi.z, p.z));
         v.add(world(p));
       }
       final c = world(_pivoted(part));
-      drawn.add((part: part, v: v, depth: c.z + part.bias));
+      drawn.add((part: part, v: v, depth: c.z + part.bias, lo: lo, hi: hi));
     }
-    drawn.sort((a, b) => a.depth.compareTo(b.depth));
+    final order = _drawOrder(
+      [for (final d in drawn) d.lo],
+      [for (final d in drawn) d.hi],
+      [for (final d in drawn) d.depth],
+      cam3,
+    );
 
     const light = _V(-0.45, 0.75, 0.5);
     final ln = math.sqrt(
@@ -665,14 +875,15 @@ class BlockyCharacterPainter extends CustomPainter {
     );
     final cam = const _V(0, 0, _camera);
 
-    for (final d in drawn) {
+    for (final di in order) {
+      final d = drawn[di];
       final v = d.v;
       final center = _V(
         (v[0].x + v[7].x) / 2,
         (v[0].y + v[7].y) / 2,
         (v[0].z + v[7].z) / 2,
       );
-      final faces = <({List<int> idx, double k, double z})>[];
+      final faces = <({List<int> idx, double k, double z, int n})>[];
       for (final f in _faces) {
         final idx = f.$2;
         // Outward normal from the transformed geometry.
@@ -690,9 +901,13 @@ class BlockyCharacterPainter extends CustomPainter {
         if (n.x * toCam.x + n.y * toCam.y + n.z * toCam.z <= 0) continue;
         final dot = (n.x * light.x + n.y * light.y + n.z * light.z) / (nl * ln);
         final k = 0.66 + 0.4 * dot.clamp(-0.4, 1.0);
-        faces.add((idx: idx, k: k, z: fc.z));
+        faces.add((idx: idx, k: k, z: fc.z, n: faces.length));
       }
-      faces.sort((a, b) => a.z.compareTo(b.z));
+      // Dart's sort is not stable; the index keeps equal depths from flipping.
+      faces.sort((a, b) {
+        final c = a.z.compareTo(b.z);
+        return c != 0 ? c : a.n.compareTo(b.n);
+      });
       for (final f in faces) {
         final path = Path();
         for (var i = 0; i < 4; i++) {
@@ -707,13 +922,14 @@ class BlockyCharacterPainter extends CustomPainter {
             ..color = col
             ..isAntiAlias = true,
         );
-        // A same-colour stroke rounds the corners and hides seams.
+        // A hairline of the same colour hides anti-aliasing seams between
+        // flush faces without bleeding over neighbouring blocks.
         canvas.drawPath(
           path,
           Paint()
             ..color = col
             ..style = PaintingStyle.stroke
-            ..strokeWidth = scale * 0.07
+            ..strokeWidth = scale * 0.022
             ..strokeJoin = StrokeJoin.round,
         );
       }
@@ -748,6 +964,71 @@ class BlockyCharacterPainter extends CustomPainter {
         );
       }
     }
+  }
+
+  /// Draw order for the blocks, far to near.
+  ///
+  /// Blocks are axis aligned boxes, so for two blocks that do not overlap there
+  /// is a plane between them and whichever side the camera is on is in front.
+  /// That is exact, and it does not change when the figure turns, which is what
+  /// made the old centre-depth sort pop. Blocks that overlap (clothes on a
+  /// body, hair on a head) fall back to centre depth plus their bias. A
+  /// topological pass keeps the result consistent, with ties broken by index.
+  static List<int> _drawOrder(
+    List<_V> lo,
+    List<_V> hi,
+    List<double> depth,
+    _V cam,
+  ) {
+    final n = lo.length;
+    final after = List.generate(n, (_) => <int>[]);
+    final indeg = List<int>.filled(n, 0);
+    double get(_V v, int k) => k == 0 ? v.x : (k == 1 ? v.y : v.z);
+    for (var i = 0; i < n; i++) {
+      for (var j = i + 1; j < n; j++) {
+        var first = 0; // -1: i first, 1: j first
+        for (var k = 0; k < 3 && first == 0; k++) {
+          final ihi = get(hi[i], k), jlo = get(lo[j], k);
+          final jhi = get(hi[j], k), ilo = get(lo[i], k);
+          final c = get(cam, k);
+          if (ihi <= jlo) {
+            first = c > (ihi + jlo) / 2 ? -1 : 1;
+          } else if (jhi <= ilo) {
+            first = c > (jhi + ilo) / 2 ? 1 : -1;
+          }
+        }
+        if (first == 0) first = depth[i] <= depth[j] ? -1 : 1;
+        if (first < 0) {
+          after[i].add(j);
+          indeg[j]++;
+        } else {
+          after[j].add(i);
+          indeg[i]++;
+        }
+      }
+    }
+    final done = List<bool>.filled(n, false);
+    final out = <int>[];
+    for (var s = 0; s < n; s++) {
+      var pick = -1;
+      for (var i = 0; i < n; i++) {
+        if (done[i] || indeg[i] != 0) continue;
+        if (pick < 0 || depth[i] < depth[pick]) pick = i;
+      }
+      if (pick < 0) {
+        // A cycle (possible only between overlapping blocks): break it.
+        for (var i = 0; i < n; i++) {
+          if (done[i]) continue;
+          if (pick < 0 || depth[i] < depth[pick]) pick = i;
+        }
+      }
+      done[pick] = true;
+      out.add(pick);
+      for (final j in after[pick]) {
+        indeg[j]--;
+      }
+    }
+    return out;
   }
 
   _V _pivoted(_Part p) {
@@ -970,7 +1251,7 @@ class _IdleBlockyCharacterState extends State<IdleBlockyCharacter>
             painter: BlockyCharacterPainter(
               jump: wave * 0.12,
               tilt: math.sin(t) * 0.015,
-              yaw: -0.3 + math.sin(t) * 0.22 + _drag,
+              yaw: -0.3 + math.sin(t) * 0.14 + _drag,
               config: widget.config,
             ),
           );

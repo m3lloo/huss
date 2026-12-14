@@ -9,39 +9,69 @@ class FirestorePresenceRepository implements PresenceRepository {
 
   final FirebaseFirestore _db;
 
+  /// How far the server clock is ahead of this phone. A report is stamped
+  /// with server time, so without this a phone whose clock is a couple of
+  /// minutes off would show every friend as offline (or online for too long).
+  Duration _skew = Duration.zero;
+  DateTime? _skewAt;
+  static const _skewFor = Duration(minutes: 10);
+
+  Future<void> _measureSkew(DocumentReference<Map<String, dynamic>> ref) async {
+    final last = _skewAt;
+    if (last != null && DateTime.now().difference(last) < _skewFor) return;
+    _skewAt = DateTime.now();
+    try {
+      final snap = await ref.get(const GetOptions(source: Source.server));
+      final ts = snap.data()?['lastSeen'];
+      if (ts is Timestamp) _skew = ts.toDate().difference(DateTime.now());
+    } catch (_) {
+      _skewAt = null; // try again with the next report
+    }
+  }
+
   @override
   Future<void> report({
     required String uid,
     required bool online,
     required bool visible,
-  }) {
-    return _db.collection('presence').doc(uid).set({
+  }) async {
+    final ref = _db.collection('presence').doc(uid);
+    await ref.set({
       'online': online && visible,
       'hidden': !visible,
       'lastSeen': FieldValue.serverTimestamp(),
     });
+    await _measureSkew(ref);
   }
 
   @override
   Stream<Presence?> watch(String uid) async* {
-    try {
-      await for (final s in _db.collection('presence').doc(uid).snapshots()) {
-        final d = s.data();
-        if (d == null) {
-          yield null;
-          continue;
+    // If a read fails (just connected, rules still catching up, no network)
+    // try again later instead of showing "unknown" for the rest of the session.
+    while (true) {
+      try {
+        await for (final s in _db.collection('presence').doc(uid).snapshots()) {
+          final d = s.data();
+          if (d == null) {
+            yield null;
+            continue;
+          }
+          final ts = d['lastSeen'];
+          yield Presence(
+            online: d['online'] == true,
+            hidden: d['hidden'] == true,
+            // Server time, moved onto this phone's clock. A write that has
+            // not reached the server yet has no time: it is "now".
+            lastSeen: ts is Timestamp
+                ? ts.toDate().subtract(_skew)
+                : DateTime.now(),
+          );
         }
-        final ts = d['lastSeen'];
-        yield Presence(
-          online: d['online'] == true,
-          hidden: d['hidden'] == true,
-          // A write that has not reached the server yet has no time: it is "now".
-          lastSeen: ts is Timestamp ? ts.toDate() : DateTime.now(),
-        );
+        return;
+      } catch (_) {
+        yield null;
+        await Future<void>.delayed(const Duration(seconds: 15));
       }
-    } catch (_) {
-      // Not connected to them (yet) or offline: simply unknown.
-      yield null;
     }
   }
 }

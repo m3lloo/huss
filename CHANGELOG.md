@@ -3,6 +3,14 @@
 Versions follow `MAJOR.MINOR.PATCH+BUILD` in `pubspec.yaml`. Bump the build number
 (`+N`) on every build you install, and the version when features change.
 
+## 1.0.2+3 - Solid characters and live updates
+
+- Characters no longer twitch: blocks are drawn in an exact, stable order, and the face outline no longer bleeds over small parts.
+- Accessories no longer make hair disappear. Bow, crown, ears, flower, headband and headphones sit on the hair that is there; only caps and beanies cover it.
+- New: Pigtails and Spiky hair, Cat ears, Flower and Headband, Overalls top, Cargo bottom. Re-publish `firestore.rules`.
+- Friends' outfit, name and status changes now show up live.
+- Online status: retries after errors, corrects for phone clock differences, and clears sooner.
+
 ## 1.0.1+2 - Redesign
 
 - Fresh open layout (no boxed cards): big display type, hairline rows, colour fields. New fonts: Bricolage Grotesque (display) and Plus Jakarta Sans (body).

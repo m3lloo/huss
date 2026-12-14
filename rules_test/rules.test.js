@@ -86,12 +86,12 @@ test('invalid usernames, codes and avatars are refused', async () => {
 });
 
 test('new avatar fields (body, face, outfit) are accepted when valid and refused when not', async () => {
-  const full = { ...avatar, body: 1, face: 5, top: 5, bottom: 3, shoes: 3, hair: 9, accessory: 7, skin: 7, shirt: 11 };
+  const full = { ...avatar, body: 1, face: 5, top: 6, bottom: 4, shoes: 3, hair: 11, accessory: 10, skin: 7, shirt: 11 };
   await assertSucceeds(register(env.authenticatedContext('alice').firestore(), 'alice', 'alice_1', '482917', { avatar: full }));
   const bob = env.authenticatedContext('bob').firestore();
   await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, body: 3 } }));
   await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, face: 6 } }));
-  await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, top: 6 } }));
+  await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, top: 7 } }));
   await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, shoes: -1 } }));
   await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, cape: 1 } }));
 });

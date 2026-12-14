@@ -37,36 +37,97 @@ class FirestoreConnectionRepository implements ConnectionRepository {
     }
   }
 
+  /// My connections, with each person's profile kept live: when someone
+  /// changes their outfit, name or status the list updates straight away,
+  /// not just when the connection itself changes.
   @override
   Stream<List<Connection>> watchConnections(String myUid) {
-    return _connections
-        .where('members', arrayContains: myUid)
-        .snapshots()
-        .asyncMap((snap) async {
-          final out = <Connection>[];
-          for (final d in snap.docs) {
-            final data = d.data();
-            final members = (data['members'] as List).cast<String>();
-            final otherUid = members.firstWhere(
-              (m) => m != myUid,
-              orElse: () => '',
+    late final StreamController<List<Connection>> out;
+    StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? connSub;
+    final profileSubs = <String, StreamSubscription<UserProfile?>>{};
+    final profiles = <String, UserProfile?>{};
+    var docs = <({String id, String other, bool accepted, bool mine})>[];
+
+    void emit() {
+      // Wait until every person has loaded once, so the list never flashes
+      // half empty.
+      if (docs.any((d) => !profiles.containsKey(d.other))) return;
+      final list = <Connection>[];
+      for (final d in docs) {
+        final other = profiles[d.other];
+        if (other == null) continue;
+        list.add(
+          Connection(
+            id: d.id,
+            other: other,
+            status: d.accepted
+                ? ConnectionStatus.accepted
+                : ConnectionStatus.pending,
+            requestedByMe: d.mine,
+          ),
+        );
+      }
+      if (!out.isClosed) out.add(list);
+    }
+
+    void onSnapshot(QuerySnapshot<Map<String, dynamic>> snap) {
+      docs = [];
+      for (final d in snap.docs) {
+        final data = d.data();
+        final members = (data['members'] as List).cast<String>();
+        final otherUid = members.firstWhere(
+          (m) => m != myUid,
+          orElse: () => '',
+        );
+        if (otherUid.isEmpty) continue;
+        docs.add((
+          id: d.id,
+          other: otherUid,
+          accepted: data['status'] == 'accepted',
+          mine: data['requesterId'] == myUid,
+        ));
+      }
+      final wanted = {for (final d in docs) d.other};
+      for (final uid in profileSubs.keys.toList()) {
+        if (wanted.contains(uid)) continue;
+        profileSubs.remove(uid)?.cancel();
+        profiles.remove(uid);
+      }
+      for (final uid in wanted) {
+        if (profileSubs.containsKey(uid)) continue;
+        profileSubs[uid] = _profiles
+            .watchProfile(uid)
+            .listen(
+              (p) {
+                profiles[uid] = p;
+                emit();
+              },
+              onError: (Object e) {
+                // One unreadable profile should not break the whole list.
+                profiles[uid] = null;
+                emit();
+              },
             );
-            if (otherUid.isEmpty) continue;
-            final other = await _profiles.getProfile(otherUid);
-            if (other == null) continue;
-            out.add(
-              Connection(
-                id: d.id,
-                other: other,
-                status: data['status'] == 'accepted'
-                    ? ConnectionStatus.accepted
-                    : ConnectionStatus.pending,
-                requestedByMe: data['requesterId'] == myUid,
-              ),
-            );
-          }
-          return out;
-        });
+      }
+      emit();
+    }
+
+    out = StreamController<List<Connection>>(
+      onListen: () {
+        connSub = _connections
+            .where('members', arrayContains: myUid)
+            .snapshots()
+            .listen(onSnapshot, onError: out.addError);
+      },
+      onCancel: () async {
+        await connSub?.cancel();
+        for (final sub in profileSubs.values) {
+          await sub.cancel();
+        }
+        profileSubs.clear();
+      },
+    );
+    return out.stream;
   }
 
   @override
