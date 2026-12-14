@@ -9,7 +9,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../../app/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/offline_banner.dart';
-
+import '../../core/widgets/ui.dart';
 import '../../domain/models/auth_user.dart';
 import '../settings/sub_screen.dart';
 
@@ -28,18 +28,21 @@ class _MyQrScreenState extends ConsumerState<MyQrScreen> {
   String? _token;
   DateTime? _expires;
   String? _error;
+  bool _busy = true;
   Timer? _tick;
 
   @override
   void initState() {
     super.initState();
-    _make();
+    // Not in initState itself: it sets state, which must wait for the first
+    // frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _make());
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       final e = _expires;
-      if (e != null && !e.isAfter(DateTime.now())) {
+      if (_token != null && e != null && !e.isAfter(DateTime.now())) {
         setState(() => _token = null); // expired: stop showing a dead code
-      } else {
+      } else if (_token != null) {
         setState(() {});
       }
     });
@@ -57,6 +60,8 @@ class _MyQrScreenState extends ConsumerState<MyQrScreen> {
     setState(() {
       _error = null;
       _token = null;
+      _expires = null;
+      _busy = true;
     });
     try {
       final inv = await ref
@@ -76,14 +81,21 @@ class _MyQrScreenState extends ConsumerState<MyQrScreen> {
               : 'Could not make your QR code.',
         );
       }
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final profile = ref.watch(sessionProvider).profile;
     final left = _expires?.difference(DateTime.now());
-    final minutes = left == null ? 0 : left.inMinutes;
-    final seconds = left == null ? 0 : left.inSeconds % 60;
+    final expired =
+        _token == null && !_busy && _error == null && _expires != null;
+    final secondsLeft = left == null ? 0 : left.inSeconds.clamp(0, 99999);
+    final minutes = secondsLeft ~/ 60;
+    final seconds = secondsLeft % 60;
+    final online = isOnline(ref);
     return SubScreen(
       title: 'My QR code',
       children: [
@@ -91,55 +103,92 @@ class _MyQrScreenState extends ConsumerState<MyQrScreen> {
         Center(
           child: Column(
             children: [
-              SizedBox(
-                width: 260,
-                height: 260,
-                child: _token == null
-                    ? Center(
-                        child: _error != null
-                            ? Text(_error!, textAlign: TextAlign.center)
-                            : left != null && left.isNegative
-                            ? const Text(
-                                'This code expired.',
-                                textAlign: TextAlign.center,
-                              )
-                            : CircularProgressIndicator(
-                                color: AppColors.accent,
-                              ),
-                      )
-                    : Semantics(
-                        label: 'QR code to connect with you on HUSS',
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(28),
+              Container(
+                width: 280,
+                height: 280,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(32),
+                  border: Border.all(color: AppColors.accent, width: 4),
+                ),
+                child: Center(
+                  child: _token != null
+                      ? Semantics(
+                          label: 'QR code to connect with you on HUSS',
                           child: QrImageView(
                             data: '$_scheme://invite/$_token',
                             backgroundColor: Colors.white,
                             padding: const EdgeInsets.all(18),
+                            errorCorrectionLevel: QrErrorCorrectLevel.M,
+                            eyeStyle: const QrEyeStyle(
+                              eyeShape: QrEyeShape.square,
+                              color: Color(0xFF1B1F24),
+                            ),
+                            dataModuleStyle: const QrDataModuleStyle(
+                              dataModuleShape: QrDataModuleShape.square,
+                              color: Color(0xFF1B1F24),
+                            ),
                           ),
+                        )
+                      : Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: _busy
+                              ? CircularProgressIndicator(
+                                  color: AppColors.accent,
+                                )
+                              : Text(
+                                  _error ??
+                                      (expired
+                                          ? 'This code expired.'
+                                          : 'No code yet.'),
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Color(0xFF1B1F24),
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
                         ),
-                      ),
+                ),
               ),
+              const SizedBox(height: 18),
+              if (profile != null) ...[
+                Text(profile.displayName, style: displayStyle(24)),
+                const SizedBox(height: 2),
+                Text(
+                  '@${profile.username}',
+                  style: TextStyle(color: AppColors.textMuted),
+                ),
+              ],
+              const SizedBox(height: 10),
+              if (_token != null)
+                Tag(
+                  'Expires in $minutes:${seconds.toString().padLeft(2, '0')}',
+                  icon: Icons.timer_outlined,
+                ),
               const SizedBox(height: 16),
-              Text(
-                _token == null
-                    ? ''
-                    : 'Expires in $minutes:${seconds.toString().padLeft(2, '0')}',
-                style: TextStyle(color: AppColors.textMuted),
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-                onPressed: isOnline(ref) ? _make : null,
+              FilledButton.icon(
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+                onPressed: online && !_busy ? _make : null,
                 icon: const Icon(Icons.refresh_rounded, size: 18),
-                label: const Text('New code'),
+                label: Text(_token == null ? 'Make a code' : 'New code'),
               ),
+              if (!online)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'You are offline. Connect to make a code.',
+                    style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                  ),
+                ),
             ],
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 20),
         Text(
-          'A friend scans this in HUSS > People > Scan QR. The code stops working after '
-          '10 minutes.',
+          'A friend scans this in HUSS > People > Scan QR. The code stops working '
+          'after 10 minutes. You can also give them your HUSS code '
+          '${profile == null ? '' : '(${profile.hussCode}) '}to type in.',
+          textAlign: TextAlign.center,
           style: TextStyle(color: AppColors.textMuted, fontSize: 13),
         ),
       ],
@@ -157,8 +206,28 @@ class ScanQrScreen extends ConsumerStatefulWidget {
 }
 
 class _ScanQrScreenState extends ConsumerState<ScanQrScreen> {
+  final _controller = MobileScannerController(
+    formats: const [BarcodeFormat.qrCode],
+    detectionSpeed: DetectionSpeed.noDuplicates,
+  );
   bool _handling = false;
   String? _message;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _fail(String message) async {
+    if (!mounted) return;
+    setState(() => _message = message);
+    _handling = false;
+    // Look again, so the next code is read as soon as it is in view.
+    try {
+      await _controller.start();
+    } catch (_) {}
+  }
 
   Future<void> _onDetect(BarcodeCapture capture) async {
     if (_handling) return;
@@ -167,7 +236,7 @@ class _ScanQrScreenState extends ConsumerState<ScanQrScreen> {
         .whereType<String>()
         .firstOrNull;
     if (raw == null) return;
-    final uri = Uri.tryParse(raw);
+    final uri = Uri.tryParse(raw.trim());
     if (uri == null ||
         uri.scheme != _scheme ||
         uri.host != 'invite' ||
@@ -175,30 +244,29 @@ class _ScanQrScreenState extends ConsumerState<ScanQrScreen> {
       setState(() => _message = 'That is not a HUSS code.');
       return;
     }
+    if (!isOnline(ref)) {
+      setState(() => _message = 'You are offline. Connect and try again.');
+      return;
+    }
     _handling = true;
+    setState(() => _message = 'Looking them up...');
     try {
+      await _controller.stop();
       final p = await ref
           .read(connectionRepositoryProvider)
           .resolveInvite(uri.pathSegments.first);
       if (!mounted) return;
       if (p == null) {
-        setState(
-          () => _message =
-              'That code expired or is not valid. Ask for a new one.',
-        );
-        _handling = false;
+        await _fail('That code expired or is not valid. Ask for a new one.');
+        return;
+      }
+      if (p.uid == ref.read(sessionProvider).user?.uid) {
+        await _fail('That is your own QR code.');
         return;
       }
       context.pop(p.hussCode);
     } catch (e) {
-      if (mounted) {
-        setState(
-          () => _message = e is AppFailure
-              ? e.message
-              : 'Could not read that code.',
-        );
-      }
-      _handling = false;
+      await _fail(e is AppFailure ? e.message : 'Could not read that code.');
     }
   }
 
@@ -212,18 +280,39 @@ class _ScanQrScreenState extends ConsumerState<ScanQrScreen> {
           'Scan QR',
           style: TextStyle(fontWeight: FontWeight.w800),
         ),
+        actions: [
+          ValueListenableBuilder<MobileScannerState>(
+            valueListenable: _controller,
+            builder: (context, state, _) {
+              final on = state.torchState == TorchState.on;
+              if (state.torchState == TorchState.unavailable) {
+                return const SizedBox.shrink();
+              }
+              return IconButton(
+                tooltip: on ? 'Turn the light off' : 'Turn the light on',
+                onPressed: _controller.toggleTorch,
+                icon: Icon(
+                  on ? Icons.flash_on_rounded : Icons.flash_off_rounded,
+                  color: on ? AppColors.accent : AppColors.textMuted,
+                ),
+              );
+            },
+          ),
+        ],
       ),
       body: Stack(
         children: [
           MobileScanner(
+            controller: _controller,
             onDetect: _onDetect,
-            errorBuilder: (context, error) => const Center(
+            errorBuilder: (context, error) => Center(
               child: Padding(
-                padding: EdgeInsets.all(32),
+                padding: const EdgeInsets.all(32),
                 child: Text(
                   'HUSS needs camera access to scan. Allow it in Android Settings > Apps > HUSS > '
                   'Permissions, or type their HUSS code instead.',
                   textAlign: TextAlign.center,
+                  style: TextStyle(color: AppColors.text),
                 ),
               ),
             ),
@@ -236,6 +325,27 @@ class _ScanQrScreenState extends ConsumerState<ScanQrScreen> {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(36),
                   border: Border.all(color: AppColors.accent, width: 4),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 24,
+            right: 24,
+            top: 24,
+            child: IgnorePointer(
+              child: Text(
+                'Point at a HUSS QR code',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                  shadows: [
+                    Shadow(
+                      blurRadius: 8,
+                      color: Colors.black.withValues(alpha: 0.6),
+                    ),
+                  ],
                 ),
               ),
             ),

@@ -14,6 +14,12 @@ class _V {
 
 /// One block of the character, in model units (the figure is about 5.4 tall,
 /// feet at y = 0, facing +z).
+///
+/// Every block is built from its extents and the model is laid out so blocks
+/// touch but do not overlap (clothes sit on the outside of the body, hair sits
+/// around the head, accessories sit on top of the hair). That keeps the draw
+/// order exact however the figure is turned, which is what stops parts from
+/// flickering while it moves.
 class _Part {
   const _Part(
     this.c,
@@ -25,6 +31,30 @@ class _Part {
     this.hatSensitive = false,
     this.head = false,
   });
+
+  factory _Part.box(
+    double x0,
+    double x1,
+    double y0,
+    double y1,
+    double z0,
+    double z1,
+    Color color, {
+    double bias = 0,
+    bool hat = false,
+    bool head = false,
+    _V? pivot,
+    double rz = 0,
+  }) => _Part(
+    _V((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2),
+    _V(x1 - x0, y1 - y0, z1 - z0),
+    color,
+    bias: bias,
+    hatSensitive: hat,
+    head: head,
+    pivot: pivot,
+    rz: rz,
+  );
 
   final _V c; // centre
   final _V s; // full size
@@ -38,6 +68,13 @@ class _Part {
   /// Hair that a hat would cover.
   final bool hatSensitive;
   final bool head;
+
+  double get x0 => c.x - s.x / 2;
+  double get x1 => c.x + s.x / 2;
+  double get y0 => c.y - s.y / 2;
+  double get y1 => c.y + s.y / 2;
+  double get z0 => c.z - s.z / 2;
+  double get z1 => c.z + s.z / 2;
 }
 
 const _ink = Color(0xFF1B1F24);
@@ -106,6 +143,80 @@ class BlockyCharacterPainter extends CustomPainter {
 
   // ---- model -------------------------------------------------------------
 
+  static void _add(
+    List<_Part> p,
+    double x0,
+    double x1,
+    double y0,
+    double y1,
+    double z0,
+    double z1,
+    Color c, [
+    double bias = 0,
+  ]) => p.add(_Part.box(x0, x1, y0, y1, z0, z1, c, bias: bias));
+
+  /// Draws one shoe and returns the height where the leg starts above it.
+  static double _shoes(
+    List<_Part> p,
+    int style,
+    double cx,
+    double legW,
+    double td,
+    Color top,
+    Color skin,
+  ) {
+    final sw = legW / 2 + 0.02;
+    final zb = -td / 2 - 0.05, zf = td / 2 + 0.25;
+    void b(
+      double hw,
+      double y0,
+      double y1,
+      double z0,
+      double z1,
+      Color c, [
+      double bias = 0,
+    ]) => _add(p, cx - hw, cx + hw, y0, y1, z0, z1, c, bias);
+    switch (style) {
+      case 1: // boots
+        b(sw, 0, 0.12, zb - 0.02, zf + 0.02, const Color(0xFF241812));
+        b(sw, 0.12, 0.84, zb, zf, const Color(0xFF4A3426));
+        return 0.84;
+      case 2: // slides
+        b(sw, 0, 0.1, zb - 0.02, zf + 0.02, _ink);
+        b(sw, 0.1, 0.2, zb, zf, skin);
+        b(sw, 0.2, 0.3, td / 2 + 0.01, zf, _ink);
+        return 0.2;
+      case 3: // hi-tops
+        b(sw, 0, 0.1, zb - 0.02, zf + 0.02, const Color(0xFFE9E7E0));
+        b(sw, 0.1, 0.68, zb, zf, top);
+        b(sw, 0.1, 0.3, zf, zf + 0.06, Colors.white);
+        return 0.68;
+      case 4: // heels
+        const red = Color(0xFFC2185B);
+        b(sw * 0.7, 0, 0.2, zb, zb + 0.25, const Color(0xFF7A0F3B));
+        b(sw, 0, 0.08, td / 2 - 0.3, zf, const Color(0xFF7A0F3B));
+        b(sw, 0.08, 0.2, td / 2 - 0.2, zf, red);
+        b(sw, 0.2, 0.38, zb, zf, red);
+        return 0.38;
+      case 5: // clogs
+        b(sw, 0, 0.16, zb - 0.02, zf + 0.02, const Color(0xFF8B5A2B));
+        b(sw, 0.16, 0.42, zb, zf, const Color(0xFFC98B5E));
+        return 0.42;
+      case 6: // roller skates
+        for (final z in [zb + 0.05, zb + 0.4, zf - 0.55, zf - 0.2]) {
+          b(sw * 0.8, 0, 0.12, z, z + 0.15, _ink);
+        }
+        b(sw, 0.12, 0.2, zb, zf, const Color(0xFF5A5F66));
+        b(sw, 0.2, 0.7, zb, zf, Colors.white);
+        b(sw, 0.7, 0.78, zb, zf, top);
+        return 0.78;
+      default: // sneakers
+        b(sw, 0, 0.1, zb - 0.02, zf + 0.02, top);
+        b(sw, 0.1, 0.4, zb, zf, const Color(0xFFF4F3EE));
+        return 0.4;
+    }
+  }
+
   List<_Part> _build() {
     final cfg = config;
     final skin = cfg.skinColor;
@@ -114,347 +225,327 @@ class BlockyCharacterPainter extends CustomPainter {
     final bottomC = cfg.pantsColor;
     final fem = cfg.body == 1;
     final masc = cfg.body == 0;
-    final torsoW = fem ? 1.75 : (masc ? 2.1 : 1.9);
-    final torsoD = fem ? 0.95 : 1.05;
+    final tw = fem ? 1.75 : (masc ? 2.1 : 1.9);
+    final td = fem ? 0.95 : 1.05;
     final armW = fem ? 0.8 : (masc ? 0.98 : 0.88);
     final legW = fem ? 0.86 : (masc ? 0.98 : 0.92);
     final legX = legW / 2 + 0.02;
-    final armX = torsoW / 2 + armW / 2 + 0.02;
+    final armX = tw / 2 + armW / 2 + 0.02;
     const shoulderY = 3.95;
     const headY = 4.62;
+    final tf = td / 2, tb = -td / 2;
     final parts = <_Part>[];
     final dress = cfg.top == 5;
+    final scarf = cfg.accessory == 19;
+    const navy = Color(0xFF263040);
+    const cream = Color(0xFFF2F1EC);
 
-    // ---- legs and bottoms ----
-    final legsBare = dress || cfg.bottom == 1 || cfg.bottom == 2;
+    void box(
+      double x0,
+      double x1,
+      double y0,
+      double y1,
+      double z0,
+      double z1,
+      Color c,
+    ) => _add(parts, x0, x1, y0, y1, z0, z1, c);
+
+    // ---- legs, shoes and bottoms ----
     for (final side in [-1.0, 1.0]) {
-      final x = side * legX;
-      if (legsBare) {
-        parts.add(_Part(_V(x, 1.0, 0), _V(legW, 2.0, torsoD * 0.95), skin));
-      }
-      if (!dress) {
+      final cx = side * legX;
+      void leg(double hw, double y0, double y1, double d, Color c) =>
+          box(cx - hw, cx + hw, y0, y1, -d / 2, d / 2, c);
+      final st = _shoes(parts, cfg.shoes, cx, legW, td, top, skin);
+      var skinTop = st;
+      if (dress) {
+        skinTop = 1.0;
+      } else {
         switch (cfg.bottom) {
-          case 0: // jeans
-            parts.add(
-              _Part(_V(x, 1.15, 0), _V(legW + 0.04, 1.75, torsoD), bottomC),
-            );
           case 1: // shorts
-            parts.add(
-              _Part(
-                _V(x, 1.5, 0),
-                _V(legW + 0.06, 1.0, torsoD + 0.04),
-                bottomC,
-              ),
-            );
+            skinTop = 1.0;
+            leg(legX, 1.0, 2.0, td + 0.04, bottomC);
+          case 2: // skirt (flare added below)
+            skinTop = 1.3;
           case 3: // joggers
-            parts.add(
-              _Part(_V(x, 1.15, 0), _V(legW + 0.04, 1.75, torsoD), bottomC),
+            leg(legX, st, st + 0.14, td + 0.06, _shade(bottomC, 0.7));
+            leg(legX, st + 0.14, 2.0, td, bottomC);
+          case 4: // cargo
+            leg(legX, st, st + 0.12, td + 0.04, _shade(bottomC, 0.75));
+            leg(legX, st + 0.12, 2.0, td, bottomC);
+            box(
+              cx - legW * 0.35,
+              cx + legW * 0.35,
+              1.1,
+              1.5,
+              tf,
+              tf + 0.07,
+              _shade(bottomC, 0.82),
             );
-            parts.add(
-              _Part(
-                _V(x, 0.44, 0),
-                _V(legW + 0.1, 0.14, torsoD + 0.06),
-                _shade(bottomC, 0.7),
-                bias: 0.01,
-              ),
+            box(
+              cx - legW * 0.35,
+              cx + legW * 0.35,
+              1.5,
+              1.62,
+              tf,
+              tf + 0.09,
+              _shade(bottomC, 0.65),
             );
-          case 4: // cargo: jeans with front pockets and cuffs
-            parts.add(
-              _Part(_V(x, 1.15, 0), _V(legW + 0.04, 1.75, torsoD), bottomC),
-            );
-            parts.add(
-              _Part(
-                _V(x, 1.35, torsoD / 2 + 0.03),
-                _V(legW * 0.7, 0.5, 0.07),
-                _shade(bottomC, 0.82),
-                bias: 0.03,
-              ),
-            );
-            parts.add(
-              _Part(
-                _V(x, 1.5, torsoD / 2 + 0.05),
-                _V(legW * 0.7, 0.1, 0.05),
-                _shade(bottomC, 0.65),
-                bias: 0.04,
-              ),
-            );
-            parts.add(
-              _Part(
-                _V(x, 0.44, 0),
-                _V(legW + 0.1, 0.12, torsoD + 0.06),
-                _shade(bottomC, 0.75),
-                bias: 0.01,
-              ),
-            );
-          default: // skirt: only a short under layer
-            parts.add(
-              _Part(
-                _V(x, 1.9, 0),
-                _V(legW + 0.02, 0.25, torsoD + 0.02),
-                bottomC,
-              ),
-            );
+          case 5: // leggings
+            leg(legW / 2 + 0.01, st, 2.0, td * 0.97, _shade(bottomC, 0.92));
+          case 6: // tiered skirt
+            skinTop = 1.3;
+          case 7: // bermuda
+            skinTop = 0.9;
+            leg(legX, 0.9, 1.0, td + 0.04, _shade(bottomC, 0.8));
+            leg(legX, 1.0, 2.0, td + 0.04, bottomC);
+          default: // jeans
+            leg(legX, st, 2.0, td, bottomC);
         }
       }
-      // ---- shoes ----
-      switch (cfg.shoes) {
-        case 1: // boots
-          parts.add(
-            _Part(
-              _V(x, 0.42, 0.1),
-              _V(legW + 0.1, 0.84, torsoD + 0.3),
-              const Color(0xFF4A3426),
-            ),
-          );
-          parts.add(
-            _Part(
-              _V(x, 0.04, 0.1),
-              _V(legW + 0.12, 0.12, torsoD + 0.34),
-              const Color(0xFF241812),
-              bias: 0.01,
-            ),
-          );
-        case 2: // slides
-          parts.add(
-            _Part(_V(x, 0.1, 0.12), _V(legW + 0.02, 0.2, torsoD + 0.3), skin),
-          );
-          parts.add(
-            _Part(
-              _V(x, 0.05, 0.12),
-              _V(legW + 0.04, 0.1, torsoD + 0.34),
-              _ink,
-              bias: 0.01,
-            ),
-          );
-          parts.add(
-            _Part(
-              _V(x, 0.24, 0.2),
-              _V(legW + 0.04, 0.1, 0.38),
-              _ink,
-              bias: 0.02,
-            ),
-          );
-        case 3: // hi-tops
-          parts.add(
-            _Part(_V(x, 0.34, 0.08), _V(legW + 0.1, 0.68, torsoD + 0.26), top),
-          );
-          parts.add(
-            _Part(
-              _V(x, 0.15, 0.3),
-              _V(legW + 0.12, 0.3, 0.5),
-              Colors.white,
-              bias: 0.01,
-            ),
-          );
-          parts.add(
-            _Part(
-              _V(x, 0.04, 0.1),
-              _V(legW + 0.14, 0.1, torsoD + 0.36),
-              const Color(0xFFE9E7E0),
-              bias: 0.02,
-            ),
-          );
-        default: // sneakers
-          parts.add(
-            _Part(
-              _V(x, 0.2, 0.1),
-              _V(legW + 0.08, 0.4, torsoD + 0.3),
-              const Color(0xFFF4F3EE),
-            ),
-          );
-          parts.add(
-            _Part(
-              _V(x, 0.05, 0.1),
-              _V(legW + 0.1, 0.1, torsoD + 0.34),
-              top,
-              bias: 0.01,
-            ),
-          );
-      }
+      if (skinTop > st) leg(legW / 2, st, skinTop, td * 0.95, skin);
     }
-    if (dress || cfg.bottom == 2) {
-      final flareC = dress ? top : bottomC;
-      parts.add(
-        _Part(
-          _V(0, dress ? 1.55 : 1.7, 0),
-          _V(
-            torsoW + (dress ? 0.55 : 0.4),
-            dress ? 1.0 : 0.8,
-            torsoD + (dress ? 0.45 : 0.35),
-          ),
-          flareC,
-          bias: 0.02,
-        ),
-      );
+    if (dress) {
+      final w = (tw + 0.55) / 2, d = (td + 0.45) / 2;
+      box(-w, w, 1.0, 2.0, -d, d, top);
+    } else if (cfg.bottom == 2) {
+      final w = (tw + 0.4) / 2, d = (td + 0.35) / 2;
+      box(-w, w, 1.3, 2.0, -d, d, bottomC);
+    } else if (cfg.bottom == 6) {
+      var w = (tw + 0.3) / 2, d = (td + 0.25) / 2;
+      box(-w, w, 1.65, 2.0, -d, d, bottomC);
+      w = (tw + 0.6) / 2;
+      d = (td + 0.5) / 2;
+      box(-w, w, 1.3, 1.65, -d, d, _shade(bottomC, 0.88));
     }
 
     // ---- torso ----
-    void torso(double y0, double y1, double w, Color c, {double bias = 0}) {
-      parts.add(
-        _Part(_V(0, (y0 + y1) / 2, 0), _V(w, y1 - y0, torsoD), c, bias: bias),
-      );
+    void torso(double y0, double y1, double w, Color c, {double dd = 0}) =>
+        box(-w / 2, w / 2, y0, y1, tb - dd, tf + dd, c);
+    void frame(double y0, double y1, double hw, double hd, double t, Color c) {
+      box(-hw - t, hw + t, y0, y1, hd, hd + t, c);
+      box(-hw - t, hw + t, y0, y1, -hd - t, -hd, c);
+      box(hw, hw + t, y0, y1, -hd, hd, c);
+      box(-hw - t, -hw, y0, y1, -hd, hd, c);
     }
 
-    if (cfg.top == 3) {
-      // Stripes: alternate bands.
-      for (var i = 0; i < 5; i++) {
-        final y0 = 2.0 + i * 0.4;
-        torso(y0, y0 + 0.4, torsoW, i.isEven ? top : const Color(0xFFF2F1EC));
-      }
-    } else if (fem) {
-      torso(2.0, 3.0, torsoW - 0.22, top);
-      torso(3.0, 4.0, torsoW, top);
-    } else {
-      torso(2.0, 4.0, torsoW, top);
+    final lowW = fem ? tw - 0.22 : tw;
+    switch (cfg.top) {
+      case 3: // stripes: alternate bands
+        for (var i = 0; i < 5; i++) {
+          final y0 = 2.0 + i * 0.4;
+          torso(y0, y0 + 0.4, tw, i.isEven ? top : cream);
+        }
+      case 7: // crop: bare belly
+        torso(2.0, 3.0, lowW, skin);
+        torso(3.0, 4.0, tw, top);
+      case 10: // puffer: ridged bands
+        for (var i = 0; i < 4; i++) {
+          torso(
+            2.0 + i * 0.5,
+            2.5 + i * 0.5,
+            tw,
+            i.isEven ? top : _shade(top, 0.88),
+            dd: i.isEven ? 0.0 : 0.05,
+          );
+        }
+      default:
+        if (fem) {
+          torso(2.0, 3.0, lowW, top);
+          torso(3.0, 4.0, tw, top);
+        } else {
+          torso(2.0, 4.0, tw, top);
+        }
     }
     switch (cfg.top) {
       case 1: // hoodie: hood, pocket, strings
-        parts.add(
-          _Part(
-            _V(0, 4.08, -torsoD / 2 - 0.12),
-            _V(torsoW * 0.62, 0.55, 0.45),
+        if (!scarf) {
+          box(
+            -tw * 0.31,
+            tw * 0.31,
+            3.75,
+            4.06,
+            tb - 0.3,
+            tb,
             _shade(top, 0.82),
-          ),
-        );
-        parts.add(
-          _Part(
-            _V(0, 2.55, torsoD / 2 + 0.01),
-            _V(torsoW * 0.62, 0.5, 0.06),
-            _shade(top, 0.82),
-            bias: 0.03,
-          ),
-        );
-        parts.add(
-          _Part(
-            _V(-0.2, 3.65, torsoD / 2 + 0.02),
-            _V(0.07, 0.6, 0.05),
-            Colors.white,
-            bias: 0.04,
-          ),
-        );
-        parts.add(
-          _Part(
-            _V(0.2, 3.65, torsoD / 2 + 0.02),
-            _V(0.07, 0.6, 0.05),
-            Colors.white,
-            bias: 0.04,
-          ),
-        );
-      case 2: // jacket: collar and zip
-        parts.add(
-          _Part(
-            _V(0, 3.96, 0),
-            _V(torsoW + 0.04, 0.2, torsoD + 0.06),
-            _shade(top, 0.78),
-            bias: 0.03,
-          ),
-        );
-        parts.add(
-          _Part(
-            _V(0, 3.0, torsoD / 2 + 0.01),
-            _V(0.08, 2.0, 0.05),
-            _shade(top, 0.6),
-            bias: 0.04,
-          ),
-        );
-        parts.add(
-          _Part(
-            _V(0, 3.0, 0),
-            _V(torsoW * 0.3, 2.0, torsoD + 0.04),
-            const Color(0xFFF2F1EC),
-            bias: 0.02,
-          ),
-        );
-      case 6: // overalls: bib and straps over a tee
-        final bib = _shade(bottomC, 1.0);
-        parts.add(
-          _Part(
-            _V(0, 2.65, 0),
-            _V(torsoW * 0.62, 1.3, torsoD + 0.05),
-            bib,
-            bias: 0.03,
-          ),
-        );
-        for (final side in [-1.0, 1.0]) {
-          parts.add(
-            _Part(
-              _V(side * torsoW * 0.22, 3.62, 0),
-              _V(0.2, 0.76, torsoD + 0.05),
-              bib,
-              bias: 0.03,
-            ),
           );
+          for (final s in [-1.0, 1.0]) {
+            box(
+              s * 0.195 - 0.035,
+              s * 0.195 + 0.035,
+              3.35,
+              3.95,
+              tf,
+              tf + 0.05,
+              Colors.white,
+            );
+          }
         }
-        parts.add(
-          _Part(
-            _V(0, 2.75, torsoD / 2 + 0.05),
-            _V(torsoW * 0.36, 0.34, 0.05),
-            _shade(bib, 0.8),
-            bias: 0.05,
-          ),
-        );
+        box(-tw * 0.31, tw * 0.31, 2.3, 2.8, tf, tf + 0.06, _shade(top, 0.82));
+      case 2: // jacket: panel, zip, lapels
+        box(-tw * 0.15, tw * 0.15, 2.0, 4.0, tf, tf + 0.025, cream);
+        box(-0.04, 0.04, 2.0, 4.0, tf + 0.025, tf + 0.075, _shade(top, 0.6));
+        if (!scarf) {
+          for (final s in [-1.0, 1.0]) {
+            final x0 = s > 0 ? tw * 0.15 : -tw * 0.45;
+            final x1 = s > 0 ? tw * 0.45 : -tw * 0.15;
+            box(x0, x1, 3.55, 4.0, tf, tf + 0.06, _shade(top, 0.78));
+          }
+        }
       case 5: // dress belt
-        parts.add(
-          _Part(
-            _V(0, 2.12, 0),
-            _V(torsoW + 0.03, 0.14, torsoD + 0.04),
-            _shade(top, 0.7),
-            bias: 0.04,
-          ),
+        frame(2.05, 2.19, tw / 2, td / 2, 0.035, _shade(top, 0.7));
+      case 6: // overalls: bib and straps over a tee
+        final strapTop = scarf ? 3.6 : 4.0;
+        box(-tw * 0.31, tw * 0.31, 2.0, 3.3, tf, tf + 0.05, bottomC);
+        box(
+          -tw * 0.18,
+          tw * 0.18,
+          2.45,
+          2.8,
+          tf + 0.05,
+          tf + 0.1,
+          _shade(bottomC, 0.8),
         );
+        for (final s in [-1.0, 1.0]) {
+          final xc = s * tw * 0.22;
+          box(xc - 0.1, xc + 0.1, 3.3, strapTop, tf, tf + 0.05, bottomC);
+          box(xc - 0.1, xc + 0.1, 3.3, strapTop, tb - 0.05, tb, bottomC);
+        }
+        box(-tw * 0.31, tw * 0.31, 2.0, 3.3, tb - 0.05, tb, bottomC);
+      case 8: // sweater: hem and collar bands
+        frame(2.0, 2.2, tw / 2, td / 2, 0.04, _shade(top, 0.85));
+        if (!scarf) frame(3.82, 4.0, tw / 2, td / 2, 0.05, _shade(top, 0.85));
+      case 9: // sailor: collar flaps and a ribbon
+        if (!scarf) {
+          box(-tw * 0.4, tw * 0.4, 3.45, 4.0, tb - 0.045, tb, navy);
+          for (final s in [-1.0, 1.0]) {
+            final x0 = s > 0 ? 0.1 : -tw * 0.42;
+            final x1 = s > 0 ? tw * 0.42 : -0.1;
+            box(x0, x1, 3.5, 4.0, tf, tf + 0.045, navy);
+          }
+          const red = Color(0xFFE5484D);
+          box(-0.12, 0.12, 3.45, 3.7, tf + 0.045, tf + 0.1, red);
+          box(-0.13, -0.02, 3.0, 3.45, tf + 0.045, tf + 0.08, red);
+          box(0.02, 0.13, 3.0, 3.45, tf + 0.045, tf + 0.08, red);
+        }
+    }
+
+    // ---- scarf (worn instead of any neck detail) ----
+    if (scarf) {
+      const red = Color(0xFFD9534F);
+      box(-tw / 2, tw / 2, 3.6, 4.06, tf, tf + 0.07, red);
+      box(-tw / 2, tw / 2, 3.6, 4.06, tb - 0.07, tb, red);
+      box(tw / 2, tw / 2 + 0.05, 3.95, 4.06, tb, tf, red);
+      box(-tw / 2 - 0.05, -tw / 2, 3.95, 4.06, tb, tf, red);
+      box(0.12, 0.42, 2.85, 3.6, tf + 0.07, tf + 0.13, _shade(red, 0.85));
     }
 
     // ---- arms ----
-    final sleeve = switch (cfg.top) {
-      0 || 3 || 6 => 0.85,
-      1 || 2 => 1.65,
-      _ => 0.0,
+    final sleeves = switch (cfg.top) {
+      0 || 6 || 7 => [(0.85, top)],
+      3 => [(0.4, top), (0.45, cream)],
+      1 || 2 => [(1.65, top)],
+      8 => [(1.49, top), (0.16, _shade(top, 0.85))],
+      9 => [(0.73, top), (0.12, navy)],
+      10 => [(0.55, top), (0.55, _shade(top, 0.88)), (0.55, top)],
+      _ => <(double, Color)>[],
     };
     const armLen = 1.95;
     final a = 0.07 + arms * 2.6;
     for (final side in [-1.0, 1.0]) {
       final pivot = _V(side * armX, shoulderY, 0);
       final rz = side * a;
-      if (sleeve > 0) {
+      var y = shoulderY;
+      void seg(double len, double hw, double hd, Color c) {
         parts.add(
-          _Part(
-            _V(side * armX, shoulderY - sleeve / 2, 0),
-            _V(armW + 0.06, sleeve, armW + 0.06),
-            top,
+          _Part.box(
+            side * armX - hw,
+            side * armX + hw,
+            y - len,
+            y,
+            -hd,
+            hd,
+            c,
             pivot: pivot,
             rz: rz,
-            bias: 0.01,
           ),
         );
+        y -= len;
       }
-      final skinLen = armLen - sleeve;
-      parts.add(
-        _Part(
-          _V(side * armX, shoulderY - sleeve - skinLen / 2, 0),
-          _V(armW, skinLen, armW),
-          skin,
-          pivot: pivot,
-          rz: rz,
-        ),
-      );
+
+      for (final (len, c) in sleeves) {
+        seg(len, armW / 2 + 0.02, armW / 2 + 0.02, c);
+      }
+      seg(armLen - (shoulderY - y), armW / 2, armW / 2, skin);
     }
 
-    // ---- head ----
+    // ---- head, hair, accessories ----
     parts.add(
-      _Part(
-        const _V(0, headY, 0),
-        const _V(1.14, 1.12, 1.12),
+      _Part.box(
+        -0.57,
+        0.57,
+        headY - 0.56,
+        headY + 0.56,
+        -0.56,
+        0.56,
         skin,
         head: true,
       ),
     );
-    // Only caps and beanies cover the hair. Everything else (bow, crown,
-    // ears, flower, headband, headphones) is mounted on the hair that is
-    // actually there, so no accessory can ever leave a bald patch.
-    final hidesHair = cfg.accessory == 1 || cfg.accessory == 6;
-    final hairParts = _hair(headY, hair, hidesHair);
+    // Caps, beanies and hats cover the hair. Everything else is mounted on the
+    // hair that is actually there, so no accessory can leave a bald patch.
+    final hidesHair = const {1, 6, 14, 15}.contains(cfg.accessory);
+    final hairParts = _hair(headY, hair, hidesHair, tf);
     parts.addAll(hairParts);
     parts.addAll(_accessory(headY, top, hair, hairParts));
+
+    // ---- things worn on the back ----
+    if (cfg.accessory == 20 || cfg.accessory == 21) {
+      var bz = tb;
+      final lo = cfg.accessory == 20 ? 2.3 : 3.4;
+      final hi = cfg.accessory == 20 ? 3.75 : 4.5;
+      for (final q in parts) {
+        if (q.pivot != null || q.head) continue;
+        if (q.y1 <= lo || q.y0 >= hi || q.x0 >= 1.4 || q.x1 <= -1.4) continue;
+        if (q.z1 <= 0) bz = math.min(bz, q.z0);
+      }
+      if (cfg.accessory == 20) {
+        final bag = _shade(top, 0.62);
+        box(-0.45, 0.45, 2.3, 3.75, bz - 0.45, bz, bag);
+        box(-0.3, 0.3, 2.45, 3.0, bz - 0.52, bz - 0.45, _shade(bag, 0.8));
+        for (final s in [-1.0, 1.0]) {
+          final x0 = s > 0 ? 0.28 : -0.46;
+          final x1 = s > 0 ? 0.46 : -0.28;
+          box(x0, x1, 2.4, 4.0, tf, tf + 0.04, _shade(bag, 0.8));
+          box(x0, x1, 4.0, 4.04, tb, tf, _shade(bag, 0.8));
+          box(x0, x1, 3.75, 4.0, tb - 0.04, tb, _shade(bag, 0.8));
+        }
+      } else {
+        const white = Color(0xFFF7F5F2);
+        for (final s in [-1.0, 1.0]) {
+          double lx(double a, double b) => s > 0 ? a : -b;
+          double hx(double a, double b) => s > 0 ? b : -a;
+          box(lx(0.25, 0.65), hx(0.25, 0.65), 3.4, 4.15, bz - 0.1, bz, white);
+          box(
+            lx(0.65, 1.05),
+            hx(0.65, 1.05),
+            3.65,
+            4.4,
+            bz - 0.1,
+            bz,
+            _shade(white, 0.94),
+          );
+          box(
+            lx(1.05, 1.4),
+            hx(1.05, 1.4),
+            3.9,
+            4.6,
+            bz - 0.1,
+            bz,
+            _shade(white, 0.88),
+          );
+        }
+      }
+    }
     return parts;
   }
 
@@ -463,19 +554,35 @@ class BlockyCharacterPainter extends CustomPainter {
   static double _topAt(List<_Part> hair, double hy, double x, double z) {
     var t = 0.56;
     for (final q in hair) {
-      if ((x - q.c.x).abs() <= q.s.x / 2 && (z - q.c.z).abs() <= q.s.z / 2) {
-        t = math.max(t, q.c.y - hy + q.s.y / 2);
+      if (x >= q.x0 - 1e-6 && x <= q.x1 + 1e-6 && z >= q.z0 && z <= q.z1) {
+        t = math.max(t, q.y1 - hy);
       }
     }
     return t;
   }
 
-  /// Highest hair over a square footprint of half-size [r] around the crown.
-  static double _plateau(List<_Part> hair, double hy, double r) {
-    var t = _topAt(hair, hy, 0, 0);
-    for (final sx in [-r, r]) {
-      for (final sz in [-r, r]) {
-        t = math.max(t, _topAt(hair, hy, sx, sz));
+  /// Highest hair over a rectangle on the crown.
+  static double _plateau(
+    List<_Part> hair,
+    double hy,
+    double x0,
+    double x1,
+    double z0,
+    double z1,
+  ) {
+    var t = 0.56;
+    const n = 6;
+    for (var i = 0; i < n; i++) {
+      for (var j = 0; j < n; j++) {
+        t = math.max(
+          t,
+          _topAt(
+            hair,
+            hy,
+            x0 + (x1 - x0) * i / (n - 1),
+            z0 + (z1 - z0) * j / (n - 1),
+          ),
+        );
       }
     }
     return t;
@@ -486,103 +593,150 @@ class BlockyCharacterPainter extends CustomPainter {
   static double _sideReach(List<_Part> hair, double hy, double y0, double y1) {
     var w = 0.57;
     for (final q in hair) {
-      final lo = q.c.y - hy - q.s.y / 2, hi = q.c.y - hy + q.s.y / 2;
-      if (hi < y0 || lo > y1) continue;
-      w = math.max(w, q.c.x.abs() + q.s.x / 2);
+      if (q.y1 - hy < y0 || q.y0 - hy > y1) continue;
+      w = math.max(w, math.max(q.x1.abs(), q.x0.abs()));
     }
     return w;
   }
 
-  List<_Part> _hair(double hy, Color hair, bool hide) {
-    final h = hair;
-    final dark = _shade(h, 0.85);
-    _Part p(
-      double x,
-      double y,
-      double z,
-      double w,
-      double hh,
-      double d, {
+  List<_Part> _hair(double hy, Color hair, bool hide, double tf) {
+    final dark = _shade(hair, 0.85);
+    // Where the hair at the back and sides stops: a hat's band sits above it.
+    final ct = hide ? 0.38 : 0.56;
+    _Part b(
+      double x0,
+      double x1,
+      double y0,
+      double y1,
+      double z0,
+      double z1, {
       Color? c,
-      double bias = 0.05,
       bool hat = false,
-    }) => _Part(
-      _V(x, hy + y, z),
-      _V(w, hh, d),
-      c ?? h,
-      bias: bias,
-      hatSensitive: hat,
-    );
-    final cap = [
-      p(0, 0.5, 0, 1.24, 0.3, 1.24, hat: true),
-      p(0, 0.18, -0.55, 1.24, 0.75, 0.2),
-      p(-0.6, 0.2, -0.02, 0.1, 0.5, 1.0, c: dark),
-      p(0.6, 0.2, -0.02, 0.1, 0.5, 1.0, c: dark),
-      p(0, 0.44, 0.57, 1.18, 0.2, 0.12, hat: true),
+    }) => _Part.box(x0, x1, hy + y0, hy + y1, z0, z1, c ?? hair, hat: hat);
+    // Mirrors an x range to the other side of the head.
+    List<_Part> both(
+      _Part Function(double x0, double x1) make,
+      double x0,
+      double x1,
+    ) => [make(x0, x1), make(-x1, -x0)];
+
+    List<_Part> cap({bool sides = true, bool back = true}) => [
+      b(-0.62, 0.62, 0.56, 0.70, -0.68, 0.62, hat: true),
+      if (back) b(-0.62, 0.62, -0.2, ct, -0.68, -0.56),
+      if (sides)
+        ...both((a, c) => b(a, c, -0.1, ct, -0.56, 0.4, c: dark), 0.57, 0.63),
+      b(-0.6, 0.6, 0.36, 0.56, 0.56, 0.62, hat: true),
     ];
+
     final List<_Part> list;
     switch (config.hair) {
-      case 0:
-        list = cap;
       case 1: // flat top
-        list = [...cap, p(0, 0.78, 0, 1.2, 0.35, 1.2, hat: true)];
+        list = [...cap(), b(-0.6, 0.6, 0.70, 1.05, -0.62, 0.58, hat: true)];
       case 2: // long
         list = [
-          ...cap,
-          p(0, -0.65, -0.58, 1.3, 1.9, 0.26),
-          p(-0.66, -0.35, 0.0, 0.2, 1.4, 1.0),
-          p(0.66, -0.35, 0.0, 0.2, 1.4, 1.0),
+          ...cap(sides: false, back: false),
+          b(-0.65, 0.65, -1.55, ct, -0.68, -0.56),
+          ...both((a, c) => b(a, c, -0.62, ct, -0.56, 0.56), 0.57, 0.77),
+          ...both((a, c) => b(a, c, -1.35, -0.62, tf, tf + 0.18), 0.57, 0.77),
         ];
       case 3:
         list = const [];
       case 4: // bob
         list = [
-          ...cap,
-          p(0, -0.2, -0.58, 1.32, 1.0, 0.3),
-          p(-0.66, -0.12, 0.0, 0.22, 0.9, 1.1),
-          p(0.66, -0.12, 0.0, 0.22, 0.9, 1.1),
+          ...cap(sides: false, back: false),
+          b(-0.72, 0.72, -0.62, ct, -0.74, -0.56),
+          ...both((a, c) => b(a, c, -0.62, ct, -0.56, 0.45), 0.57, 0.72),
         ];
       case 5: // ponytail
         list = [
-          ...cap,
-          p(0, 0.35, -0.74, 0.3, 0.3, 0.3, c: dark),
-          p(0, -0.35, -0.82, 0.34, 1.3, 0.34),
+          ...cap(),
+          b(-0.15, 0.15, 0.2, 0.5, -0.92, -0.68, c: dark),
+          b(-0.17, 0.17, -1.0, 0.2, -0.92, -0.68),
         ];
       case 6: // bun
-        list = [...cap, p(0, 0.95, -0.1, 0.55, 0.5, 0.55, hat: true)];
+        list = [...cap(), b(-0.28, 0.28, 0.70, 1.2, -0.38, 0.18, hat: true)];
       case 7: // afro
         list = [
-          p(0, 0.45, -0.1, 1.65, 1.15, 1.6, bias: 0.04, hat: true),
-          p(0, 0.05, -0.6, 1.5, 0.9, 0.5),
+          b(-0.83, 0.83, 0.56, 1.05, -0.9, 0.7, hat: true),
+          b(-0.83, 0.83, 0.3, 0.56, 0.56, 0.7, hat: true),
+          b(-0.83, 0.83, -0.25, ct, -0.9, -0.56),
+          ...both((a, c) => b(a, c, -0.25, ct, -0.56, 0.56), 0.57, 0.83),
         ];
       case 8: // mohawk
         list = [
-          p(0, 0.72, -0.05, 0.28, 0.55, 1.15, hat: true),
-          p(0, 0.2, -0.58, 0.28, 0.7, 0.2),
+          b(-0.14, 0.14, 0.56, 1.05, -0.6, 0.55, hat: true),
+          b(-0.14, 0.14, -0.1, ct, -0.68, -0.56),
+        ];
+      case 9: // side sweep
+        list = [
+          ...cap(),
+          b(-0.6, 0.3, 0.3, 0.56, 0.62, 0.72, hat: true),
+          b(-0.6, -0.42, -0.1, 0.3, 0.56, 0.66),
         ];
       case 10: // pigtails
         list = [
-          ...cap,
-          for (final s in [-1.0, 1.0]) ...[
-            p(s * 0.74, 0.32, -0.12, 0.26, 0.26, 0.26, c: dark),
-            p(s * 0.8, -0.2, -0.12, 0.3, 0.9, 0.3),
-          ],
+          ...cap(),
+          ...both(
+            (a, c) => b(a, c, 0.12, 0.38, -0.3, -0.06, c: dark),
+            0.63,
+            0.87,
+          ),
+          ...both((a, c) => b(a, c, -0.88, 0.12, -0.32, -0.04), 0.65, 0.95),
         ];
       case 11: // spiky
         list = [
-          ...cap,
-          p(-0.4, 0.82, 0.05, 0.26, 0.4, 0.26, hat: true),
-          p(0, 0.9, 0.05, 0.28, 0.56, 0.28, hat: true),
-          p(0.4, 0.82, 0.05, 0.26, 0.4, 0.26, hat: true),
-          p(-0.2, 0.84, -0.32, 0.26, 0.42, 0.26, hat: true),
-          p(0.2, 0.84, -0.32, 0.26, 0.42, 0.26, hat: true),
+          ...cap(),
+          b(-0.46, -0.2, 0.70, 1.1, -0.1, 0.16, hat: true),
+          b(-0.14, 0.14, 0.70, 1.26, -0.12, 0.16, hat: true),
+          b(0.2, 0.46, 0.70, 1.1, -0.1, 0.16, hat: true),
+          b(-0.3, -0.04, 0.70, 1.12, -0.42, -0.16, hat: true),
+          b(0.04, 0.3, 0.70, 1.12, -0.42, -0.16, hat: true),
         ];
-      default: // side sweep
+      case 12: // twin buns
         list = [
-          ...cap,
-          p(-0.12, 0.35, 0.58, 1.0, 0.42, 0.12, hat: true),
-          p(-0.5, 0.05, 0.58, 0.18, 0.5, 0.1),
+          ...cap(),
+          ...both(
+            (a, c) => b(a, c, 0.70, 1.15, -0.4, 0.0, hat: true),
+            0.2,
+            0.6,
+          ),
         ];
+      case 13: // braid
+        list = [
+          ...cap(),
+          for (var i = 0; i < 5; i++)
+            b(
+              -0.15,
+              0.15,
+              0.1 - 0.3 * (i + 1),
+              0.1 - 0.3 * i,
+              -0.88,
+              -0.68,
+              c: i.isEven ? hair : dark,
+            ),
+          b(-0.17, 0.17, 0.1, 0.4, -0.9, -0.68, c: dark),
+        ];
+      case 14: // curly
+        list = [
+          ...cap(),
+          b(-0.5, -0.18, 0.70, 1.02, -0.45, -0.13, hat: true),
+          b(0.18, 0.5, 0.70, 1.02, -0.45, -0.13, hat: true),
+          b(-0.16, 0.16, 0.70, 1.06, -0.1, 0.22, hat: true),
+          b(-0.5, -0.18, 0.70, 1.0, 0.1, 0.42, hat: true),
+          b(0.18, 0.5, 0.70, 1.0, 0.1, 0.42, hat: true),
+          ...both((a, c) => b(a, c, 0.0, 0.36, -0.3, 0.2), 0.63, 0.93),
+          ...both((a, c) => b(a, c, -0.36, 0.0, -0.2, 0.2), 0.63, 0.9),
+          b(-0.55, -0.05, -0.2, 0.4, -0.95, -0.68),
+          b(0.05, 0.55, -0.2, 0.4, -0.95, -0.68),
+        ];
+      case 15: // pompadour
+        list = [
+          ...cap(),
+          b(-0.5, 0.5, 0.70, 1.05, -0.5, 0.4, hat: true),
+          b(-0.5, 0.5, 0.70, 1.15, 0.4, 0.85, hat: true),
+        ];
+      default: // short
+        list = cap();
     }
     return hide
         ? [
@@ -592,164 +746,396 @@ class BlockyCharacterPainter extends CustomPainter {
         : list;
   }
 
-  List<_Part> _accessory(
-    double hy,
-    Color top,
-    Color hair,
-    List<_Part> hairParts,
-  ) {
-    _Part p(
-      double x,
-      double y,
-      double z,
-      double w,
-      double h,
-      double d,
-      Color c, {
-      double bias = 0.08,
-    }) => _Part(_V(x, hy + y, z), _V(w, h, d), c, bias: bias);
-    double topAt(double x, double z) => _topAt(hairParts, hy, x, z);
+  List<_Part> _accessory(double hy, Color top, Color hair, List<_Part> hp) {
+    _Part b(
+      double x0,
+      double x1,
+      double y0,
+      double y1,
+      double z0,
+      double z1,
+      Color c,
+    ) => _Part.box(x0, x1, hy + y0, hy + y1, z0, z1, c);
+    double topAt(double x, double z) => _topAt(hp, hy, x, z);
+    double plateau(double x0, double x1, double z0, double z1) =>
+        _plateau(hp, hy, x0, x1, z0, z1);
+    List<_Part> both(
+      _Part Function(double x0, double x1) make,
+      double x0,
+      double x1,
+    ) => [make(x0, x1), make(-x1, -x0)];
+    const gold = Color(0xFFFFC53D);
+    const pink = Color(0xFFFF9DB5);
+    const frame = Color(0xFF2B323A);
+
+    /// A flat flower or star standing on the hair, facing front.
+    List<_Part> plus(double fx, double fz, Color petal, Color centre) {
+      final t = plateau(fx - 0.2, fx + 0.2, fz, fz + 0.1);
+      return [
+        b(fx - 0.07, fx + 0.07, t, t + 0.14, fz, fz + 0.08, petal),
+        b(fx - 0.2, fx - 0.07, t + 0.14, t + 0.28, fz, fz + 0.08, petal),
+        b(fx + 0.07, fx + 0.2, t + 0.14, t + 0.28, fz, fz + 0.08, petal),
+        b(fx - 0.07, fx + 0.07, t + 0.28, t + 0.42, fz, fz + 0.08, petal),
+        b(fx - 0.07, fx + 0.07, t + 0.14, t + 0.28, fz, fz + 0.11, centre),
+      ];
+    }
+
     switch (config.accessory) {
       case 1: // cap
+        final band = _shade(top, 0.85);
         return [
-          p(0, 0.55, 0, 1.28, 0.32, 1.28, top),
-          p(0, 0.38, 0.8, 1.0, 0.09, 0.6, _shade(top, 0.7)),
-          p(0, 0.2, -0.57, 1.28, 0.34, 0.16, top),
+          b(-0.66, 0.66, 0.56, 0.9, -0.72, 0.66, top),
+          b(-0.65, 0.65, 0.38, 0.56, 0.56, 0.64, band),
+          b(-0.65, 0.65, 0.38, 0.56, -0.64, -0.56, band),
+          ...both((a, c) => b(a, c, 0.38, 0.56, -0.56, 0.56, band), 0.57, 0.65),
+          b(-0.5, 0.5, 0.4, 0.48, 0.64, 1.2, _shade(top, 0.7)),
         ];
       case 2: // shades
         return [
-          p(0, 0.1, 0.58, 1.16, 0.26, 0.08, _ink),
-          p(0, 0.1, 0.6, 0.18, 0.06, 0.06, _ink, bias: 0.09),
+          b(-0.62, 0.62, -0.04, 0.22, 0.56, 0.63, _ink),
+          b(-0.5, -0.24, 0.12, 0.17, 0.63, 0.65, const Color(0xFF3A4452)),
+          b(0.24, 0.5, 0.12, 0.17, 0.63, 0.65, const Color(0xFF3A4452)),
         ];
       case 3: // headphones, worn over whatever hair there is
-        final reach = _sideReach(hairParts, hy, -0.3, 0.3);
-        final ex = math.max(0.7, reach + 0.07);
-        final bandY = _plateau(hairParts, hy, 0.6) + 0.06;
-        final stemTop = bandY - 0.06;
-        const stemBottom = 0.13;
-        final stemH = stemTop - stemBottom;
+        final reach = _sideReach(hp, hy, -0.3, 0.3);
+        final t = plateau(-reach, reach, -0.12, 0.12);
         return [
-          p(0, bandY, 0, ex * 2 + 0.04, 0.13, 0.22, _ink),
-          p(-(ex - 0.04), stemBottom + stemH / 2, 0, 0.13, stemH, 0.22, _ink),
-          p(ex - 0.04, stemBottom + stemH / 2, 0, 0.13, stemH, 0.22, _ink),
-          p(-ex, 0, 0, 0.28, 0.6, 0.62, _ink),
-          p(ex, 0, 0, 0.28, 0.6, 0.62, _ink),
-          p(-(ex + 0.02), 0, 0, 0.3, 0.38, 0.4, top, bias: 0.1),
-          p(ex + 0.02, 0, 0, 0.3, 0.38, 0.4, top, bias: 0.1),
+          b(-(reach + 0.12), reach + 0.12, t, t + 0.13, -0.11, 0.11, _ink),
+          ...both(
+            (a, c) => b(a, c, 0.3, t, -0.11, 0.11, _ink),
+            reach,
+            reach + 0.12,
+          ),
+          ...both(
+            (a, c) => b(a, c, -0.3, 0.3, -0.31, 0.31, _ink),
+            reach,
+            reach + 0.28,
+          ),
+          ...both(
+            (a, c) => b(a, c, -0.19, 0.19, -0.2, 0.2, top),
+            reach + 0.28,
+            reach + 0.32,
+          ),
         ];
       case 4: // crown, resting on top of the hair
-        const gold = Color(0xFFFFC53D);
-        final t = _plateau(hairParts, hy, 0.5);
+        final t = plateau(-0.5, 0.5, -0.5, 0.5);
         return [
-          p(0, t + 0.01, 0, 1.02, 0.26, 1.02, gold),
-          p(-0.37, t + 0.27, 0, 0.22, 0.3, 0.22, gold),
-          p(0, t + 0.33, 0, 0.22, 0.42, 0.22, gold),
-          p(0.37, t + 0.27, 0, 0.22, 0.3, 0.22, gold),
+          b(-0.5, 0.5, t, t + 0.24, -0.5, 0.5, gold),
+          for (final x in [-0.5, 0.28])
+            for (final z in [-0.5, 0.28])
+              b(x, x + 0.22, t + 0.24, t + 0.52, z, z + 0.22, gold),
+          b(-0.11, 0.11, t + 0.24, t + 0.66, 0.28, 0.5, gold),
+          b(-0.11, 0.11, t + 0.24, t + 0.52, -0.5, -0.28, gold),
+          b(
+            -0.08,
+            0.08,
+            t + 0.06,
+            t + 0.18,
+            0.5,
+            0.54,
+            const Color(0xFFE5484D),
+          ),
         ];
-      case 5: // glasses
+      case 5: // glasses with clear lenses
+        const lens = Color(0x40BFE3FF);
         return [
-          p(-0.27, 0.1, 0.59, 0.42, 0.36, 0.05, _ink),
-          p(0.27, 0.1, 0.59, 0.42, 0.36, 0.05, _ink),
-          p(
-            -0.27,
-            0.1,
-            0.62,
-            0.3,
-            0.24,
-            0.05,
-            const Color(0xFFBFE3FF),
-            bias: 0.1,
-          ),
-          p(
-            0.27,
-            0.1,
-            0.62,
-            0.3,
-            0.24,
-            0.05,
-            const Color(0xFFBFE3FF),
-            bias: 0.1,
-          ),
-          p(0, 0.14, 0.6, 0.14, 0.06, 0.05, _ink, bias: 0.09),
+          for (final cx in [-0.27, 0.27]) ...[
+            b(cx - 0.16, cx + 0.16, -0.03, 0.23, 0.56, 0.565, lens),
+            b(cx - 0.21, cx + 0.21, 0.23, 0.28, 0.56, 0.61, frame),
+            b(cx - 0.21, cx + 0.21, -0.08, -0.03, 0.56, 0.61, frame),
+            b(cx - 0.21, cx - 0.16, -0.03, 0.23, 0.56, 0.61, frame),
+            b(cx + 0.16, cx + 0.21, -0.03, 0.23, 0.56, 0.61, frame),
+          ],
+          b(-0.06, 0.06, 0.1, 0.16, 0.56, 0.61, frame),
+          ...both((a, c) => b(a, c, 0.14, 0.2, 0.56, 0.61, frame), 0.48, 0.68),
+          ...both((a, c) => b(a, c, 0.14, 0.2, -0.25, 0.56, frame), 0.63, 0.68),
+        ];
+      case 17: // heart shades
+        const lens = Color(0xB0FF5C8A);
+        const rim = Color(0xFFD92F63);
+        return [
+          for (final cx in [-0.27, 0.27]) ...[
+            b(cx - 0.2, cx - 0.01, 0.1, 0.26, 0.56, 0.6, lens),
+            b(cx + 0.01, cx + 0.2, 0.1, 0.26, 0.56, 0.6, lens),
+            b(cx - 0.2, cx + 0.2, -0.02, 0.1, 0.56, 0.6, lens),
+            b(cx - 0.12, cx + 0.12, -0.12, -0.02, 0.56, 0.6, lens),
+          ],
+          b(-0.07, 0.07, 0.04, 0.1, 0.56, 0.6, rim),
+          ...both((a, c) => b(a, c, 0.14, 0.2, 0.56, 0.6, rim), 0.47, 0.68),
+          ...both((a, c) => b(a, c, 0.14, 0.2, -0.25, 0.56, rim), 0.63, 0.68),
         ];
       case 6: // beanie
+        final rim = _shade(top, 0.75);
         return [
-          p(0, 0.5, 0, 1.3, 0.46, 1.3, top),
-          p(0, 0.32, 0, 1.34, 0.16, 1.34, _shade(top, 0.75)),
-          p(0, 0.86, 0, 0.3, 0.26, 0.3, _shade(top, 1.2)),
+          b(-0.67, 0.67, 0.38, 0.56, 0.56, 0.66, rim),
+          b(-0.67, 0.67, 0.38, 0.56, -0.66, -0.56, rim),
+          ...both((a, c) => b(a, c, 0.38, 0.56, -0.56, 0.56, rim), 0.57, 0.67),
+          b(-0.68, 0.68, 0.56, 1.02, -0.68, 0.68, top),
+          b(-0.15, 0.15, 1.02, 1.3, -0.15, 0.15, _shade(top, 1.3)),
         ];
-      case 7: // bow, tied on the front corner of the hair
-        const bx = -0.34, bz = 0.28;
-        final y = topAt(bx, bz) + 0.1;
+      case 7: // ribbon
+        // On top of the hair, or on the front corner when the top is busy.
+        final centre = plateau(-0.5, 0.5, -0.1, 0.1);
+        final edge = plateau(-0.5, -0.4, -0.1, 0.1);
+        final onTop = centre - edge < 0.25;
+        final s = onTop ? 1.0 : 0.72;
+        final cx = onTop ? 0.0 : -0.36;
+        final cz = onTop ? -0.05 : 0.3;
+        final t = onTop
+            ? plateau(cx - 0.56 * s, cx + 0.56 * s, cz - 0.1, cz + 0.12)
+            : plateau(cx - 0.4, cx + 0.4, cz - 0.1, cz + 0.12);
+        final lite = _shade(top, 1.35);
+        final dim = _shade(top, 0.72);
+        List<_Part> loop(double d) {
+          double x(double v) => cx + d * v * s;
+          double lo(double a, double c) => d > 0 ? x(a) : x(c);
+          double hi(double a, double c) => d > 0 ? x(c) : x(a);
+          return [
+            b(
+              lo(0.3, 0.56),
+              hi(0.3, 0.56),
+              t,
+              t + 0.42 * s,
+              cz - 0.09,
+              cz + 0.09,
+              top,
+            ),
+            b(
+              lo(0.11, 0.3),
+              hi(0.11, 0.3),
+              t + 0.07 * s,
+              t + 0.35 * s,
+              cz - 0.09,
+              cz + 0.09,
+              top,
+            ),
+            b(
+              lo(0.34, 0.5),
+              hi(0.34, 0.5),
+              t + 0.08 * s,
+              t + 0.34 * s,
+              cz + 0.09,
+              cz + 0.12,
+              lite,
+            ),
+            b(
+              lo(0.41, 0.46),
+              hi(0.41, 0.46),
+              t + 0.17 * s,
+              t + 0.23 * s,
+              cz + 0.12,
+              cz + 0.14,
+              Colors.white,
+            ),
+          ];
+        }
         return [
-          p(bx - 0.17, y, bz, 0.3, 0.3, 0.14, top),
-          p(bx + 0.17, y, bz, 0.3, 0.3, 0.14, top),
-          p(bx, y, bz, 0.14, 0.16, 0.18, _shade(top, 0.7), bias: 0.12),
+          ...loop(-1),
+          ...loop(1),
+          b(
+            cx - 0.11 * s,
+            cx + 0.11 * s,
+            t + 0.04 * s,
+            t + 0.38 * s,
+            cz - 0.1,
+            cz + 0.12,
+            dim,
+          ),
         ];
       case 8: // cat ears
-        const pink = Color(0xFFFF9DB5);
         return [
-          for (final s in [-1.0, 1.0]) ...[
-            p(
-              s * 0.4,
-              topAt(s * 0.4, -0.05) + 0.1,
-              -0.05,
-              0.34,
-              0.26,
-              0.22,
-              hair,
-            ),
-            p(
-              s * 0.4,
-              topAt(s * 0.4, -0.05) + 0.3,
-              -0.05,
-              0.2,
-              0.22,
-              0.2,
-              hair,
-            ),
-            p(
-              s * 0.4,
-              topAt(s * 0.4, -0.05) + 0.12,
-              0.06,
-              0.18,
-              0.2,
-              0.04,
-              pink,
-              bias: 0.1,
-            ),
-          ],
+          for (final sd in [-1.0, 1.0])
+            ...() {
+              final tl = topAt(sd * 0.39, -0.09);
+              double lo(double a, double c) => sd > 0 ? a : -c;
+              double hi(double a, double c) => sd > 0 ? c : -a;
+              return [
+                b(
+                  lo(0.22, 0.56),
+                  hi(0.22, 0.56),
+                  tl,
+                  tl + 0.2,
+                  -0.2,
+                  0.02,
+                  hair,
+                ),
+                b(
+                  lo(0.28, 0.5),
+                  hi(0.28, 0.5),
+                  tl + 0.2,
+                  tl + 0.4,
+                  -0.16,
+                  0.0,
+                  hair,
+                ),
+                b(
+                  lo(0.3, 0.48),
+                  hi(0.3, 0.48),
+                  tl + 0.02,
+                  tl + 0.34,
+                  0.02,
+                  0.06,
+                  pink,
+                ),
+              ];
+            }(),
         ];
       case 9: // flower
-        const petal = Color(0xFFFF7EB6);
-        const gold = Color(0xFFFFC53D);
-        const fx = 0.36, fz = 0.28;
-        final y = topAt(fx, fz) + 0.14;
-        return [
-          p(fx - 0.14, y, fz, 0.17, 0.17, 0.08, petal),
-          p(fx + 0.14, y, fz, 0.17, 0.17, 0.08, petal),
-          p(fx, y - 0.14, fz, 0.17, 0.17, 0.08, petal),
-          p(fx, y + 0.14, fz, 0.17, 0.17, 0.08, petal),
-          p(fx, y, fz + 0.02, 0.16, 0.16, 0.08, gold, bias: 0.12),
-        ];
-      case 10: // headband, wrapped around the hair
-        var half = 0.66, front = 0.66, back = -0.66;
-        for (final q in hairParts) {
-          final lo = q.c.y - hy - q.s.y / 2, hi = q.c.y - hy + q.s.y / 2;
-          if (hi < 0.33 || lo > 0.5) continue;
-          half = math.max(half, q.c.x.abs() + q.s.x / 2 + 0.04);
-          front = math.max(front, q.c.z + q.s.z / 2 + 0.04);
-          back = math.min(back, q.c.z - q.s.z / 2 - 0.04);
+        return plus(0.38, 0.28, const Color(0xFFFF7EB6), gold);
+      case 22: // star clip
+        return plus(-0.38, 0.3, gold, const Color(0xFFFFF3B0));
+      case 10: // headband, wrapped around whatever hair there is
+        var half = 0.57, front = 0.56, back = -0.56;
+        for (final q in hp) {
+          if (q.y1 - hy < 0.34 || q.y0 - hy > 0.52) continue;
+          half = math.max(half, math.max(q.x1.abs(), q.x0.abs()));
+          front = math.max(front, q.z1);
+          back = math.min(back, q.z0);
         }
-        const by = 0.42;
-        final mid = (front + back) / 2, len = front - back;
+        const t = 0.06, y0 = 0.36, y1 = 0.5;
         return [
-          p(0, by, front - 0.05, half * 2, 0.14, 0.1, top),
-          p(0, by, back + 0.05, half * 2, 0.14, 0.1, top),
-          p(-(half - 0.05), by, mid, 0.1, 0.14, len, top),
-          p(half - 0.05, by, mid, 0.1, 0.14, len, top),
+          b(-half - t, half + t, y0, y1, front, front + t, top),
+          b(-half - t, half + t, y0, y1, back - t, back, top),
+          b(half, half + t, y0, y1, back, front, top),
+          b(-half - t, -half, y0, y1, back, front, top),
         ];
-      default:
+      case 11: // bunny ears
+        const white = Color(0xFFF7F4F1);
+        return [
+          for (final sd in [-1.0, 1.0])
+            ...() {
+              final tl = topAt(sd * 0.28, 0);
+              double lo(double a, double c) => sd > 0 ? a : -c;
+              double hi(double a, double c) => sd > 0 ? c : -a;
+              return [
+                b(lo(0.16, 0.4), hi(0.16, 0.4), tl, tl + 0.5, -0.1, 0.1, white),
+                b(
+                  lo(0.2, 0.44),
+                  hi(0.2, 0.44),
+                  tl + 0.5,
+                  tl + 0.95,
+                  -0.1,
+                  0.1,
+                  white,
+                ),
+                b(
+                  lo(0.22, 0.34),
+                  hi(0.22, 0.34),
+                  tl + 0.04,
+                  tl + 0.46,
+                  0.1,
+                  0.14,
+                  pink,
+                ),
+                b(
+                  lo(0.26, 0.38),
+                  hi(0.26, 0.38),
+                  tl + 0.54,
+                  tl + 0.88,
+                  0.1,
+                  0.14,
+                  pink,
+                ),
+              ];
+            }(),
+        ];
+      case 12: // halo
+        final t = plateau(-0.5, 0.5, -0.5, 0.5) + 0.3;
+        const glow = Color(0xFFFFE27A);
+        return [
+          b(-0.5, 0.5, t, t + 0.07, 0.41, 0.5, glow),
+          b(-0.5, 0.5, t, t + 0.07, -0.5, -0.41, glow),
+          b(0.41, 0.5, t, t + 0.07, -0.41, 0.41, glow),
+          b(-0.5, -0.41, t, t + 0.07, -0.41, 0.41, glow),
+        ];
+      case 13: // devil horns
+        const red = Color(0xFFC0392B);
+        return [
+          for (final sd in [-1.0, 1.0])
+            ...() {
+              final tl = topAt(sd * 0.3, 0);
+              double lo(double a, double c) => sd > 0 ? a : -c;
+              double hi(double a, double c) => sd > 0 ? c : -a;
+              return [
+                b(
+                  lo(0.18, 0.42),
+                  hi(0.18, 0.42),
+                  tl,
+                  tl + 0.2,
+                  -0.1,
+                  0.12,
+                  red,
+                ),
+                b(
+                  lo(0.26, 0.44),
+                  hi(0.26, 0.44),
+                  tl + 0.2,
+                  tl + 0.36,
+                  -0.06,
+                  0.1,
+                  red,
+                ),
+                b(
+                  lo(0.34, 0.46),
+                  hi(0.34, 0.46),
+                  tl + 0.36,
+                  tl + 0.48,
+                  -0.03,
+                  0.07,
+                  _shade(red, 1.25),
+                ),
+              ];
+            }(),
+        ];
+      case 14: // top hat
+        const felt = Color(0xFF22262B);
+        return [
+          b(-0.95, 0.95, 0.56, 0.64, -0.95, 0.95, felt),
+          b(-0.52, 0.52, 0.64, 1.38, -0.52, 0.52, felt),
+          b(-0.555, 0.555, 0.68, 0.82, 0.52, 0.555, top),
+          b(-0.555, 0.555, 0.68, 0.82, -0.555, -0.52, top),
+          b(0.52, 0.555, 0.68, 0.82, -0.52, 0.52, top),
+          b(-0.555, -0.52, 0.68, 0.82, -0.52, 0.52, top),
+        ];
+      case 15: // party hat
+        return [
+          for (var i = 0; i < 4; i++)
+            b(
+              -(0.46 - i * 0.11),
+              0.46 - i * 0.11,
+              0.56 + i * 0.2,
+              0.76 + i * 0.2,
+              -(0.46 - i * 0.11),
+              0.46 - i * 0.11,
+              i.isEven ? top : _shade(top, 1.45),
+            ),
+          b(-0.1, 0.1, 1.36, 1.56, -0.1, 0.1, gold),
+        ];
+      case 16: // tiara
+        final t = plateau(-0.45, 0.45, 0.1, 0.5);
+        const silver = Color(0xFFE8EEF5);
+        return [
+          b(-0.45, 0.45, t, t + 0.1, 0.1, 0.5, silver),
+          b(-0.35, -0.23, t + 0.1, t + 0.28, 0.3, 0.4, silver),
+          b(0.23, 0.35, t + 0.1, t + 0.28, 0.3, 0.4, silver),
+          b(-0.1, 0.1, t + 0.1, t + 0.42, 0.3, 0.4, silver),
+          b(
+            -0.05,
+            0.05,
+            t + 0.16,
+            t + 0.28,
+            0.4,
+            0.43,
+            const Color(0xFFFF5C8A),
+          ),
+        ];
+      case 18: // moustache
+        final m = _shade(hair, 0.6);
+        return [
+          ...both((a, c) => b(a, c, -0.14, -0.06, 0.56, 0.62, m), 0.02, 0.32),
+          ...both((a, c) => b(a, c, -0.18, -0.1, 0.56, 0.62, m), 0.32, 0.4),
+        ];
+      default: // scarf, backpack and wings are built with the body
         return const [];
     }
   }
@@ -774,11 +1160,23 @@ class BlockyCharacterPainter extends CustomPainter {
     final double scale;
     final double focusY;
     if (crop) {
-      scale = math.min(size.width, size.height) / (wide ? 3.9 : 2.25);
-      focusY = wide ? 3.7 : 4.55;
+      // Zoom out just enough that tall hats and ears are never cut off.
+      var highest = 0.0;
+      for (final p in parts) {
+        highest = math.max(highest, p.y1);
+      }
+      final bottom = wide ? 1.75 : 3.43;
+      final span = math.max(wide ? 3.9 : 2.25, highest + 0.25 - bottom);
+      scale = math.min(size.width, size.height) / span;
+      focusY = bottom + span / 2;
     } else {
-      scale = math.min(size.height / 6.9, size.width / 4.5);
-      focusY = 2.85;
+      var highest = 0.0;
+      for (final p in parts) {
+        highest = math.max(highest, p.y1);
+      }
+      final span = math.max(6.9, highest + 0.55);
+      scale = math.min(size.height / span, size.width / 4.5);
+      focusY = -0.6 + span / 2;
     }
     final cx = size.width / 2;
     final cy = size.height / 2;
@@ -923,15 +1321,18 @@ class BlockyCharacterPainter extends CustomPainter {
             ..isAntiAlias = true,
         );
         // A hairline of the same colour hides anti-aliasing seams between
-        // flush faces without bleeding over neighbouring blocks.
-        canvas.drawPath(
-          path,
-          Paint()
-            ..color = col
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = scale * 0.022
-            ..strokeJoin = StrokeJoin.round,
-        );
+        // flush faces without bleeding over neighbouring blocks. Clear parts
+        // (lenses) skip it, or their edges would look darker.
+        if (col.a >= 0.99) {
+          canvas.drawPath(
+            path,
+            Paint()
+              ..color = col
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = scale * 0.022
+              ..strokeJoin = StrokeJoin.round,
+          );
+        }
       }
       if (d.part.head) {
         // Draw the features when the front face turns towards the camera.
@@ -966,6 +1367,14 @@ class BlockyCharacterPainter extends CustomPainter {
     }
   }
 
+  static bool _inside(_V alo, _V ahi, _V blo, _V bhi) =>
+      alo.x >= blo.x - 1e-6 &&
+      alo.y >= blo.y - 1e-6 &&
+      alo.z >= blo.z - 1e-6 &&
+      ahi.x <= bhi.x + 1e-6 &&
+      ahi.y <= bhi.y + 1e-6 &&
+      ahi.z <= bhi.z + 1e-6;
+
   /// Draw order for the blocks, far to near.
   ///
   /// Blocks are axis aligned boxes, so for two blocks that do not overlap there
@@ -987,6 +1396,12 @@ class BlockyCharacterPainter extends CustomPainter {
     for (var i = 0; i < n; i++) {
       for (var j = i + 1; j < n; j++) {
         var first = 0; // -1: i first, 1: j first
+        // A block wholly inside another is hidden by it: draw it first.
+        if (_inside(lo[j], hi[j], lo[i], hi[i])) {
+          first = 1;
+        } else if (_inside(lo[i], hi[i], lo[j], hi[j])) {
+          first = -1;
+        }
         for (var k = 0; k < 3 && first == 0; k++) {
           final ihi = get(hi[i], k), jlo = get(lo[j], k);
           final jhi = get(hi[j], k), ilo = get(lo[i], k);
@@ -1087,26 +1502,73 @@ class BlockyCharacterPainter extends CustomPainter {
     final squint = 1 - 0.55 * talk;
     final f = config.face;
     // Eyes
-    final eyeRu = f == 4 || f == 5 ? 0.062 : 0.05;
+    final shiny = f == 4 || f == 5 || f == 7;
+    final eyeRu = f == 7 ? 0.075 : (shiny ? 0.062 : 0.05);
     final eyeRv =
-        (f == 4 || f == 5 ? 0.115 : (f == 2 ? 0.065 : 0.095)) * squint;
+        (f == 7
+            ? 0.135
+            : (shiny ? 0.115 : (f == 2 ? 0.065 : (f == 10 ? 0.07 : 0.095)))) *
+        squint;
+    void heart(double u, double v) {
+      final p = Paint()
+        ..color = const Color(0xFFFF4F7B)
+        ..isAntiAlias = true;
+      canvas.drawPath(ellipse(u - 0.035, v - 0.025, 0.04, 0.04), p);
+      canvas.drawPath(ellipse(u + 0.035, v - 0.025, 0.04, 0.04), p);
+      final l = at(u - 0.072, v), r = at(u + 0.072, v), tip = at(u, v + 0.075);
+      canvas.drawPath(
+        Path()
+          ..moveTo(l.dx, l.dy)
+          ..lineTo(r.dx, r.dy)
+          ..lineTo(tip.dx, tip.dy)
+          ..close(),
+        p,
+      );
+    }
+
     if (f == 3) {
       canvas.drawPath(ellipse(0.3, 0.42, eyeRu, eyeRv), ink);
       canvas.drawPath(curve(0.62, 0.43, 0.78, 0.43, -0.07), stroke);
+    } else if (f == 6) {
+      // Sleepy: closed, drooping eyes.
+      canvas.drawPath(curve(0.2, 0.42, 0.4, 0.42, 0.1), stroke);
+      canvas.drawPath(curve(0.6, 0.42, 0.8, 0.42, 0.1), stroke);
+    } else if (f == 9) {
+      heart(0.3, 0.42);
+      heart(0.7, 0.42);
     } else {
       canvas.drawPath(ellipse(0.3, 0.42, eyeRu, eyeRv), ink);
       canvas.drawPath(ellipse(0.7, 0.42, eyeRu, eyeRv), ink);
     }
-    if (f == 4 || f == 5) {
+    if (shiny) {
       final hl = Paint()..color = Colors.white;
       canvas.drawPath(ellipse(0.285, 0.39, 0.02, 0.035), hl);
       canvas.drawPath(ellipse(0.685, 0.39, 0.02, 0.035), hl);
+      if (f == 7) {
+        canvas.drawPath(ellipse(0.32, 0.47, 0.014, 0.022), hl);
+        canvas.drawPath(ellipse(0.72, 0.47, 0.014, 0.022), hl);
+      }
+    }
+    if (f == 10) {
+      canvas.drawPath(curve(0.18, 0.26, 0.4, 0.34, 0), stroke);
+      canvas.drawPath(curve(0.6, 0.34, 0.82, 0.26, 0), stroke);
+    }
+    if (f == 8) {
+      final whisker = Paint()
+        ..color = _ink.withValues(alpha: 0.7)
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = w * 0.02;
+      for (final dv in [-0.04, 0.04]) {
+        canvas.drawPath(curve(0.16, 0.62 + dv, 0.03, 0.6 + dv * 2, 0), whisker);
+        canvas.drawPath(curve(0.84, 0.62 + dv, 0.97, 0.6 + dv * 2, 0), whisker);
+      }
     }
     if (f == 2) {
       canvas.drawPath(curve(0.2, 0.29, 0.4, 0.26, 0), stroke);
       canvas.drawPath(curve(0.6, 0.26, 0.8, 0.29, 0), stroke);
     }
-    if (fem && f != 3) {
+    if (fem && f != 3 && f != 6 && f != 9) {
       final lash = Paint()
         ..color = _ink
         ..style = PaintingStyle.stroke
@@ -1115,7 +1577,7 @@ class BlockyCharacterPainter extends CustomPainter {
       canvas.drawPath(curve(0.22, 0.34, 0.17, 0.28, 0), lash);
       canvas.drawPath(curve(0.78, 0.34, 0.83, 0.28, 0), lash);
     }
-    if (f == 5) {
+    if (f == 5 || f == 7) {
       final blush = Paint()
         ..color = const Color(0xFFFF7B8F).withValues(alpha: 0.45);
       canvas.drawPath(ellipse(0.17, 0.62, 0.075, 0.05), blush);
@@ -1160,6 +1622,13 @@ class BlockyCharacterPainter extends CustomPainter {
         canvas.drawPath(ellipse(0.5, 0.76, 0.06, 0.08), ink);
       case 5: // sweet
         canvas.drawPath(curve(0.42, 0.72, 0.58, 0.72, 0.06), stroke);
+      case 6: // sleepy: a tiny yawn
+        canvas.drawPath(ellipse(0.5, 0.75, 0.045, 0.055), ink);
+      case 8: // kitty :3
+        canvas.drawPath(curve(0.36, 0.71, 0.5, 0.71, 0.06), stroke);
+        canvas.drawPath(curve(0.5, 0.71, 0.64, 0.71, 0.06), stroke);
+      case 10: // grumpy
+        canvas.drawPath(curve(0.38, 0.76, 0.62, 0.76, -0.07), stroke);
       default: // happy / wink
         canvas.drawPath(curve(0.34, 0.7, 0.66, 0.7, 0.14), stroke);
     }

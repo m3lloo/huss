@@ -9,6 +9,8 @@ import '../core/audio/background_music.dart';
 import '../core/motion/motion.dart';
 import '../core/settings/app_settings.dart';
 import '../core/update/update_checker.dart';
+import '../core/update/update_dialogs.dart';
+import '../core/update/update_installer.dart';
 import '../core/theme/app_colors.dart';
 import '../core/widgets/offline_banner.dart';
 import '../features/huss/huss_receiver.dart';
@@ -58,34 +60,9 @@ class _AppShellState extends ConsumerState<AppShell>
     if (!mounted || info == null || _settings.dismissedUpdate == info.version) {
       return;
     }
-    final go = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('HUSS ${info.version} is out'),
-        content: SingleChildScrollView(
-          child: Text(
-            info.notes.isEmpty
-                ? 'A new version is ready to install.'
-                : info.notes,
-            maxLines: 12,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Later'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Update'),
-          ),
-        ],
-      ),
-    );
+    final go = await showUpdatePrompt(context, info);
     if (go == true) {
-      await downloadUpdate(info);
+      if (mounted) await runUpdate(context, info);
     } else {
       _settings.dismissUpdate(info.version);
     }

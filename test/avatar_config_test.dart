@@ -5,6 +5,7 @@ import 'package:huss/domain/models/avatar_config.dart';
 
 void main() {
   _extra();
+  _newOptions();
   test('round-trips through a map', () {
     const c = AvatarConfig(
       skin: 3,
@@ -86,12 +87,31 @@ void _extra() {
       'face': -1,
       'top': 'x',
       'bottom': 99,
-      'shoes': 4,
+      'shoes': 7,
     });
     expect(bad.body, 0);
     expect(bad.face, 0);
     expect(bad.top, 0);
     expect(bad.bottom, 0);
     expect(bad.shoes, 0);
+  });
+}
+
+void _newOptions() {
+  test('every option, including the newest, round-trips', () {
+    final c = AvatarConfig(
+      skin: AvatarConfig.skinCount - 1,
+      hair: AvatarConfig.hairStyleCount - 1,
+      hairColor: AvatarConfig.hairColorCount - 1,
+      shirt: AvatarConfig.shirtCount - 1,
+      pants: AvatarConfig.pantsCount - 1,
+      accessory: AvatarConfig.accessoryCount - 1,
+      body: AvatarConfig.bodyCount - 1,
+      face: AvatarConfig.faceCount - 1,
+      top: AvatarConfig.topCount - 1,
+      bottom: AvatarConfig.bottomCount - 1,
+      shoes: AvatarConfig.shoeCount - 1,
+    );
+    expect(AvatarConfig.fromMap(c.toMap()), c);
   });
 }

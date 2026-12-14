@@ -3,6 +3,14 @@
 Versions follow `MAJOR.MINOR.PATCH+BUILD` in `pubspec.yaml`. Bump the build number
 (`+N`) on every build you install, and the version when features change.
 
+## 1.0.3+4 - Characters, QR and in-app updates
+
+- Characters are rebuilt from blocks that touch but never overlap, so parts no longer flicker or pop while turning or dragging.
+- Clear glasses lenses, a cuter ribbon, and hats framed so nothing is cut off.
+- Lots more to wear: 4 hair styles, 11 new extras (bunny ears, halo, horns, top hat, party hat, tiara, heart shades, moustache, scarf, backpack, wings, star clip), 4 tops, 3 bottoms, 3 shoes, 5 faces and more colours. Re-publish `firestore.rules`.
+- Updates download inside the app with a progress bar, then open the Android installer. New update dialogs.
+- QR codes: steadier scanning, torch button, clearer messages (expired, your own code, offline), your HUSS code shown as a fallback.
+
 ## 1.0.2+3 - Solid characters and live updates
 
 - Characters no longer twitch: blocks are drawn in an exact, stable order, and the face outline no longer bleeds over small parts.

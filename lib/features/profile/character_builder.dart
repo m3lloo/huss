@@ -336,6 +336,7 @@ class _CharacterBuilderState extends State<CharacterBuilder> {
               variant: (i) => c.copyWith(accessory: i),
               onSelected: _set,
               base: c,
+              torsoWhen: (i) => i >= 19 && i <= 21,
             ),
           ],
         );
@@ -431,6 +432,7 @@ class _Options extends StatelessWidget {
     required this.base,
     this.full = false,
     this.torso = false,
+    this.torsoWhen,
   });
 
   final int count;
@@ -445,6 +447,9 @@ class _Options extends StatelessWidget {
 
   /// Show head and torso.
   final bool torso;
+
+  /// Options that need the torso in view (a scarf, a backpack, wings).
+  final bool Function(int)? torsoWhen;
 
   @override
   Widget build(BuildContext context) {
@@ -494,7 +499,7 @@ class _Options extends StatelessWidget {
                           config: variant(i),
                           size: 72,
                           ring: i == selected,
-                          crop: !torso,
+                          crop: !(torso || (torsoWhen?.call(i) ?? false)),
                         ),
                       const SizedBox(height: 4),
                       Text(

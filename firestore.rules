@@ -27,14 +27,14 @@ service cloud.firestore {
       return a is map
         && a.keys().hasOnly(['skin', 'hair', 'hairColor', 'shirt', 'pants', 'accessory',
                              'body', 'face', 'top', 'bottom', 'shoes'])
-        && a.skin is int && a.skin >= 0 && a.skin < 8
-        && a.hair is int && a.hair >= 0 && a.hair < 12
-        && a.hairColor is int && a.hairColor >= 0 && a.hairColor < 10
-        && a.shirt is int && a.shirt >= 0 && a.shirt < 12
-        && a.pants is int && a.pants >= 0 && a.pants < 8
-        && a.accessory is int && a.accessory >= 0 && a.accessory < 11
-        && optInt(a, 'body', 3) && optInt(a, 'face', 6) && optInt(a, 'top', 7)
-        && optInt(a, 'bottom', 5) && optInt(a, 'shoes', 4);
+        && a.skin is int && a.skin >= 0 && a.skin < 10
+        && a.hair is int && a.hair >= 0 && a.hair < 16
+        && a.hairColor is int && a.hairColor >= 0 && a.hairColor < 14
+        && a.shirt is int && a.shirt >= 0 && a.shirt < 16
+        && a.pants is int && a.pants >= 0 && a.pants < 12
+        && a.accessory is int && a.accessory >= 0 && a.accessory < 23
+        && optInt(a, 'body', 3) && optInt(a, 'face', 11) && optInt(a, 'top', 11)
+        && optInt(a, 'bottom', 8) && optInt(a, 'shoes', 7);
     }
 
     function validProfileFields(d) {
@@ -231,7 +231,7 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.createdAt == request.time
         && request.resource.data.expiresAt > request.time
-        && request.resource.data.expiresAt <= request.time + duration.value(15, 'm');
+        && request.resource.data.expiresAt <= request.time + duration.value(30, 'm');
       allow update: if false;
       allow delete: if signedIn() && request.auth.uid == resource.data.uid;
     }

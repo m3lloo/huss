@@ -104,5 +104,6 @@ jobs:
           files: |
             dist/huss-v${{ steps.v.outputs.version }}.apk
             dist/huss-v${{ steps.v.outputs.version }}.apk.sha256
-          generate_release_notes: true
+          generate_release_notes: false
+          body: "New Version!"
           fail_on_unmatched_files: true

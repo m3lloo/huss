@@ -59,6 +59,8 @@ class AvatarConfig {
     Color(0xFF7A4B30),
     Color(0xFF5A3524),
     Color(0xFFFFD84D), // classic yellow
+    Color(0xFFFFE6DA), // porcelain
+    Color(0xFFB8E8C8), // mint
   ];
   static const hairColors = [
     Color(0xFF1B1F1C),
@@ -71,6 +73,10 @@ class AvatarConfig {
     Color(0xFFE05CA8),
     Color(0xFF7A4FE0),
     Color(0xFF2FB58A),
+    Color(0xFFFFB3D1), // pastel pink
+    Color(0xFF8FE3C4), // mint
+    Color(0xFFFF8A3D), // orange
+    Color(0xFF22305E), // navy
   ];
   static const shirtColors = [
     Color(0xFFC7FF63),
@@ -85,6 +91,10 @@ class AvatarConfig {
     Color(0xFF263040),
     Color(0xFFFF7EB6),
     Color(0xFF14746F),
+    Color(0xFFFFB3C7), // blush
+    Color(0xFFA8E6CF), // mint
+    Color(0xFFCDB4F6), // lavender
+    Color(0xFF1B1F24), // black
   ];
   static const pantsColors = [
     Color(0xFF232B33),
@@ -95,6 +105,10 @@ class AvatarConfig {
     Color(0xFF7A2F3F),
     Color(0xFFD8D2C2),
     Color(0xFF3A3F8F),
+    Color(0xFFF4C7D3),
+    Color(0xFF8A93A6),
+    Color(0xFFB5651D),
+    Color(0xFF2E6F5E),
   ];
   static const hairStyleNames = [
     'Short',
@@ -109,6 +123,10 @@ class AvatarConfig {
     'Side sweep',
     'Pigtails',
     'Spiky',
+    'Twin buns',
+    'Braid',
+    'Curly',
+    'Pompadour',
   ];
   static const accessoryNames = [
     'None',
@@ -118,13 +136,37 @@ class AvatarConfig {
     'Crown',
     'Glasses',
     'Beanie',
-    'Bow',
+    'Ribbon',
     'Cat ears',
     'Flower',
     'Headband',
+    'Bunny ears',
+    'Halo',
+    'Horns',
+    'Top hat',
+    'Party hat',
+    'Tiara',
+    'Heart shades',
+    'Moustache',
+    'Scarf',
+    'Backpack',
+    'Wings',
+    'Star clip',
   ];
   static const bodyNames = ['Boy', 'Girl', 'Neutral'];
-  static const faceNames = ['Happy', 'Grin', 'Cool', 'Wink', 'Wow', 'Sweet'];
+  static const faceNames = [
+    'Happy',
+    'Grin',
+    'Cool',
+    'Wink',
+    'Wow',
+    'Sweet',
+    'Sleepy',
+    'Sparkle',
+    'Kitty',
+    'Hearts',
+    'Grumpy',
+  ];
   static const topNames = [
     'Tee',
     'Hoodie',
@@ -133,9 +175,30 @@ class AvatarConfig {
     'Tank',
     'Dress',
     'Overalls',
+    'Crop',
+    'Sweater',
+    'Sailor',
+    'Puffer',
   ];
-  static const bottomNames = ['Jeans', 'Shorts', 'Skirt', 'Joggers', 'Cargo'];
-  static const shoeNames = ['Sneakers', 'Boots', 'Slides', 'Hi-tops'];
+  static const bottomNames = [
+    'Jeans',
+    'Shorts',
+    'Skirt',
+    'Joggers',
+    'Cargo',
+    'Leggings',
+    'Tiered',
+    'Bermuda',
+  ];
+  static const shoeNames = [
+    'Sneakers',
+    'Boots',
+    'Slides',
+    'Hi-tops',
+    'Heels',
+    'Clogs',
+    'Skates',
+  ];
 
   static int get skinCount => skinTones.length;
   static int get hairColorCount => hairColors.length;

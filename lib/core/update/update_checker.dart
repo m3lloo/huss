@@ -18,12 +18,16 @@ class UpdateInfo {
     required this.notes,
     required this.apkUrl,
     required this.pageUrl,
+    this.shaUrl = '',
   });
 
   final String version;
   final String notes;
   final String apkUrl;
   final String pageUrl;
+
+  /// The `.sha256` file published next to the APK, or empty if there is none.
+  final String shaUrl;
 }
 
 /// True when [latest] is a higher `major.minor.patch` than [current].
@@ -101,6 +105,16 @@ class UpdateChecker {
         notes: (j['body'] as String? ?? '').trim(),
         apkUrl: apk.first['browser_download_url'] as String,
         pageUrl: j['html_url'] as String? ?? '',
+        shaUrl:
+            assets
+                .where(
+                  (a) => (a['name'] as String? ?? '').toLowerCase().endsWith(
+                    '.apk.sha256',
+                  ),
+                )
+                .map((a) => a['browser_download_url'] as String)
+                .firstOrNull ??
+            '',
       );
     } catch (_) {
       throw const UpdateCheckFailed();
@@ -133,7 +147,8 @@ final updateStatusProvider = FutureProvider<UpdateStatus>((ref) async {
   );
 });
 
-/// Opens the APK in the browser, which downloads it; tapping the download
-/// starts the Android installer.
+/// Fallback: opens the APK in the browser, which downloads it; tapping the
+/// download starts the Android installer. The app normally installs updates
+/// itself (see update_installer.dart).
 Future<bool> downloadUpdate(UpdateInfo info) =>
     launchUrl(Uri.parse(info.apkUrl), mode: LaunchMode.externalApplication);

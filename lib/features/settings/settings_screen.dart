@@ -13,11 +13,11 @@ import '../../core/theme/app_colors.dart';
 import '../../core/widgets/offline_banner.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/update/update_checker.dart';
+import '../../core/update/update_installer.dart';
 import '../../core/widgets/blocky_character.dart';
 import '../../core/widgets/ui.dart';
 import '../../domain/models/auth_user.dart';
 import '../../domain/models/user_profile.dart';
-import 'sub_screen.dart' show showSnack;
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -552,15 +552,10 @@ class _UpdateRow extends ConsumerWidget {
       subtitle = 'Could not check. Tap to try again';
     } else if (info != null) {
       title = 'Update to ${info.version}';
-      subtitle = 'You have $current. Tap to download';
+      subtitle = 'You have $current. Tap to update';
       icon = Icons.download_rounded;
       color = AppColors.accent;
-      onTap = () async {
-        final ok = await downloadUpdate(info);
-        if (!ok && context.mounted) {
-          showSnack(context, 'Could not open the download.');
-        }
-      };
+      onTap = () => runUpdate(context, info);
       trailing = Tag('New', icon: Icons.auto_awesome_rounded);
     } else if (current != null) {
       subtitle = 'Version $current. You are up to date';
