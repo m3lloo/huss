@@ -26,15 +26,16 @@ service cloud.firestore {
     function validAvatar(a) {
       return a is map
         && a.keys().hasOnly(['skin', 'hair', 'hairColor', 'shirt', 'pants', 'accessory',
-                             'body', 'face', 'top', 'bottom', 'shoes'])
+                             'body', 'face', 'top', 'bottom', 'shoes', 'extras'])
         && a.skin is int && a.skin >= 0 && a.skin < 10
-        && a.hair is int && a.hair >= 0 && a.hair < 16
-        && a.hairColor is int && a.hairColor >= 0 && a.hairColor < 14
-        && a.shirt is int && a.shirt >= 0 && a.shirt < 16
-        && a.pants is int && a.pants >= 0 && a.pants < 12
-        && a.accessory is int && a.accessory >= 0 && a.accessory < 23
-        && optInt(a, 'body', 3) && optInt(a, 'face', 11) && optInt(a, 'top', 11)
-        && optInt(a, 'bottom', 8) && optInt(a, 'shoes', 7);
+        && a.hair is int && a.hair >= 0 && a.hair < 32
+        && a.hairColor is int && a.hairColor >= 0 && a.hairColor < 32
+        && a.shirt is int && a.shirt >= 0 && a.shirt < 32
+        && a.pants is int && a.pants >= 0 && a.pants < 24
+        && a.accessory is int && a.accessory >= 0 && a.accessory < 32
+        && optInt(a, 'body', 3) && optInt(a, 'face', 16) && optInt(a, 'top', 24)
+        && optInt(a, 'bottom', 16) && optInt(a, 'shoes', 16)
+        && optInt(a, 'extras', 134217728);
     }
 
     function validProfileFields(d) {
@@ -322,6 +323,95 @@ service cloud.firestore {
         && request.resource.data.platform == 'android'
         && request.resource.data.updatedAt == request.time;
       allow delete: if isOwner(uid);
+    }
+
+    // Shared space of two connected people: coins, furniture, game scores,
+    // dates and their photos. Only the two accepted members can touch it.
+    function inSpace(pairId) {
+      return signedIn()
+        && get(/databases/$(database)/documents/connections/$(pairId)).data.status == 'accepted'
+        && request.auth.uid in get(/databases/$(database)/documents/connections/$(pairId)).data.members;
+    }
+
+    match /spaces/{pairId} {
+      allow get: if inSpace(pairId);
+      allow list: if false;
+      allow create, update: if inSpace(pairId)
+        && request.resource.data.keys().hasOnly(
+          ['coins', 'owned', 'placed', 'scores', 'bestTeam', 'updatedAt'])
+        && request.resource.data.coins is int
+        && request.resource.data.coins >= 0 && request.resource.data.coins <= 1000000
+        && request.resource.data.owned is list && request.resource.data.owned.size() <= 60
+        && request.resource.data.placed is list && request.resource.data.placed.size() <= 60
+        && request.resource.data.scores is map
+        && request.resource.data.bestTeam is int
+        && request.resource.data.bestTeam >= 0 && request.resource.data.bestTeam <= 1000000
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+
+      // Live game documents. `sync` is the Sync Tap lobby; the others keep a
+      // JSON string for their game (room, ttt, memory, doodle, quiz).
+      match /live/{docId} {
+        allow get: if inSpace(pairId);
+        allow list: if false;
+        allow create, update: if inSpace(pairId)
+          && ((docId == 'sync'
+               && request.resource.data.keys().hasOnly(['round', 'ready', 'results', 'updatedAt'])
+               && (!('round' in request.resource.data)
+                   || (request.resource.data.round is int
+                       && request.resource.data.round >= 0 && request.resource.data.round <= 1000000))
+               && (!('ready' in request.resource.data) || request.resource.data.ready is map)
+               && (!('results' in request.resource.data) || request.resource.data.results is map)
+               && request.resource.data.updatedAt == request.time)
+              || (docId in ['room', 'pos', 'ttt', 'memory', 'doodle', 'quiz']
+                  && request.resource.data.keys().hasOnly(['data', 'v', 'updatedAt'])
+                  && request.resource.data.data is string
+                  && request.resource.data.data.size() <= 200000
+                  && request.resource.data.v is int
+                  && request.resource.data.v >= 0 && request.resource.data.v <= 10000000
+                  && request.resource.data.updatedAt == request.time));
+        allow delete: if false;
+      }
+
+      match /dates/{day} {
+        allow get, list: if inSpace(pairId);
+        allow create: if inSpace(pairId)
+          && day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && request.resource.data.keys().hasOnly(
+            ['title', 'place', 'time', 'notes', 'mood', 'createdBy', 'createdAt', 'updatedAt'])
+          && validDate(request.resource.data)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time;
+        allow update: if inSpace(pairId)
+          && request.resource.data.keys().hasOnly(
+            ['title', 'place', 'time', 'notes', 'mood', 'createdBy', 'createdAt', 'updatedAt'])
+          && validDate(request.resource.data)
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if inSpace(pairId);
+
+        match /photos/{photoId} {
+          allow get, list: if inSpace(pairId);
+          allow create: if inSpace(pairId)
+            && request.resource.data.keys().hasOnly(['by', 'data', 'createdAt'])
+            && request.resource.data.by == request.auth.uid
+            && request.resource.data.data is string
+            && request.resource.data.data.size() > 0
+            && request.resource.data.data.size() < 700000
+            && request.resource.data.createdAt == request.time;
+          allow update: if false;
+          allow delete: if inSpace(pairId);
+        }
+      }
+    }
+
+    function validDate(d) {
+      return d.title is string && d.title.size() <= 80
+        && d.place is string && d.place.size() <= 80
+        && d.time is string && d.time.size() <= 20
+        && d.notes is string && d.notes.size() <= 1000
+        && d.mood is int && d.mood >= 0 && d.mood <= 5
+        && d.updatedAt == request.time;
     }
 
     match /{document=**} {

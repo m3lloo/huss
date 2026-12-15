@@ -6,7 +6,7 @@ import {
   assertFails,
   assertSucceeds,
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp, getDocs, collection, query, where } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, writeBatch, serverTimestamp, getDocs, collection, query, where } from 'firebase/firestore';
 
 let env;
 before(async () => {
@@ -436,4 +436,55 @@ test('presence: only I write it, only accepted connections read it', async () =>
   await assertFails(setDoc(doc(alice, 'presence', 'alice'), { ...ping, extra: 1 }));
   await assertFails(setDoc(doc(alice, 'presence', 'alice'), { ...ping, lastSeen: new Date(0) }));
   await assertFails(setDoc(doc(alice, 'presence', 'alice'), { ...ping, online: 'yes' }));
+});
+
+test('spaces: only the two accepted partners use the shared space, dates and photos', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'connections', 'alice_bob'), { members: ['alice', 'bob'], requesterId: 'alice', status: 'accepted', createdAt: new Date(), updatedAt: new Date() });
+    await setDoc(doc(ctx.firestore(), 'connections', 'alice_carl'), { members: ['alice', 'carl'], requesterId: 'alice', status: 'pending', createdAt: new Date(), updatedAt: new Date() });
+  });
+  const alice = env.authenticatedContext('alice').firestore();
+  const bob = env.authenticatedContext('bob').firestore();
+  const eve = env.authenticatedContext('eve').firestore();
+  const space = { coins: 20, owned: ['plant'], placed: [], scores: {}, bestTeam: 0, updatedAt: serverTimestamp() };
+
+  await assertSucceeds(setDoc(doc(alice, 'spaces', 'alice_bob'), space));
+  await assertSucceeds(getDoc(doc(bob, 'spaces', 'alice_bob')));
+  await assertFails(getDoc(doc(eve, 'spaces', 'alice_bob')));
+  await assertFails(setDoc(doc(eve, 'spaces', 'alice_bob'), space));
+  await assertFails(setDoc(doc(alice, 'spaces', 'alice_carl'), space)); // pending is not enough
+  await assertFails(setDoc(doc(alice, 'spaces', 'alice_bob'), { ...space, coins: -1 }));
+  await assertFails(setDoc(doc(alice, 'spaces', 'alice_bob'), { ...space, extra: 1 }));
+
+  const day = doc(alice, 'spaces', 'alice_bob', 'dates', '2026-02-14');
+  const date = { title: 'Picnic', place: 'Park', time: '7 PM', notes: '', mood: 3, createdBy: 'alice', createdAt: serverTimestamp(), updatedAt: serverTimestamp() };
+  await assertSucceeds(setDoc(day, date));
+  await assertFails(setDoc(doc(alice, 'spaces', 'alice_bob', 'dates', 'tomorrow'), date));
+  await assertFails(setDoc(doc(bob, 'spaces', 'alice_bob', 'dates', '2026-02-15'), { ...date, createdBy: 'alice' }));
+  await assertSucceeds(updateDoc(doc(bob, 'spaces', 'alice_bob', 'dates', '2026-02-14'), { title: 'Dinner', updatedAt: serverTimestamp() }));
+  await assertFails(getDoc(doc(eve, 'spaces', 'alice_bob', 'dates', '2026-02-14')));
+
+  const photos = (db) => collection(db, 'spaces', 'alice_bob', 'dates', '2026-02-14', 'photos');
+  await assertSucceeds(addDoc(photos(bob), { by: 'bob', data: 'AAAA', createdAt: serverTimestamp() }));
+  await assertFails(addDoc(photos(bob), { by: 'alice', data: 'AAAA', createdAt: serverTimestamp() }));
+  await assertFails(addDoc(photos(bob), { by: 'bob', data: 'A'.repeat(700000), createdAt: serverTimestamp() }));
+  await assertFails(addDoc(photos(eve), { by: 'eve', data: 'AAAA', createdAt: serverTimestamp() }));
+  await assertSucceeds(getDocs(photos(alice)));
+});
+
+test('sync tap lobby: only the two partners, only the sync doc, only valid fields', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'connections', 'alice_bob'), { members: ['alice', 'bob'], requesterId: 'alice', status: 'accepted', createdAt: new Date(), updatedAt: new Date() });
+  });
+  const alice = env.authenticatedContext('alice').firestore();
+  const eve = env.authenticatedContext('eve').firestore();
+  const live = (db, id = 'sync') => doc(db, 'spaces', 'alice_bob', 'live', id);
+  await assertSucceeds(setDoc(live(alice), { ready: { alice: 1 }, updatedAt: serverTimestamp() }, { merge: true }));
+  await assertSucceeds(setDoc(live(alice), { round: 1, ready: { alice: 1 }, updatedAt: serverTimestamp() }, { merge: true }));
+  await assertSucceeds(getDoc(live(alice)));
+  await assertFails(getDoc(live(eve)));
+  await assertFails(setDoc(live(eve), { ready: { eve: 1 }, updatedAt: serverTimestamp() }));
+  await assertFails(setDoc(live(alice, 'other'), { ready: {}, updatedAt: serverTimestamp() }));
+  await assertFails(setDoc(live(alice), { round: -1, updatedAt: serverTimestamp() }));
+  await assertFails(setDoc(live(alice), { ready: {}, junk: 1, updatedAt: serverTimestamp() }));
 });

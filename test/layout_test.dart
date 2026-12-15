@@ -7,7 +7,10 @@ import 'package:huss/app/session.dart';
 import 'package:huss/core/audio/background_music.dart';
 import 'package:huss/core/settings/app_settings.dart';
 import 'package:huss/domain/models/auth_user.dart';
+import 'package:huss/domain/couple_games.dart';
+import 'package:huss/domain/models/space.dart';
 import 'package:huss/domain/models/user_profile.dart';
+import 'package:huss/features/together/together_providers.dart';
 import 'package:huss/main.dart';
 import 'package:material_ui/material_ui.dart' show Scaffold;
 
@@ -53,6 +56,16 @@ const _signedInRoutes = [
   '/account/my-qr',
   '/person/u2',
   '/received/u2',
+  '/together/u2',
+  '/together/u2/home',
+  '/together/u2/sync',
+  '/together/u2/ttt',
+  '/together/u2/memory',
+  '/together/u2/doodle',
+  '/together/u2/quiz',
+  '/together/u2/roulette',
+  '/together/u2/dates',
+  '/together/u2/dates/__today__',
 ];
 
 Future<void> _settle(WidgetTester tester) async {
@@ -96,6 +109,32 @@ void main() {
             profileRepositoryProvider.overrideWithValue(profiles),
             connectionRepositoryProvider.overrideWithValue(conns),
             hussRepositoryProvider.overrideWithValue(huss),
+            spaceRepositoryProvider.overrideWithValue(
+              FakeSpaceRepository()
+                ..live['ttt'] = LiveDoc(
+                  v: 1,
+                  data: TttState.fresh('u1', 'u2').play(4, 'u1').encode(),
+                )
+                ..live['memory'] = LiveDoc(
+                  v: 1,
+                  data: MemoryState.fresh('u1').encode(),
+                )
+                ..live['quiz'] = LiveDoc(
+                  v: 1,
+                  data: QuizState.fresh().answer('u2', 0, 'u1').encode(),
+                )
+                ..live['doodle'] = LiveDoc(
+                  v: 1,
+                  data: const DoodleState([
+                    Stroke(
+                      color: 1,
+                      width: 6,
+                      by: 'u2',
+                      points: [10, 10, 500, 600, 900, 100],
+                    ),
+                  ]).encode(),
+                ),
+            ),
             sessionProvider.overrideWithValue(session),
             appSettingsProvider.overrideWithValue(AppSettings()),
           ],
@@ -109,7 +148,8 @@ void main() {
       final problems = <String>[];
       for (final route in _signedInRoutes) {
         final ctx = tester.element(find.byType(Scaffold).first);
-        GoRouter.of(ctx).go(route);
+        GoRouter.of(ctx)
+            .go(route.replaceAll('__today__', DatePlan.dayKey(DateTime.now())));
         await _settle(tester);
         final e = tester.takeException();
         if (e != null) {
@@ -169,7 +209,9 @@ void main() {
         }
         for (final route in routes) {
           final ctx = tester.element(find.byType(Scaffold).first);
-          GoRouter.of(ctx).go(route);
+          GoRouter.of(
+            ctx,
+          ).go(route.replaceAll('__today__', DatePlan.dayKey(DateTime.now())));
           await _settle(tester);
           final e = tester.takeException();
           if (e != null) {

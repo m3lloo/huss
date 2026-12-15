@@ -16,13 +16,14 @@ class AvatarConfig {
     this.hairColor = 0,
     this.shirt = 0,
     this.pants = 0,
-    this.accessory = 0,
+    int accessory = 0,
+    int extras = 0,
     this.body = 0,
     this.face = 0,
     this.top = 0,
     this.bottom = 0,
     this.shoes = 0,
-  });
+  }) : accessories = extras | (accessory > 0 ? 1 << accessory : 0);
 
   final int skin;
   final int hair;
@@ -33,7 +34,53 @@ class AvatarConfig {
 
   /// Colour of the bottom.
   final int pants;
-  final int accessory;
+
+  /// Every accessory being worn, as a bitmask: bit `i` is accessory `i`.
+  /// Several can be worn at once, one per slot (see [accessorySlots]).
+  final int accessories;
+
+  /// The first accessory worn, or 0. Older versions of the app only know this.
+  int get accessory {
+    for (var i = 1; i < accessoryNames.length; i++) {
+      if (wears(i)) return i;
+    }
+    return 0;
+  }
+
+  bool wears(int accessory) => (accessories & (1 << accessory)) != 0;
+
+  /// Accessories that sit in the same place, so only one of each can be worn:
+  /// the top of the head, the eyes, the lip, the neck and the back.
+  static const accessorySlots = <List<int>>[
+    [1, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 22, 25],
+    [2, 5, 17],
+    [18],
+    [19, 23, 24],
+    [20, 21],
+    [26],
+  ];
+
+  static const _allAccessoryBits = (1 << 27) - 2;
+
+  /// Puts [accessory] on, or takes it off if it is already on. Taking one on
+  /// takes off whatever else was in its slot. 0 takes everything off.
+  AvatarConfig withAccessoryToggled(int accessory) {
+    if (accessory <= 0) return copyWith(accessories: 0);
+    var mask = accessories;
+    if (wears(accessory)) {
+      mask &= ~(1 << accessory);
+    } else {
+      for (final slot in accessorySlots) {
+        if (slot.contains(accessory)) {
+          for (final other in slot) {
+            mask &= ~(1 << other);
+          }
+        }
+      }
+      mask |= 1 << accessory;
+    }
+    return copyWith(accessories: mask);
+  }
 
   /// 0 masculine, 1 feminine, 2 neutral. Changes the build, not the options.
   final int body;
@@ -95,6 +142,10 @@ class AvatarConfig {
     Color(0xFFA8E6CF), // mint
     Color(0xFFCDB4F6), // lavender
     Color(0xFF1B1F24), // black
+    Color(0xFFC9A66B), // camel
+    Color(0xFF3B3F45), // charcoal
+    Color(0xFF7A1F2B), // burgundy
+    Color(0xFFEADFC8), // cream
   ];
   static const pantsColors = [
     Color(0xFF232B33),
@@ -127,6 +178,9 @@ class AvatarConfig {
     'Braid',
     'Curly',
     'Pompadour',
+    'Swept back',
+    'Side part',
+    'Topknot',
   ];
   static const accessoryNames = [
     'None',
@@ -152,6 +206,10 @@ class AvatarConfig {
     'Backpack',
     'Wings',
     'Star clip',
+    'Muffler',
+    'Plaid muffler',
+    'Fedora',
+    'Sword in chest',
   ];
   static const bodyNames = ['Boy', 'Girl', 'Neutral'];
   static const faceNames = [
@@ -179,6 +237,10 @@ class AvatarConfig {
     'Sweater',
     'Sailor',
     'Puffer',
+    'Overcoat',
+    'Suit jacket',
+    'Blazer',
+    'Armour',
   ];
   static const bottomNames = [
     'Jeans',
@@ -189,6 +251,8 @@ class AvatarConfig {
     'Leggings',
     'Tiered',
     'Bermuda',
+    'Slacks',
+    'Pleated skirt',
   ];
   static const shoeNames = [
     'Sneakers',
@@ -198,6 +262,8 @@ class AvatarConfig {
     'Heels',
     'Clogs',
     'Skates',
+    'Dress shoes',
+    'Riding boots',
   ];
 
   static int get skinCount => skinTones.length;
@@ -223,7 +289,7 @@ class AvatarConfig {
     int? hairColor,
     int? shirt,
     int? pants,
-    int? accessory,
+    int? accessories,
     int? body,
     int? face,
     int? top,
@@ -236,7 +302,7 @@ class AvatarConfig {
       hairColor: hairColor ?? this.hairColor,
       shirt: shirt ?? this.shirt,
       pants: pants ?? this.pants,
-      accessory: accessory ?? this.accessory,
+      extras: accessories ?? this.accessories,
       body: body ?? this.body,
       face: face ?? this.face,
       top: top ?? this.top,
@@ -254,7 +320,13 @@ class AvatarConfig {
       hairColor: r.nextInt(hairColorCount),
       shirt: r.nextInt(shirtCount),
       pants: r.nextInt(pantsCount),
-      accessory: r.nextInt(accessoryCount),
+      extras: () {
+        var mask = 0;
+        for (final slot in accessorySlots) {
+          if (r.nextInt(3) == 0) mask |= 1 << slot[r.nextInt(slot.length)];
+        }
+        return mask;
+      }(),
       body: r.nextInt(bodyCount),
       face: r.nextInt(faceCount),
       top: r.nextInt(topCount),
@@ -270,6 +342,7 @@ class AvatarConfig {
     'shirt': shirt,
     'pants': pants,
     'accessory': accessory,
+    'extras': accessories,
     'body': body,
     'face': face,
     'top': top,
@@ -293,6 +366,12 @@ class AvatarConfig {
       shirt: pick('shirt', shirtCount),
       pants: pick('pants', pantsCount),
       accessory: pick('accessory', accessoryCount),
+      extras: () {
+        final v = map['extras'];
+        return v is int && v >= 0 && v <= _allAccessoryBits
+            ? v & _allAccessoryBits
+            : 0;
+      }(),
       body: pick('body', bodyCount),
       face: pick('face', faceCount),
       top: pick('top', topCount),
@@ -309,7 +388,7 @@ class AvatarConfig {
       other.hairColor == hairColor &&
       other.shirt == shirt &&
       other.pants == pants &&
-      other.accessory == accessory &&
+      other.accessories == accessories &&
       other.body == body &&
       other.face == face &&
       other.top == top &&
@@ -323,7 +402,7 @@ class AvatarConfig {
     hairColor,
     shirt,
     pants,
-    accessory,
+    accessories,
     body,
     face,
     top,

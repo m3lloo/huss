@@ -223,6 +223,18 @@ class PersonScreen extends ConsumerWidget {
                   label: Text('HUSS ${c.other.displayName}'),
                 ),
               ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 10, 24, 0),
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                  ),
+                  onPressed: () =>
+                      context.push('${Routes.together}/${c.other.uid}'),
+                  icon: const Icon(Icons.favorite_rounded),
+                  label: const Text('Our space'),
+                ),
+              ),
               const SectionLabel('Together'),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24),

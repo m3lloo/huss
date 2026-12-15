@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:huss/domain/models/avatar_config.dart';
 
 void main() {
+  multiAccessoryTests();
   _extra();
   _newOptions();
   test('round-trips through a map', () {
@@ -87,7 +88,7 @@ void _extra() {
       'face': -1,
       'top': 'x',
       'bottom': 99,
-      'shoes': 7,
+      'shoes': 99,
     });
     expect(bad.body, 0);
     expect(bad.face, 0);
@@ -113,5 +114,42 @@ void _newOptions() {
       shoes: AvatarConfig.shoeCount - 1,
     );
     expect(AvatarConfig.fromMap(c.toMap()), c);
+  });
+}
+
+void multiAccessoryTests() {
+  group('several accessories at once', () {
+    test('one per slot, several slots, and it survives a round trip', () {
+      var c = AvatarConfig.defaults;
+      c = c.withAccessoryToggled(1); // cap
+      c = c.withAccessoryToggled(5); // glasses
+      c = c.withAccessoryToggled(19); // scarf
+      c = c.withAccessoryToggled(20); // backpack
+      expect([
+        c.wears(1),
+        c.wears(5),
+        c.wears(19),
+        c.wears(20),
+      ], everyElement(isTrue));
+      c = c.withAccessoryToggled(14); // top hat replaces the cap
+      expect(c.wears(14), isTrue);
+      expect(c.wears(1), isFalse);
+      c = c.withAccessoryToggled(21); // wings replace the backpack
+      expect(c.wears(20), isFalse);
+      expect(c.wears(5), isTrue, reason: 'glasses are another slot');
+      expect(AvatarConfig.fromMap(c.toMap()), c);
+      expect(
+        c.withAccessoryToggled(14).wears(14),
+        isFalse,
+        reason: 'toggles off',
+      );
+      expect(c.withAccessoryToggled(0).accessories, 0);
+    });
+
+    test('an old single accessory still loads', () {
+      final c = AvatarConfig.fromMap({'accessory': 3});
+      expect(c.wears(3), isTrue);
+      expect(const AvatarConfig(accessory: 5).wears(5), isTrue);
+    });
   });
 }

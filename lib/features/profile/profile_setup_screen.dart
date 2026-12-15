@@ -24,7 +24,7 @@ AvatarConfig _preset(int body) {
       bottom: 2,
       shoes: 3,
       face: 5,
-      accessory: 0,
+      accessories: 0,
     ),
     2 => r.copyWith(
       body: 2,
@@ -33,7 +33,7 @@ AvatarConfig _preset(int body) {
       bottom: 3,
       shoes: 0,
       face: 0,
-      accessory: 0,
+      accessories: 0,
     ),
     _ => r.copyWith(
       body: 0,
@@ -42,7 +42,7 @@ AvatarConfig _preset(int body) {
       bottom: 0,
       shoes: 0,
       face: 0,
-      accessory: 0,
+      accessories: 0,
     ),
   };
 }

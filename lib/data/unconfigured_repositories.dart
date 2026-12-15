@@ -4,6 +4,8 @@ import '../domain/models/user_profile.dart';
 import '../domain/models/connection.dart';
 import '../domain/models/huss_event.dart';
 import '../domain/models/reaction.dart';
+import '../domain/models/space.dart';
+import '../domain/repositories/space_repository.dart';
 import '../domain/repositories/huss_repository.dart';
 import '../domain/repositories/auth_repository.dart';
 import '../domain/repositories/connection_repository.dart';
@@ -146,4 +148,77 @@ class UnconfiguredHussRepository implements HussRepository {
 
   @override
   Stream<List<Reaction>> watchReactions(String myUid) => Stream.value(const []);
+}
+
+class UnconfiguredSpaceRepository implements SpaceRepository {
+  @override
+  Stream<Space> watchSpace(String pairId) => Stream.error(_notConnected);
+  @override
+  Future<void> savePlacement(String pairId, List<PlacedItem> placed) =>
+      Future.error(_notConnected);
+  @override
+  Future<void> buyItem(
+    String pairId, {
+    required String itemId,
+    required int price,
+  }) => Future.error(_notConnected);
+  @override
+  Future<void> submitRound(
+    String pairId, {
+    required String myUid,
+    required int score,
+    required int coins,
+    int? teamScore,
+  }) => Future.error(_notConnected);
+  @override
+  Stream<SyncSession> watchSync(String pairId) => Stream.error(_notConnected);
+  @override
+  Future<void> syncReady(
+    String pairId, {
+    required String myUid,
+    required String partnerUid,
+  }) => Future.error(_notConnected);
+  @override
+  Future<void> syncFinish(
+    String pairId, {
+    required String myUid,
+    required SyncResult result,
+  }) => Future.error(_notConnected);
+  @override
+  Stream<LiveDoc> watchLive(String pairId, String game) =>
+      Stream.error(_notConnected);
+  @override
+  Future<void> editLive(
+    String pairId,
+    String game,
+    String Function(String? current) change,
+  ) => Future.error(_notConnected);
+  @override
+  Future<void> addCoins(String pairId, int coins) =>
+      Future.error(_notConnected);
+  @override
+  Stream<List<DatePlan>> watchDates(String pairId) =>
+      Stream.error(_notConnected);
+  @override
+  Future<void> saveDate(
+    String pairId,
+    DatePlan date, {
+    required String myUid,
+  }) => Future.error(_notConnected);
+  @override
+  Future<void> deleteDate(String pairId, String day) =>
+      Future.error(_notConnected);
+  @override
+  Stream<List<DatePhoto>> watchPhotos(String pairId, String day) =>
+      Stream.error(_notConnected);
+  @override
+  Future<void> addPhoto(
+    String pairId,
+    String day, {
+    required String myUid,
+    required String base64Jpeg,
+  }) => Future.error(_notConnected);
+  @override
+  Future<void> deletePhoto(String pairId, String day, String photoId) =>
+      Future.error(_notConnected);
 }

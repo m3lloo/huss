@@ -1,3 +1,6 @@
+import 'package:huss/domain/models/space.dart';
+import 'package:huss/domain/repositories/space_repository.dart';
+
 import 'dart:async';
 
 import 'package:huss/domain/models/auth_user.dart';
@@ -423,4 +426,112 @@ class FakeHussRepository implements HussRepository {
       yield snap();
     }
   }
+}
+
+/// An in-memory couple space with one date that has a photo, for screen tests.
+class FakeSpaceRepository implements SpaceRepository {
+  Space space = const Space();
+  final dates = <String, DatePlan>{
+    DatePlan.dayKey(DateTime.now()): DatePlan(
+      day: DatePlan.dayKey(DateTime.now()),
+      title: 'Sunset picnic with a rather long title for the layout',
+      place: 'The hill by the old lighthouse',
+      time: '7:30 PM',
+      notes: 'Bring blankets',
+      mood: 3,
+    ),
+  };
+
+  @override
+  Stream<Space> watchSpace(String pairId) => Stream.value(space);
+  @override
+  Future<void> savePlacement(String pairId, List<PlacedItem> placed) async =>
+      space = space.copyWith(placed: placed);
+  @override
+  Future<void> buyItem(
+    String pairId, {
+    required String itemId,
+    required int price,
+  }) async => space = space.copyWith(
+    coins: space.coins - price,
+    owned: [...space.owned, itemId],
+  );
+  @override
+  Future<void> submitRound(
+    String pairId, {
+    required String myUid,
+    required int score,
+    required int coins,
+    int? teamScore,
+  }) async => space = space.copyWith(coins: space.coins + coins);
+  @override
+  Stream<SyncSession> watchSync(String pairId) =>
+      Stream.value(const SyncSession());
+  @override
+  Future<void> syncReady(
+    String pairId, {
+    required String myUid,
+    required String partnerUid,
+  }) async {}
+  @override
+  Future<void> syncFinish(
+    String pairId, {
+    required String myUid,
+    required SyncResult result,
+  }) async {}
+  final live = <String, LiveDoc>{};
+  @override
+  Stream<LiveDoc> watchLive(String pairId, String game) async* {
+    yield live[game] ?? LiveDoc.empty;
+    yield* _liveChanges.stream
+        .where((g) => g == game)
+        .map((g) => live[g] ?? LiveDoc.empty);
+  }
+
+  final _liveChanges = StreamController<String>.broadcast();
+  @override
+  Future<void> editLive(
+    String pairId,
+    String game,
+    String Function(String? current) change,
+  ) async {
+    final cur = live[game];
+    final next = change(cur?.data);
+    live[game] = LiveDoc(v: (cur?.v ?? 0) + 1, data: next);
+    _liveChanges.add(game);
+  }
+
+  @override
+  Future<void> addCoins(String pairId, int coins) async =>
+      space = space.copyWith(coins: space.coins + coins);
+  @override
+  Stream<List<DatePlan>> watchDates(String pairId) =>
+      Stream.value(dates.values.toList());
+  @override
+  Future<void> saveDate(
+    String pairId,
+    DatePlan date, {
+    required String myUid,
+  }) async => dates[date.day] = date;
+  @override
+  Future<void> deleteDate(String pairId, String day) async => dates.remove(day);
+  @override
+  Stream<List<DatePhoto>> watchPhotos(String pairId, String day) =>
+      Stream.value(const [
+        DatePhoto(
+          id: 'p1',
+          by: 'u1',
+          // A 1x1 transparent PNG.
+          data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+        ),
+      ]);
+  @override
+  Future<void> addPhoto(
+    String pairId,
+    String day, {
+    required String myUid,
+    required String base64Jpeg,
+  }) async {}
+  @override
+  Future<void> deletePhoto(String pairId, String day, String photoId) async {}
 }

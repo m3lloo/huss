@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app/firebase_bootstrap.dart';
 import 'app/router.dart';
 import 'app/session.dart';
+import 'features/together/together_providers.dart';
 import 'core/settings/app_settings.dart';
 import 'core/widget/home_widget_service.dart';
 import 'core/theme/app_colors.dart';
@@ -23,6 +24,8 @@ import 'data/firestore/firestore_presence_repository.dart';
 import 'domain/repositories/connection_repository.dart';
 import 'domain/repositories/huss_repository.dart';
 import 'domain/repositories/profile_repository.dart';
+import 'data/firestore/firestore_space_repository.dart';
+import 'domain/repositories/space_repository.dart';
 
 /// Entry point of the headless engine started by the home-screen widget's HUSS
 /// button (see HussWidgetSendReceiver.kt).
@@ -54,6 +57,9 @@ Future<void> main() async {
   final HussRepository huss = configured
       ? FirestoreHussRepository(profiles)
       : UnconfiguredHussRepository();
+  final SpaceRepository spaces = configured
+      ? FirestoreSpaceRepository()
+      : UnconfiguredSpaceRepository();
   final session = SessionController(auth: auth, profiles: profiles);
   runApp(
     ProviderScope(
@@ -63,6 +69,7 @@ Future<void> main() async {
         profileRepositoryProvider.overrideWithValue(profiles),
         connectionRepositoryProvider.overrideWithValue(connections),
         hussRepositoryProvider.overrideWithValue(huss),
+        spaceRepositoryProvider.overrideWithValue(spaces),
         if (firebase == FirebaseStatus.ready)
           presenceRepositoryProvider.overrideWithValue(
             FirestorePresenceRepository(),

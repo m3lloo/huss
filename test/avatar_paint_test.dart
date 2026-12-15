@@ -21,7 +21,10 @@ void main() {
     for (var h = 0; h < AvatarConfig.hairStyleCount; h++) {
       for (var a = 0; a < AvatarConfig.accessoryCount; a++) {
         for (final yaw in [-0.4, 1.6, 3.2]) {
-          _paint(AvatarConfig(hair: h, accessory: a), yaw: yaw);
+          _paint(
+            AvatarConfig(hair: h, accessory: a),
+            yaw: yaw,
+          );
         }
       }
     }

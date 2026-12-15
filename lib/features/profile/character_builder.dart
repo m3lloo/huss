@@ -328,15 +328,18 @@ class _CharacterBuilderState extends State<CharacterBuilder> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _Label('Hats, glasses and more'),
+            _Label(
+              'Mix and match: one hat, one pair of glasses, a scarf and a bag',
+            ),
             _Options(
               count: AvatarConfig.accessoryCount,
               names: AvatarConfig.accessoryNames,
               selected: c.accessory,
-              variant: (i) => c.copyWith(accessory: i),
+              isSelected: (i) => i == 0 ? c.accessories == 0 : c.wears(i),
+              variant: (i) => c.withAccessoryToggled(i),
               onSelected: _set,
               base: c,
-              torsoWhen: (i) => i >= 19 && i <= 21,
+              torsoWhen: (i) => const {19, 20, 21, 23, 24, 26}.contains(i),
             ),
           ],
         );
@@ -433,6 +436,7 @@ class _Options extends StatelessWidget {
     this.full = false,
     this.torso = false,
     this.torsoWhen,
+    this.isSelected,
   });
 
   final int count;
@@ -451,6 +455,9 @@ class _Options extends StatelessWidget {
   /// Options that need the torso in view (a scarf, a backpack, wings).
   final bool Function(int)? torsoWhen;
 
+  /// Lets several options be on at once (accessories). Defaults to one.
+  final bool Function(int)? isSelected;
+
   @override
   Widget build(BuildContext context) {
     return Wrap(
@@ -460,7 +467,7 @@ class _Options extends StatelessWidget {
         for (var i = 0; i < count; i++)
           Semantics(
             button: true,
-            selected: i == selected,
+            selected: (isSelected?.call(i) ?? i == selected),
             label: names[i],
             child: GestureDetector(
               onTap: () => onSelected(variant(i)),
@@ -475,12 +482,12 @@ class _Options extends StatelessWidget {
                           width: 72,
                           height: 96,
                           decoration: BoxDecoration(
-                            color: i == selected
+                            color: (isSelected?.call(i) ?? i == selected)
                                 ? AppColors.accentSoft
                                 : AppColors.surface,
                             borderRadius: BorderRadius.circular(22),
                             border: Border.all(
-                              color: i == selected
+                              color: (isSelected?.call(i) ?? i == selected)
                                   ? AppColors.accent
                                   : Colors.transparent,
                               width: 2.5,
@@ -498,7 +505,7 @@ class _Options extends StatelessWidget {
                         AvatarBadge(
                           config: variant(i),
                           size: 72,
-                          ring: i == selected,
+                          ring: (isSelected?.call(i) ?? i == selected),
                           crop: !(torso || (torsoWhen?.call(i) ?? false)),
                         ),
                       const SizedBox(height: 4),
@@ -508,10 +515,10 @@ class _Options extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 12.5,
-                          fontWeight: i == selected
+                          fontWeight: (isSelected?.call(i) ?? i == selected)
                               ? FontWeight.w800
                               : FontWeight.w600,
-                          color: i == selected
+                          color: (isSelected?.call(i) ?? i == selected)
                               ? AppColors.text
                               : AppColors.textMuted,
                         ),

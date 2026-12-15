@@ -20,6 +20,16 @@ import '../features/onboarding/splash_screen.dart';
 import '../features/onboarding/welcome_screen.dart';
 import '../features/profile/profile_setup_screen.dart';
 import '../features/settings/settings_screen.dart';
+import '../features/together/date_calendar_screen.dart';
+import '../features/together/date_detail_screen.dart';
+import '../features/together/games/ttt_screen.dart';
+import '../features/together/games/memory_screen.dart';
+import '../features/together/games/doodle_screen.dart';
+import '../features/together/games/quiz_screen.dart';
+import '../features/together/games/roulette_screen.dart';
+import '../features/together/home_room_screen.dart';
+import '../features/together/sync_tap_screen.dart';
+import '../features/together/together_screen.dart';
 import 'app_shell.dart';
 import 'session.dart';
 
@@ -43,6 +53,7 @@ abstract final class Routes {
   static const legal = '/account/legal';
   static const received = '/received';
   static const person = '/person';
+  static const together = '/together';
   static const myQr = '/account/my-qr';
   static const scanQr = '/account/scan-qr';
 }
@@ -155,6 +166,80 @@ GoRouter createRouter(SessionController session) {
         pageBuilder: (c, s) => hussPage(
           key: s.pageKey,
           child: PersonScreen(uid: s.pathParameters['uid'] ?? ''),
+        ),
+      ),
+      GoRoute(
+        path: '${Routes.together}/:uid',
+        pageBuilder: (c, s) => hussPage(
+          key: s.pageKey,
+          child: TogetherScreen(uid: s.pathParameters['uid'] ?? ''),
+        ),
+      ),
+      GoRoute(
+        path: '${Routes.together}/:uid/home',
+        pageBuilder: (c, s) => hussPage(
+          key: s.pageKey,
+          child: HomeRoomScreen(uid: s.pathParameters['uid'] ?? ''),
+        ),
+      ),
+      GoRoute(
+        path: '${Routes.together}/:uid/sync',
+        pageBuilder: (c, s) => hussPage(
+          key: s.pageKey,
+          child: SyncTapScreen(uid: s.pathParameters['uid'] ?? ''),
+        ),
+      ),
+      GoRoute(
+        path: '${Routes.together}/:uid/ttt',
+        pageBuilder: (c, s) => hussPage(
+          key: s.pageKey,
+          child: TttScreen(uid: s.pathParameters['uid'] ?? ''),
+        ),
+      ),
+      GoRoute(
+        path: '${Routes.together}/:uid/memory',
+        pageBuilder: (c, s) => hussPage(
+          key: s.pageKey,
+          child: MemoryScreen(uid: s.pathParameters['uid'] ?? ''),
+        ),
+      ),
+      GoRoute(
+        path: '${Routes.together}/:uid/doodle',
+        pageBuilder: (c, s) => hussPage(
+          key: s.pageKey,
+          child: DoodleScreen(uid: s.pathParameters['uid'] ?? ''),
+        ),
+      ),
+      GoRoute(
+        path: '${Routes.together}/:uid/quiz',
+        pageBuilder: (c, s) => hussPage(
+          key: s.pageKey,
+          child: QuizScreen(uid: s.pathParameters['uid'] ?? ''),
+        ),
+      ),
+      GoRoute(
+        path: '${Routes.together}/:uid/roulette',
+        pageBuilder: (c, s) => hussPage(
+          key: s.pageKey,
+          child: RouletteScreen(uid: s.pathParameters['uid'] ?? ''),
+        ),
+      ),
+      GoRoute(
+        path: '${Routes.together}/:uid/dates',
+        pageBuilder: (c, s) => hussPage(
+          key: s.pageKey,
+          child: DateCalendarScreen(uid: s.pathParameters['uid'] ?? ''),
+        ),
+      ),
+      GoRoute(
+        path: '${Routes.together}/:uid/dates/:day',
+        pageBuilder: (c, s) => hussPage(
+          key: s.pageKey,
+          child: DateDetailScreen(
+            uid: s.pathParameters['uid'] ?? '',
+            day: s.pathParameters['day'] ?? '',
+            idea: s.uri.queryParameters['idea'],
+          ),
         ),
       ),
       GoRoute(
