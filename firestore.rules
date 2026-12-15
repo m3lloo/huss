@@ -28,13 +28,13 @@ service cloud.firestore {
         && a.keys().hasOnly(['skin', 'hair', 'hairColor', 'shirt', 'pants', 'accessory',
                              'body', 'face', 'top', 'bottom', 'shoes', 'extras'])
         && a.skin is int && a.skin >= 0 && a.skin < 10
-        && a.hair is int && a.hair >= 0 && a.hair < 32
-        && a.hairColor is int && a.hairColor >= 0 && a.hairColor < 32
-        && a.shirt is int && a.shirt >= 0 && a.shirt < 32
-        && a.pants is int && a.pants >= 0 && a.pants < 24
-        && a.accessory is int && a.accessory >= 0 && a.accessory < 32
-        && optInt(a, 'body', 3) && optInt(a, 'face', 16) && optInt(a, 'top', 24)
-        && optInt(a, 'bottom', 16) && optInt(a, 'shoes', 16)
+        && a.hair is int && a.hair >= 0 && a.hair < 19
+        && a.hairColor is int && a.hairColor >= 0 && a.hairColor < 14
+        && a.shirt is int && a.shirt >= 0 && a.shirt < 20
+        && a.pants is int && a.pants >= 0 && a.pants < 12
+        && a.accessory is int && a.accessory >= 0 && a.accessory < 27
+        && optInt(a, 'body', 3) && optInt(a, 'face', 11) && optInt(a, 'top', 15)
+        && optInt(a, 'bottom', 10) && optInt(a, 'shoes', 9)
         && optInt(a, 'extras', 134217728);
     }
 
