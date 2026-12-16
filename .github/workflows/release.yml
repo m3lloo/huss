@@ -1,8 +1,8 @@
 name: Release
 
-# Fully automatic: when CI passes on main and the version in pubspec.yaml has no
-# release yet, this builds a signed APK and publishes it as a GitHub release
-# (creating the tag). To ship an update, bump `version:` in pubspec.yaml and push.
+# Fully automatic: when CI passes on main, this builds a signed APK and publishes it as a GitHub release
+# (creating the tag). Every push that passes CI ships: if pubspec's version is
+# already released, the patch number is bumped automatically.
 # Pushing a version tag by hand, or running this workflow manually, also works.
 on:
   workflow_run:
@@ -38,16 +38,24 @@ jobs:
         run: |
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             VERSION="${GITHUB_REF_NAME#v}"
+            if gh release view "v$VERSION" >/dev/null 2>&1; then
+              echo "Release v$VERSION already exists. Nothing to do."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "skip=false" >> "$GITHUB_OUTPUT"
+            fi
           else
+            # Every passing push to main ships. If pubspec's version is already
+            # released, bump the patch number until a free one is found, so a
+            # forgotten version bump never skips a release.
             VERSION="$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' pubspec.yaml | head -n1)"
-          fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          if gh release view "v$VERSION" >/dev/null 2>&1; then
-            echo "Release v$VERSION already exists. Nothing to do."
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          else
+            while gh release view "v$VERSION" >/dev/null 2>&1; do
+              VERSION="${VERSION%.*}.$(( ${VERSION##*.} + 1 ))"
+            done
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Releasing v$VERSION"
 
       - uses: actions/setup-java@v4
         if: steps.v.outputs.skip != 'true'
