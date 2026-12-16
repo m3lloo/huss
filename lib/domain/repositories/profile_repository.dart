@@ -30,6 +30,9 @@ abstract class ProfileRepository {
     required AvatarConfig avatar,
   });
 
+  /// Publishes how many people I am connected to, shown on my profile.
+  Future<void> updateConnectionCount({required String uid, required int count});
+
   /// Replaces the HUSS code with a new unique one. Returns the new code.
   Future<String> regenerateCode({required String uid, required String oldCode});
 }

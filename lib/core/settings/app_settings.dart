@@ -26,6 +26,12 @@ class AppSettings extends ChangeNotifier {
   /// Whether friends can see that I have the app open.
   bool showOnline = true;
 
+  /// Whether my connections can see where I am (off until I turn it on).
+  bool shareLocation = false;
+
+  /// Share the exact spot, or only the area (about 1 km).
+  bool preciseLocation = true;
+
   /// The update version the user chose "Later" for, so we do not nag.
   String dismissedUpdate = '';
 
@@ -40,6 +46,8 @@ class AppSettings extends ChangeNotifier {
     s.vibrationEnabled = prefs.getBool('vibrationEnabled') ?? true;
     s.quietEnabled = prefs.getBool('quietEnabled') ?? false;
     s.showOnline = prefs.getBool('showOnline') ?? true;
+    s.shareLocation = prefs.getBool('shareLocation') ?? false;
+    s.preciseLocation = prefs.getBool('preciseLocation') ?? true;
     s.dismissedUpdate = prefs.getString('dismissedUpdate') ?? '';
     s.favorites = (prefs.getStringList('favorites') ?? const []).toSet();
     s.quietStart = prefs.getInt('quietStart') ?? s.quietStart;
@@ -84,6 +92,18 @@ class AppSettings extends ChangeNotifier {
     showOnline = v;
     notifyListeners();
     unawaited(_prefs?.setBool('showOnline', v));
+  }
+
+  void setShareLocation(bool v) {
+    shareLocation = v;
+    notifyListeners();
+    unawaited(_prefs?.setBool('shareLocation', v));
+  }
+
+  void setPreciseLocation(bool v) {
+    preciseLocation = v;
+    notifyListeners();
+    unawaited(_prefs?.setBool('preciseLocation', v));
   }
 
   bool isFavorite(String uid) => favorites.contains(uid);

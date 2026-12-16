@@ -260,22 +260,27 @@ class _Cell extends StatelessWidget {
           : 'Empty square',
       child: GestureDetector(
         onTap: enabled ? onTap : null,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
-          decoration: BoxDecoration(
-            color: win ? AppColors.accentSoft : AppColors.surface,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(
-              color: win ? AppColors.accent : Colors.transparent,
-              width: 3,
+        child: AnimatedScale(
+          scale: win ? 1.06 : 1,
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeOutBack,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            decoration: BoxDecoration(
+              color: win ? AppColors.accentSoft : AppColors.surface,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(
+                color: win ? AppColors.accent : Colors.transparent,
+                width: 3,
+              ),
             ),
-          ),
-          child: Center(
-            child: AnimatedScale(
-              scale: mark == '-' ? 0 : 1,
-              duration: const Duration(milliseconds: 260),
-              curve: Curves.easeOutBack,
-              child: _Mark(mark, size: 52),
+            child: Center(
+              child: AnimatedScale(
+                scale: mark == '-' ? 0 : 1,
+                duration: const Duration(milliseconds: 260),
+                curve: Curves.easeOutBack,
+                child: _Mark(mark, size: 52),
+              ),
             ),
           ),
         ),

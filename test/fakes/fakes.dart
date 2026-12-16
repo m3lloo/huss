@@ -111,6 +111,17 @@ class FakeProfileRepository implements ProfileRepository {
   Future<UserProfile?> getProfile(String uid) async => _profiles[uid];
 
   @override
+  Future<void> updateConnectionCount({
+    required String uid,
+    required int count,
+  }) async {
+    final p = _profiles[uid];
+    if (p == null) return;
+    _profiles[uid] = p.copyWith(connectionCount: count);
+    _controller.add(uid);
+  }
+
+  @override
   Future<bool> isUsernameAvailable(String username) async =>
       !_usernames.contains(username);
 
@@ -431,6 +442,21 @@ class FakeHussRepository implements HussRepository {
 /// An in-memory couple space with one date that has a photo, for screen tests.
 class FakeSpaceRepository implements SpaceRepository {
   Space space = const Space();
+
+  @override
+  Future<void> submitSolo(
+    String pairId, {
+    required String scoreKey,
+    required int score,
+    required int coins,
+  }) async {
+    final best = space.scores[scoreKey] ?? 0;
+    space = space.copyWith(
+      coins: space.coins + coins,
+      scores: score > best ? {...space.scores, scoreKey: score} : space.scores,
+    );
+  }
+
   final dates = <String, DatePlan>{
     DatePlan.dayKey(DateTime.now()): DatePlan(
       day: DatePlan.dayKey(DateTime.now()),

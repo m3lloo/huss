@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/session.dart';
+import '../../../core/motion/motion.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/ui.dart';
 import '../../../domain/models/auth_user.dart';
@@ -87,17 +88,64 @@ class GameFrame extends ConsumerWidget {
                         onPressed: () => Navigator.of(context).maybePop(),
                         icon: const Icon(Icons.arrow_back_rounded),
                       ),
-                      Expanded(child: Text(title, style: displayStyle(24))),
-                      Tag('${space.coins}', icon: Icons.toll_rounded),
+                      Expanded(
+                        child: FadeSlideIn(
+                          child: Text(title, style: displayStyle(24)),
+                        ),
+                      ),
+                      _CoinPill(coins: space.coins),
                     ],
                   ),
                 ),
-                Expanded(child: builder(context, c, LiveGame(ref, uid))),
+                Expanded(
+                  child: FadeSlideIn(
+                    index: 1,
+                    child: builder(context, c, LiveGame(ref, uid)),
+                  ),
+                ),
               ],
             ),
           ),
         );
       },
+    );
+  }
+}
+
+/// The shared coin purse. The number counts up and bumps when coins arrive.
+class _CoinPill extends StatelessWidget {
+  const _CoinPill({required this.coins});
+
+  final int coins;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.accent;
+    return Semantics(
+      label: '$coins shared coins',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: c.withValues(alpha: AppPalette.current.dark ? 0.16 : 0.13),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.toll_rounded, size: 14, color: c),
+            const SizedBox(width: 4),
+            CountingText(
+              value: coins,
+              style: TextStyle(
+                color: c,
+                fontWeight: FontWeight.w800,
+                fontSize: 12,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

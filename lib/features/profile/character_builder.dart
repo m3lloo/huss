@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/responsive/responsive.dart';
 import '../../core/motion/motion.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/blocky_character.dart';
@@ -51,7 +52,7 @@ class _CharacterBuilderState extends State<CharacterBuilder> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
-          height: 300,
+          height: context.fluid(300),
           width: double.infinity,
           child: Stack(
             alignment: Alignment.center,
@@ -71,7 +72,11 @@ class _CharacterBuilderState extends State<CharacterBuilder> {
                   ),
                 ),
               ),
-              IdleBlockyCharacter(height: 280, config: c, interactive: true),
+              IdleBlockyCharacter(
+                height: context.fluid(280),
+                config: c,
+                interactive: true,
+              ),
               Positioned(
                 top: 0,
                 right: 0,
@@ -113,6 +118,33 @@ class _CharacterBuilderState extends State<CharacterBuilder> {
               ),
             ],
           ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            Icon(Icons.favorite_rounded, size: 16, color: AppColors.accent),
+            Text(
+              'Wedding look',
+              style: TextStyle(
+                color: AppColors.textMuted,
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+              ),
+            ),
+            ActionChip(
+              avatar: const Icon(Icons.diamond_rounded, size: 18),
+              label: const Text('Bride'),
+              onPressed: () => _set(c.asBride()),
+            ),
+            ActionChip(
+              avatar: const Icon(Icons.checkroom_rounded, size: 18),
+              label: const Text('Groom'),
+              onPressed: () => _set(c.asGroom()),
+            ),
+          ],
         ),
         const SizedBox(height: 8),
         SizedBox(

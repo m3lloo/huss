@@ -56,6 +56,11 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen> {
           title: 'People',
           actions: [
             SoftIconButton(
+              icon: Icons.map_rounded,
+              tooltip: 'Map',
+              onPressed: () => context.push(Routes.map),
+            ),
+            SoftIconButton(
               icon: Icons.qr_code_scanner_rounded,
               tooltip: 'Scan a QR code',
               onPressed: online ? () => context.push(Routes.scanQr) : null,

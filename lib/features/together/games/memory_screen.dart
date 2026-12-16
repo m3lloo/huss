@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -215,25 +216,45 @@ class _Card extends StatelessWidget {
       label: up ? 'Card' : 'Face down card',
       child: GestureDetector(
         onTap: enabled ? onTap : null,
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 260),
-          child: Container(
-            key: ValueKey(up),
-            decoration: BoxDecoration(
-              color: up
-                  ? color.withValues(alpha: matched ? 0.28 : 0.2)
-                  : AppColors.accent,
-              borderRadius: BorderRadius.circular(18),
-              border: matched ? Border.all(color: color, width: 2.5) : null,
-            ),
-            child: Center(
-              child: Icon(
-                up ? icon : Icons.favorite_rounded,
-                color: up ? color : AppColors.onAccent.withValues(alpha: 0.5),
-                size: up ? 34 : 22,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(end: up ? 1.0 : 0.0),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 340),
+          curve: Curves.easeInOutCubic,
+          builder: (context, v, _) {
+            final front = v > 0.5;
+            final pop = matched ? 1 + 0.07 * math.sin(v * math.pi) : 1.0;
+            return Transform(
+              alignment: Alignment.center,
+              transform: Matrix4.identity()
+                ..setEntry(3, 2, 0.0012)
+                ..rotateY(v * math.pi)
+                ..scaleByDouble(pop, pop, 1, 1),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: front
+                      ? color.withValues(alpha: matched ? 0.28 : 0.2)
+                      : AppColors.accent,
+                  borderRadius: BorderRadius.circular(18),
+                  border: matched ? Border.all(color: color, width: 2.5) : null,
+                ),
+                child: Center(
+                  child: front
+                      ? Transform(
+                          alignment: Alignment.center,
+                          transform: Matrix4.rotationY(math.pi),
+                          child: Icon(icon, color: color, size: 34),
+                        )
+                      : Icon(
+                          Icons.favorite_rounded,
+                          color: AppColors.onAccent.withValues(alpha: 0.5),
+                          size: 22,
+                        ),
+                ),
               ),
-            ),
-          ),
+            );
+          },
         ),
       ),
     );

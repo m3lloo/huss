@@ -152,4 +152,25 @@ void multiAccessoryTests() {
       expect(const AvatarConfig(accessory: 5).wears(5), isTrue);
     });
   });
+
+  group('wedding looks', () {
+    test('groom and bride survive the stored form and stay in range', () {
+      for (final c in [
+        AvatarConfig.random().asGroom(),
+        AvatarConfig.random().asBride(),
+      ]) {
+        expect(c.isWeddingLook, isTrue);
+        expect(AvatarConfig.fromMap(c.toMap()), c);
+      }
+    });
+
+    test('the veil and a bow tie replace what shared their place', () {
+      final bride = const AvatarConfig(accessory: 4).asBride();
+      expect(bride.wears(27), isTrue);
+      expect(bride.wears(4), isFalse);
+      final groom = const AvatarConfig(accessory: 19).asGroom();
+      expect(groom.wears(28), isTrue);
+      expect(groom.wears(19), isFalse);
+    });
+  });
 }

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router.dart';
+import '../../../core/responsive/responsive.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/ui.dart';
 import '../../../domain/couple_games.dart';
@@ -84,7 +85,7 @@ class _RouletteScreenState extends ConsumerState<RouletteScreen>
             Center(
               child: SizedBox(
                 width: 300,
-                height: 320,
+                height: context.fluid(320),
                 child: Stack(
                   alignment: Alignment.topCenter,
                   children: [

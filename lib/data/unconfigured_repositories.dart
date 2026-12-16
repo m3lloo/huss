@@ -74,6 +74,12 @@ class UnconfiguredProfileRepository implements ProfileRepository {
   }) => Future.error(_notConnected);
 
   @override
+  Future<void> updateConnectionCount({
+    required String uid,
+    required int count,
+  }) => Future.error(_notConnected);
+
+  @override
   Future<String> regenerateCode({
     required String uid,
     required String oldCode,
@@ -151,6 +157,13 @@ class UnconfiguredHussRepository implements HussRepository {
 }
 
 class UnconfiguredSpaceRepository implements SpaceRepository {
+  @override
+  Future<void> submitSolo(
+    String pairId, {
+    required String scoreKey,
+    required int score,
+    required int coins,
+  }) => Future.error(_notConnected);
   @override
   Stream<Space> watchSpace(String pairId) => Stream.error(_notConnected);
   @override

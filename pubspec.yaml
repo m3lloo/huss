@@ -52,6 +52,9 @@ dependencies:
   url_launcher: ^6.3.3
   crypto: ^3.0.6
   image_picker: ^1.2.0
+  geolocator: ^14.0.1
+  flutter_map: ^8.4.0
+  latlong2: ^0.10.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

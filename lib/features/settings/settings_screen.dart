@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../app/firebase_bootstrap.dart';
 import '../../app/router.dart';
 import '../../app/session.dart';
+import '../../core/responsive/responsive.dart';
 import '../../core/audio/background_music.dart';
 import '../../core/motion/motion.dart';
 import '../../core/theme/app_colors.dart';
@@ -120,8 +121,8 @@ class _ProfileHero extends StatelessWidget {
       child: Row(
         children: [
           SizedBox(
-            width: 150,
-            height: 190,
+            width: context.fluid(150),
+            height: context.fluid(190),
             child: Stack(
               alignment: Alignment.center,
               children: [
@@ -141,7 +142,7 @@ class _ProfileHero extends StatelessWidget {
                   ),
                 ),
                 IdleBlockyCharacter(
-                  height: 180,
+                  height: context.fluid(180),
                   config: profile.avatar,
                   interactive: true,
                 ),
@@ -178,6 +179,30 @@ class _ProfileHero extends StatelessWidget {
                     style: TextStyle(color: AppColors.textMuted),
                   ),
                 ],
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.people_alt_rounded,
+                      size: 16,
+                      color: AppColors.textMuted,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        profile.connectionCount == 1
+                            ? '1 connection'
+                            : '${profile.connectionCount} connections',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.textMuted,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 12),
                 FilledButton.icon(
                   style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),

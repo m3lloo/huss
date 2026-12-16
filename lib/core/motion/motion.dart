@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -39,6 +41,107 @@ CustomTransitionPage<T> hussPage<T>({
       );
     },
   );
+}
+
+/// A game opens by growing out of the screen with a soft fade, and closes by
+/// shrinking back. Instant with reduced motion.
+CustomTransitionPage<T> gamePage<T>({
+  required LocalKey key,
+  required Widget child,
+}) {
+  return CustomTransitionPage<T>(
+    key: key,
+    child: child,
+    transitionDuration: const Duration(milliseconds: 420),
+    reverseTransitionDuration: const Duration(milliseconds: 300),
+    transitionsBuilder: (context, animation, secondary, child) {
+      if (reducedMotion(context)) return child;
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutBack,
+        reverseCurve: Curves.easeInCubic,
+      );
+      return FadeTransition(
+        opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+        child: ScaleTransition(
+          scale: Tween(begin: 0.9, end: 1.0).animate(curved),
+          child: SlideTransition(
+            position: Tween(
+              begin: const Offset(0, 0.06),
+              end: Offset.zero,
+            ).animate(curved),
+            child: child,
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// A whole number that counts up or down to its new value and gives a little
+/// bump when it goes up, so coins feel earned.
+class CountingText extends StatefulWidget {
+  const CountingText({super.key, required this.value, this.style, this.suffix});
+
+  final int value;
+  final TextStyle? style;
+  final String? suffix;
+
+  @override
+  State<CountingText> createState() => _CountingTextState();
+}
+
+class _CountingTextState extends State<CountingText>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _bump = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+  );
+  int _from = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _from = widget.value;
+  }
+
+  @override
+  void didUpdateWidget(CountingText old) {
+    super.didUpdateWidget(old);
+    if (old.value != widget.value) {
+      _from = old.value;
+      if (widget.value > old.value && !reducedMotion(context)) {
+        _bump.forward(from: 0);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _bump.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = reducedMotion(context);
+    return TweenAnimationBuilder<double>(
+      key: ValueKey(widget.value),
+      tween: Tween(begin: _from.toDouble(), end: widget.value.toDouble()),
+      duration: reduce ? Duration.zero : const Duration(milliseconds: 600),
+      curve: Curves.easeOutCubic,
+      builder: (context, v, _) => AnimatedBuilder(
+        animation: _bump,
+        builder: (context, _) => Transform.scale(
+          scale: 1 + 0.25 * math.sin(_bump.value * math.pi),
+          child: Text(
+            '${v.round()}${widget.suffix ?? ''}',
+            style: widget.style,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Fades and slides a list item in, a little later for each item. Plays once

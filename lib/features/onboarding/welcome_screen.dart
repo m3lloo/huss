@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/router.dart';
 
+import '../../core/responsive/responsive.dart';
 import '../../core/audio/background_music.dart';
 import '../../core/motion/motion.dart';
 import '../../core/theme/app_colors.dart';
@@ -130,7 +131,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                                         fit: BoxFit.contain,
                                         alignment: Alignment.bottomCenter,
                                         child: IdleBlockyCharacter(
-                                          height: 240,
+                                          height: context.fluid(240),
                                           config: _girl,
                                         ),
                                       ),
@@ -141,7 +142,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                                         fit: BoxFit.contain,
                                         alignment: Alignment.bottomCenter,
                                         child: IdleBlockyCharacter(
-                                          height: 300,
+                                          height: context.fluid(300),
                                           config: _boy,
                                         ),
                                       ),
@@ -151,7 +152,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                                         fit: BoxFit.contain,
                                         alignment: Alignment.bottomCenter,
                                         child: IdleBlockyCharacter(
-                                          height: 240,
+                                          height: context.fluid(240),
                                           config: _neutral,
                                         ),
                                       ),

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/router.dart';
 import '../../app/session.dart';
+import '../map/location_sharing.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/offline_banner.dart';
@@ -107,6 +108,55 @@ class PrivacyScreen extends ConsumerWidget {
                 onChanged: settings.setShowOnline,
               ),
               onTap: () => settings.setShowOnline(!settings.showOnline),
+            );
+          },
+        ),
+        ListenableBuilder(
+          listenable: ref.watch(appSettingsProvider),
+          builder: (context, _) {
+            final settings = ref.read(appSettingsProvider);
+            Future<void> toggle(bool on) async {
+              if (on) {
+                await turnOnLocationSharing(context, ref);
+              } else {
+                await turnOffLocationSharing(ref);
+              }
+            }
+
+            return Column(
+              children: [
+                InfoRow(
+                  leading: const IconBubble(Icons.location_on_rounded),
+                  title: 'Share my location',
+                  subtitle: settings.shareLocation
+                      ? 'Your connections can see you on the map while HUSS is open.'
+                      : 'Off. Nobody can see where you are. You choose when to turn it on.',
+                  trailing: LabeledSwitch(
+                    label: 'Share my location',
+                    value: settings.shareLocation,
+                    onChanged: toggle,
+                  ),
+                  onTap: () => toggle(!settings.shareLocation),
+                ),
+                if (settings.shareLocation)
+                  InfoRow(
+                    leading: IconBubble(
+                      Icons.my_location_rounded,
+                      color: AppColors.textMuted,
+                    ),
+                    title: 'Exact spot',
+                    subtitle: settings.preciseLocation
+                        ? 'They see exactly where you are.'
+                        : 'They only see the area, about 1 km wide. Turn this on for a more accurate dot.',
+                    trailing: LabeledSwitch(
+                      label: 'Share my exact spot',
+                      value: settings.preciseLocation,
+                      onChanged: settings.setPreciseLocation,
+                    ),
+                    onTap: () =>
+                        settings.setPreciseLocation(!settings.preciseLocation),
+                  ),
+              ],
             );
           },
         ),

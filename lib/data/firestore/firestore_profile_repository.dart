@@ -40,7 +40,7 @@ class FirestoreProfileRepository implements ProfileRepository {
         // downloaded yet", so wait for the server before deciding there is no
         // profile.
         .where((s) => s.exists || !s.metadata.isFromCache)
-        .map((s) => s.exists ? UserProfile.fromMap(s.data()!) : null);
+        .map((s) => s.exists ? _toProfile(s.data()!) : null);
   }
 
   static const _cacheFor = Duration(seconds: 45);
@@ -57,7 +57,7 @@ class FirestoreProfileRepository implements ProfileRepository {
     try {
       final s = await _user(uid).get();
       if (!s.exists) return null;
-      final profile = UserProfile.fromMap(s.data()!);
+      final profile = _toProfile(s.data()!);
       _cache[uid] = (profile: profile, at: DateTime.now());
       return profile;
     } on FirebaseException catch (e) {
@@ -139,6 +139,31 @@ class FirestoreProfileRepository implements ProfileRepository {
         'displayName': displayName,
         'status': status,
         'avatar': avatar.toMap(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } on FirebaseException catch (e) {
+      throw AppFailure(_message(e));
+    }
+  }
+
+  /// Turns Firestore's timestamp into a plain date before building the model.
+  static UserProfile _toProfile(Map<String, dynamic> data) {
+    final made = data['createdAt'];
+    return UserProfile.fromMap({
+      ...data,
+      'createdAt': made is Timestamp ? made.toDate() : null,
+    });
+  }
+
+  @override
+  Future<void> updateConnectionCount({
+    required String uid,
+    required int count,
+  }) async {
+    _cache.remove(uid);
+    try {
+      await _user(uid).update({
+        'connectionCount': count,
         'updatedAt': FieldValue.serverTimestamp(),
       });
     } on FirebaseException catch (e) {

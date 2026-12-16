@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/router.dart';
 import '../../app/session.dart';
+import '../../core/responsive/responsive.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/blocky_character.dart';
 import '../../core/widgets/presence.dart';
@@ -12,6 +13,7 @@ import '../../core/widgets/ui.dart';
 import '../../domain/models/connection.dart';
 import '../../domain/models/space.dart';
 import '../settings/sub_screen.dart';
+import 'games/solo/solo_screens.dart';
 import 'together_providers.dart';
 
 /// The connection with [uid] as a couple's space: the hub for the shared
@@ -76,7 +78,7 @@ class TogetherScreen extends ConsumerWidget {
           title: 'Us & ${c.other.displayName}',
           children: [
             SizedBox(
-              height: 190,
+              height: context.fluid(190),
               child: Stack(
                 alignment: Alignment.bottomCenter,
                 children: [
@@ -100,7 +102,10 @@ class TogetherScreen extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         if (me != null)
-                          IdleBlockyCharacter(height: 170, config: me.avatar),
+                          IdleBlockyCharacter(
+                            height: context.fluid(170),
+                            config: me.avatar,
+                          ),
                         Padding(
                           padding: const EdgeInsets.only(bottom: 70),
                           child: Icon(
@@ -110,7 +115,7 @@ class TogetherScreen extends ConsumerWidget {
                           ),
                         ),
                         IdleBlockyCharacter(
-                          height: 170,
+                          height: context.fluid(170),
                           config: c.other.avatar,
                         ),
                       ],
@@ -199,6 +204,31 @@ class TogetherScreen extends ConsumerWidget {
               divider: false,
               onTap: () => context.push('$base/roulette'),
             ),
+            const SectionLabel('Solo games'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 6),
+              child: Text(
+                'Play on your own, any time. Coins go to the purse you share, even when ${c.other.displayName} is away.',
+                style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+              ),
+            ),
+            for (var i = 0; i < soloRoutes.length; i++)
+              InfoRow(
+                leading: IconBubble(
+                  soloRoutes[i].icon,
+                  color: soloRoutes[i].color,
+                ),
+                title: soloRoutes[i].game.title,
+                subtitle: _soloSubtitle(
+                  soloRoutes[i],
+                  space,
+                  me?.uid ?? '',
+                  c.other.uid,
+                ),
+                trailing: chevron,
+                divider: i != soloRoutes.length - 1,
+                onTap: () => context.push('$base/solo/${soloRoutes[i].path}'),
+              ),
             const SizedBox(height: 16),
             Center(
               child: Text(
@@ -214,6 +244,13 @@ class TogetherScreen extends ConsumerWidget {
       },
     );
   }
+}
+
+String _soloSubtitle(SoloEntry e, Space space, String me, String them) {
+  final mine = e.game.bestOf(space.scores, me);
+  final theirs = e.game.bestOf(space.scores, them);
+  if (mine == 0 && theirs == 0) return e.blurb;
+  return 'Best: you $mine, them $theirs';
 }
 
 const _months = [

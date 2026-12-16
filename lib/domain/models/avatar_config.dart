@@ -52,15 +52,15 @@ class AvatarConfig {
   /// Accessories that sit in the same place, so only one of each can be worn:
   /// the top of the head, the eyes, the lip, the neck and the back.
   static const accessorySlots = <List<int>>[
-    [1, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 22, 25],
+    [1, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 22, 25, 27, 29],
     [2, 5, 17],
     [18],
-    [19, 23, 24],
+    [19, 23, 24, 28],
     [20, 21],
     [26],
   ];
 
-  static const _allAccessoryBits = (1 << 27) - 2;
+  static const _allAccessoryBits = (1 << 30) - 2;
 
   /// Puts [accessory] on, or takes it off if it is already on. Taking one on
   /// takes off whatever else was in its slot. 0 takes everything off.
@@ -94,6 +94,34 @@ class AvatarConfig {
   final int shoes;
 
   static const defaults = AvatarConfig();
+
+  /// Whether this is one of the two wedding looks (gown or tuxedo).
+  bool get isWeddingLook => top == 15 || top == 16;
+
+  /// A ready-made groom: tuxedo, trousers, dress shoes, bow tie.
+  AvatarConfig asGroom() => copyWith(
+    body: body == 1 ? 0 : body,
+    top: 15,
+    shirt: 15,
+    bottom: 10,
+    pants: 0,
+    shoes: 7,
+    accessories: (accessories & ~_neckBits & ~_headBits) | (1 << 28),
+  );
+
+  /// A ready-made bride: gown, bridal heels, veil.
+  AvatarConfig asBride() => copyWith(
+    body: body == 0 ? 1 : body,
+    top: 16,
+    shirt: 6,
+    bottom: 0,
+    shoes: 9,
+    accessories: (accessories & ~_neckBits & ~_headBits) | (1 << 27),
+  );
+
+  static int _bits(List<int> ids) => ids.fold(0, (m, i) => m | (1 << i));
+  static final _neckBits = _bits(const [19, 23, 24, 28]);
+  static final _headBits = _bits(accessorySlots.first);
 
   // Palettes and option names. The *Count values are mirrored in
   // firestore.rules, so change them in both places.
@@ -210,6 +238,9 @@ class AvatarConfig {
     'Plaid muffler',
     'Fedora',
     'Sword in chest',
+    'Wedding veil',
+    'Bow tie',
+    'Flower crown',
   ];
   static const bodyNames = ['Boy', 'Girl', 'Neutral'];
   static const faceNames = [
@@ -241,6 +272,9 @@ class AvatarConfig {
     'Suit jacket',
     'Blazer',
     'Armour',
+    'Groom tuxedo',
+    'Wedding gown',
+    'Varsity jacket',
   ];
   static const bottomNames = [
     'Jeans',
@@ -253,6 +287,7 @@ class AvatarConfig {
     'Bermuda',
     'Slacks',
     'Pleated skirt',
+    'Tuxedo trousers',
   ];
   static const shoeNames = [
     'Sneakers',
@@ -264,6 +299,7 @@ class AvatarConfig {
     'Skates',
     'Dress shoes',
     'Riding boots',
+    'Bridal heels',
   ];
 
   static int get skinCount => skinTones.length;

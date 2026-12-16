@@ -501,6 +501,7 @@ class RoomPainter extends CustomPainter {
     this.selectedId,
     this.particles = const [],
     this.clock,
+    this.time = 0,
   }) : super(repaint: clock);
 
   final RoomCamera camera;
@@ -511,6 +512,9 @@ class RoomPainter extends CustomPainter {
   final String? selectedId;
   final List<Particle> particles;
   final Listenable? clock;
+
+  /// Seconds since the room opened, for the slow drift of clouds and stars.
+  final double time;
 
   static const _faces = <(V3, List<int>)>[
     (V3(1, 0, 0), [1, 3, 7, 5]),
@@ -613,18 +617,7 @@ class RoomPainter extends CustomPainter {
     final floorA = dark ? const Color(0xFF6B4A3A) : const Color(0xFFD9A982);
     final floorB = dark ? const Color(0xFF5C3F31) : const Color(0xFFCB9770);
 
-    // Soft backdrop.
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: dark
-              ? [const Color(0xFF141826), const Color(0xFF0B0D0D)]
-              : [const Color(0xFFFCE9F1), const Color(0xFFF7F6F2)],
-        ).createShader(Offset.zero & size),
-    );
+    _backdrop(canvas, size);
 
     // Floor: an 8 x 8 board of tiles, and a slab under it for thickness.
     _draw(
@@ -931,6 +924,186 @@ class RoomPainter extends CustomPainter {
           Paint()..color = const Color(0xFFFF5C84).withValues(alpha: alpha),
         );
     }
+  }
+
+  /// The world around the little house, painted edge to edge so a wide screen
+  /// never shows empty space: sky, drifting clouds or stars, hills, trees and
+  /// a lawn, with a soft shadow under the room.
+  void _backdrop(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final rect = Offset.zero & size;
+    final horizon = h * 0.62;
+
+    // Sky.
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: dark
+              ? const [Color(0xFF0F1330), Color(0xFF2A2650), Color(0xFF4A3B63)]
+              : const [Color(0xFF9FD8F5), Color(0xFFD7EEFB), Color(0xFFFDE9F0)],
+          stops: const [0, 0.6, 1],
+        ).createShader(Rect.fromLTWH(0, 0, w, horizon + 4)),
+    );
+
+    if (dark) {
+      // Twinkling stars at fixed places, and a moon.
+      final r = math.Random(7);
+      for (var i = 0; i < 70; i++) {
+        final x = r.nextDouble() * w, y = r.nextDouble() * horizon * 0.85;
+        final tw = 0.5 + 0.5 * math.sin(time * (1 + r.nextDouble() * 2) + i);
+        canvas.drawCircle(
+          Offset(x, y),
+          0.7 + r.nextDouble() * 1.2,
+          Paint()..color = Colors.white.withValues(alpha: 0.25 + 0.6 * tw),
+        );
+      }
+      canvas.drawCircle(
+        Offset(w * 0.86, h * 0.17),
+        h * 0.07,
+        Paint()..color = const Color(0xFFFFF4D6),
+      );
+      canvas.drawCircle(
+        Offset(w * 0.86 + h * 0.025, h * 0.17 - h * 0.01),
+        h * 0.065,
+        Paint()..color = const Color(0xFF1B1F3F),
+      );
+    } else {
+      // Sun and clouds drifting across.
+      canvas.drawCircle(
+        Offset(w * 0.14, h * 0.2),
+        h * 0.075,
+        Paint()..color = const Color(0xFFFFE9A8),
+      );
+      for (var i = 0; i < 5; i++) {
+        final speed = 6.0 + i * 2.5;
+        final x = ((i * w * 0.31 + time * speed) % (w + 240)) - 120;
+        final y = h * (0.1 + (i % 3) * 0.1);
+        final cloud = Paint()..color = Colors.white.withValues(alpha: 0.85);
+        final u = h * 0.045;
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset(x, y),
+            width: u * 4.2,
+            height: u * 1.5,
+          ),
+          cloud,
+        );
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset(x - u, y - u * 0.5),
+            width: u * 2.2,
+            height: u * 1.6,
+          ),
+          cloud,
+        );
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset(x + u * 0.9, y - u * 0.6),
+            width: u * 2.4,
+            height: u * 1.8,
+          ),
+          cloud,
+        );
+      }
+    }
+
+    // Two rows of hills.
+    Path hills(double base, double amp, double phase) {
+      final p = Path()..moveTo(0, h);
+      for (var x = 0.0; x <= w + 8; x += 8) {
+        p.lineTo(
+          x,
+          base -
+              amp * (0.5 + 0.5 * math.sin(x / w * 6.0 + phase)) -
+              amp * 0.4 * math.sin(x / w * 13.0 + phase * 2),
+        );
+      }
+      return p
+        ..lineTo(w, h)
+        ..close();
+    }
+
+    canvas.drawPath(
+      hills(horizon - h * 0.02, h * 0.12, 1.0),
+      Paint()..color = dark ? const Color(0xFF2B3A55) : const Color(0xFFB9DDB4),
+    );
+    canvas.drawPath(
+      hills(horizon + h * 0.03, h * 0.08, 3.2),
+      Paint()..color = dark ? const Color(0xFF233247) : const Color(0xFF9CD097),
+    );
+
+    // Lawn.
+    canvas.drawRect(
+      Rect.fromLTRB(0, horizon + h * 0.05, w, h),
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: dark
+              ? const [Color(0xFF1E2E3A), Color(0xFF121B22)]
+              : const [Color(0xFF8CC684), Color(0xFF6FB06B)],
+        ).createShader(Rect.fromLTRB(0, horizon, w, h)),
+    );
+
+    // Trees and bushes on both sides, so the edges are never bare.
+    void tree(double x, double base, double s, double sway) {
+      canvas.drawRect(
+        Rect.fromLTWH(x - s * 0.07, base - s * 0.5, s * 0.14, s * 0.5),
+        Paint()..color = const Color(0xFF6B4A3A),
+      );
+      final crown = Paint()
+        ..color = dark ? const Color(0xFF2F6B55) : const Color(0xFF4FA36B);
+      final top = Paint()
+        ..color = dark ? const Color(0xFF3A8066) : const Color(0xFF63BC80);
+      final dx = math.sin(time * 0.9 + x) * s * 0.02 * sway;
+      canvas.drawCircle(Offset(x + dx, base - s * 0.72), s * 0.34, crown);
+      canvas.drawCircle(
+        Offset(x - s * 0.18 + dx, base - s * 0.58),
+        s * 0.24,
+        crown,
+      );
+      canvas.drawCircle(
+        Offset(x + s * 0.2 + dx, base - s * 0.6),
+        s * 0.24,
+        crown,
+      );
+      canvas.drawCircle(Offset(x + dx * 1.4, base - s * 0.84), s * 0.2, top);
+    }
+
+    final u = h * 0.5;
+    for (final f in const [0.04, 0.13, 0.22]) {
+      tree(w * f, horizon + h * 0.2 + f * h * 0.3, u * (0.9 - f), 1);
+      tree(w * (1 - f), horizon + h * 0.2 + f * h * 0.3, u * (0.9 - f), 1);
+    }
+    for (final f in const [0.08, 0.17, 0.83, 0.92]) {
+      final bx = w * f, by = h * 0.93;
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(bx, by),
+          width: h * 0.22,
+          height: h * 0.1,
+        ),
+        Paint()
+          ..color = dark ? const Color(0xFF2A5A48) : const Color(0xFF58AE76),
+      );
+    }
+
+    // A soft shadow under the room.
+    final c = camera.project(const V3(0, -0.4, 0), size).at;
+    final rw = camera.focal(size) / math.max(0.2, camera.dist) * roomHalf * 2.4;
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: c.translate(0, rw * 0.12),
+        width: rw * 1.5,
+        height: rw * 0.5,
+      ),
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.22)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18),
+    );
   }
 
   @override

@@ -258,11 +258,33 @@ class BlockyCharacterPainter extends CustomPainter {
         b(sw, 0.12, 1.2, zb, zf, const Color(0xFF4A3426));
         b(sw + 0.03, 1.2, 1.36, zb - 0.03, zf + 0.03, const Color(0xFF2E2018));
         return 1.36;
+      case 9: // bridal heels: ivory with a bow and a pearl
+        const ivory = Color(0xFFF6F0E4);
+        const gild = Color(0xFFD9B66A);
+        b(sw * 0.6, 0, 0.22, zb, zb + 0.22, gild);
+        b(sw, 0, 0.08, td / 2 - 0.3, zf, ivory);
+        b(sw, 0.08, 0.2, td / 2 - 0.2, zf, ivory);
+        b(sw, 0.2, 0.4, zb, zf, ivory);
+        b(sw * 0.45, 0.28, 0.42, zf - 0.02, zf + 0.04, gild);
+        return 0.4;
       default: // sneakers
         b(sw, 0, 0.1, zb - 0.02, zf + 0.02, top);
         b(sw, 0.1, 0.4, zb, zf, const Color(0xFFF4F3EE));
         return 0.4;
     }
+  }
+
+  /// A bow tie at the collar, drawn through the body's own box helper.
+  static void _bowTie(
+    void Function(double, double, double, double, double, double, Color) box,
+    double tf,
+    int argb,
+  ) {
+    final c = Color(argb);
+    final dk = _shade(c, 0.7);
+    box(-0.3, -0.06, 3.68, 3.96, tf, tf + 0.07, c);
+    box(0.06, 0.3, 3.68, 3.96, tf, tf + 0.07, c);
+    box(-0.07, 0.07, 3.72, 3.92, tf, tf + 0.1, dk);
   }
 
   /// The standing model, with walking, sitting and reaching poses applied to
@@ -310,7 +332,8 @@ class BlockyCharacterPainter extends CustomPainter {
     const headY = 4.62;
     final tf = td / 2, tb = -td / 2;
     final parts = <_Part>[];
-    final dress = cfg.top == 5;
+    final gown = cfg.top == 16;
+    final dress = cfg.top == 5 || gown;
     final scarf = cfg.wears(19) || cfg.wears(23) || cfg.wears(24);
     const navy = Color(0xFF263040);
     const cream = Color(0xFFF2F1EC);
@@ -332,7 +355,9 @@ class BlockyCharacterPainter extends CustomPainter {
           box(cx - hw, cx + hw, y0, y1, -d / 2, d / 2, c);
       final st = _shoes(parts, cfg.shoes, cx, legW, td, top, skin);
       var skinTop = st;
-      if (dress) {
+      if (gown) {
+        skinTop = st; // legs stay hidden under the skirt
+      } else if (dress) {
         skinTop = 1.0;
       } else {
         switch (cfg.bottom) {
@@ -386,13 +411,48 @@ class BlockyCharacterPainter extends CustomPainter {
             );
           case 9: // pleated skirt (flare added below)
             skinTop = 1.3;
+          case 10: // tuxedo trousers: crease and a satin side stripe
+            leg(legX, st, 2.0, td, bottomC);
+            box(
+              cx - 0.04,
+              cx + 0.04,
+              st,
+              2.0,
+              td / 2,
+              td / 2 + 0.02,
+              _shade(bottomC, 1.9),
+            );
+            box(
+              cx + side * legX,
+              cx + side * (legX + 0.025),
+              st,
+              2.0,
+              -td * 0.2,
+              td * 0.2,
+              const Color(0xFF3A3F46),
+            );
           default: // jeans
             leg(legX, st, 2.0, td, bottomC);
         }
       }
       if (skinTop > st) leg(legW / 2, st, skinTop, td * 0.95, skin);
     }
-    if (dress) {
+    if (gown) {
+      // A full ball-gown skirt in three tiers, lace hem and a short train.
+      final lace = _shade(top, 0.9);
+      for (final (y0, y1, extra) in [
+        (1.3, 2.0, 0.55),
+        (0.8, 1.3, 1.0),
+        (0.28, 0.8, 1.45),
+      ]) {
+        final w = (tw + extra) / 2, d = (td + extra * 0.8) / 2;
+        box(-w, w, y0, y1, -d, d, top);
+        box(-w - 0.02, w + 0.02, y0, y0 + 0.07, -d - 0.02, d + 0.02, lace);
+      }
+      final dw = (tw + 1.45) / 2, dd = (td + 1.16) / 2;
+      box(-dw * 0.7, dw * 0.7, 0.28, 0.8, -dd - 0.7, -dd, top);
+      box(-dw * 0.7, dw * 0.7, 0.28, 0.35, -dd - 0.7, -dd, lace);
+    } else if (dress) {
       final w = (tw + 0.55) / 2, d = (td + 0.45) / 2;
       box(-w, w, 1.0, 2.0, -d, d, top);
     } else if (cfg.bottom == 2) {
@@ -607,6 +667,86 @@ class BlockyCharacterPainter extends CustomPainter {
           box(tw * 0.22, tw * 0.46, 3.0, 3.28, tf + 0.045, tf + 0.09, gold);
           box(-tw / 2, tw / 2, 2.0, 2.2, tf, tf + 0.05, dk);
         }
+      case 15: // groom's tuxedo: white shirt, satin lapels, bow tie, tails
+        {
+          final satin = _shade(top, 2.2);
+          box(-tw * 0.17, tw * 0.17, 2.0, 4.0, tf, tf + 0.03, Colors.white);
+          for (final s in [-1.0, 1.0]) {
+            final x0 = s > 0 ? tw * 0.17 : -tw * 0.45;
+            final x1 = s > 0 ? tw * 0.45 : -tw * 0.17;
+            box(x0, x1, 2.0, 4.0, tf, tf + 0.045, top);
+            final l0 = s > 0 ? tw * 0.17 : -tw * 0.36;
+            final l1 = s > 0 ? tw * 0.36 : -tw * 0.17;
+            box(l0, l1, 2.7, 3.95, tf + 0.045, tf + 0.085, satin);
+          }
+          // cummerbund and studs
+          box(
+            -tw / 2,
+            tw / 2,
+            2.0,
+            2.28,
+            tf,
+            tf + 0.07,
+            const Color(0xFF8E1E3A),
+          );
+          for (final y in [2.55, 2.85, 3.15]) {
+            box(-0.03, 0.03, y, y + 0.06, tf + 0.03, tf + 0.07, Colors.white);
+          }
+          // tails
+          box(-tw / 2, -0.03, 1.1, 2.0, tb - 0.1, tb, top);
+          box(0.03, tw / 2, 1.1, 2.0, tb - 0.1, tb, top);
+          // pocket square and boutonniere
+          box(
+            -tw * 0.4,
+            -tw * 0.22,
+            3.2,
+            3.38,
+            tf + 0.045,
+            tf + 0.1,
+            Colors.white,
+          );
+          const rose = Color(0xFFFF5C84);
+          box(tw * 0.24, tw * 0.38, 3.35, 3.55, tf + 0.085, tf + 0.16, rose);
+          box(
+            tw * 0.28,
+            tw * 0.34,
+            3.23,
+            3.35,
+            tf + 0.085,
+            tf + 0.12,
+            const Color(0xFF3E9B5E),
+          );
+          if (!scarf) _bowTie(box, tf, 0xFF14161A);
+        }
+      case 16: // wedding gown: bodice, sash, sweetheart neckline, bow
+        {
+          final lace = _shade(top, 0.88);
+          const sash = Color(0xFFE7B8C8);
+          box(-tw * 0.38, tw * 0.38, 3.55, 3.95, tf, tf + 0.04, skin);
+          for (var i = 0; i < 5; i++) {
+            final x = -tw * 0.34 + i * (tw * 0.68 / 4);
+            box(x - 0.05, x + 0.05, 2.2, 3.55, tf, tf + 0.035, lace);
+          }
+          frame(2.0, 2.22, tw / 2, td / 2, 0.04, sash);
+          box(-0.1, 0.1, 2.0, 2.22, tf + 0.04, tf + 0.1, _shade(sash, 0.85));
+          box(-0.36, -0.08, 1.98, 2.3, tb - 0.1, tb, sash);
+          box(0.08, 0.36, 1.98, 2.3, tb - 0.1, tb, sash);
+        }
+      case 17: // varsity jacket: ribbed hem and collar, snaps, patch, stripes
+        {
+          const rib = Color(0xFFF2F1EC);
+          const gold = Color(0xFFE2B33C);
+          box(-tw / 2, tw / 2, 2.0, 2.25, tb - 0.04, tf + 0.04, rib);
+          box(-0.02, 0.02, 2.25, 3.95, tf, tf + 0.05, _shade(top, 0.7));
+          for (final y in [2.5, 2.95, 3.4]) {
+            box(-0.06, 0.06, y, y + 0.1, tf + 0.05, tf + 0.08, gold);
+          }
+          box(tw * 0.14, tw * 0.4, 3.1, 3.55, tf, tf + 0.07, rib);
+          box(tw * 0.2, tw * 0.34, 3.2, 3.45, tf + 0.07, tf + 0.1, top);
+          if (!scarf) {
+            box(-tw * 0.4, tw * 0.4, 3.9, 4.08, tb - 0.04, tf + 0.04, rib);
+          }
+        }
       case 14: // armour: plate over cloth, pauldrons, belt, tassets
         {
           const steel = Color(0xFF59616B);
@@ -652,6 +792,10 @@ class BlockyCharacterPainter extends CustomPainter {
       box(0.12, 0.42, 2.85, 3.6, tf + 0.07, tf + 0.13, _shade(red, 0.85));
     }
 
+    if (cfg.wears(28) && cfg.top != 15) {
+      _bowTie(box, tf, 0xFFC62F4B);
+    }
+
     // ---- arms ----
     final sleeves = switch (cfg.top) {
       0 || 6 || 7 => [(0.85, top)],
@@ -661,6 +805,9 @@ class BlockyCharacterPainter extends CustomPainter {
       12 => [(1.55, top), (0.14, Colors.white)],
       13 => [(1.65, top)],
       14 => [(1.0, top), (0.65, const Color(0xFF59616B))],
+      15 => [(1.55, top), (0.14, Colors.white)],
+      16 => [(0.3, top)],
+      17 => [(1.5, cream), (0.2, top)],
       8 => [(1.49, top), (0.16, _shade(top, 0.85))],
       9 => [(0.73, top), (0.12, navy)],
       10 => [(0.55, top), (0.55, _shade(top, 0.88)), (0.55, top)],
@@ -1461,6 +1608,77 @@ class BlockyCharacterPainter extends CustomPainter {
             const Color(0xFFFF5C8A),
           ),
         ];
+      case 27: // wedding veil: a comb of flowers and a drape down the back
+        {
+          var back = -0.56;
+          for (final q in hp) {
+            if (q.y1 - hy < -1.2) continue;
+            back = math.min(back, q.z0);
+          }
+          const veil = Color(0xFFF8F5EE);
+          final veilDk = _shade(veil, 0.93);
+          final t = topAt(0.0, 0.3);
+          return [
+            b(-0.6, 0.6, t - 0.02, t + 0.08, -0.05, 0.12, veil),
+            ...plus(0.0, 0.3, const Color(0xFFFFFFFF), gold),
+            b(-0.7, 0.7, -1.75, 0.42, back - 0.12, back - 0.02, veil),
+            b(-0.8, 0.8, -1.75, -1.2, back - 0.2, back - 0.12, veilDk),
+            b(-0.74, -0.6, -1.4, 0.4, back - 0.02, 0.5, veilDk),
+            b(0.6, 0.74, -1.4, 0.4, back - 0.02, 0.5, veilDk),
+          ];
+        }
+      case 29: // flower crown: a ring of blossoms around the head
+        {
+          var half = 0.57, front = 0.56, back = -0.56;
+          for (final q in hp) {
+            if (q.y1 - hy < 0.34 || q.y0 - hy > 0.52) continue;
+            half = math.max(half, math.max(q.x1.abs(), q.x0.abs()));
+            front = math.max(front, q.z1);
+            back = math.min(back, q.z0);
+          }
+          const leaf = Color(0xFF4FA36B);
+          const blooms = [
+            Color(0xFFFF7EB6),
+            Color(0xFFFFFFFF),
+            Color(0xFFFFC857),
+            Color(0xFFB69CFF),
+          ];
+          const t = 0.07, y0 = 0.38, y1 = 0.5;
+          final out = <_Part>[
+            b(-half - t, half + t, y0, y1, front, front + t, leaf),
+            b(-half - t, half + t, y0, y1, back - t, back, leaf),
+            b(half, half + t, y0, y1, back, front, leaf),
+            b(-half - t, -half, y0, y1, back, front, leaf),
+          ];
+          for (var i = 0; i < 5; i++) {
+            final x = -half + 0.1 + i * ((2 * half - 0.2) / 4);
+            out.add(
+              b(
+                x - 0.09,
+                x + 0.09,
+                y0 - 0.04,
+                y1 + 0.1,
+                front + 0.02,
+                front + t + 0.07,
+                blooms[i % 4],
+              ),
+            );
+          }
+          for (final sd in [-1.0, 1.0]) {
+            out.add(
+              b(
+                sd > 0 ? half + 0.02 : -half - t - 0.07,
+                sd > 0 ? half + t + 0.07 : -half - 0.02,
+                y0 - 0.04,
+                y1 + 0.1,
+                -0.12,
+                0.06,
+                blooms[sd > 0 ? 0 : 2],
+              ),
+            );
+          }
+          return out;
+        }
       case 18: // moustache
         final m = _shade(hair, 0.6);
         return [

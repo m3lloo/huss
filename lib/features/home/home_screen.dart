@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/router.dart';
 import '../../app/session.dart';
+import '../../core/responsive/responsive.dart';
 import '../../core/audio/background_music.dart';
 import '../../core/widget/home_widget_service.dart';
 import '../huss/double_huss.dart';
@@ -403,7 +404,7 @@ class _Sender extends StatelessWidget {
             child: Column(
               children: [
                 people,
-                SizedBox(height: 220, child: stage),
+                SizedBox(height: context.fluid(220), child: stage),
                 const SizedBox(height: 12),
                 buttonW,
                 status,

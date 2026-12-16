@@ -13,6 +13,8 @@ import '../domain/repositories/huss_repository.dart';
 import '../domain/repositories/auth_repository.dart';
 import '../domain/repositories/connection_repository.dart';
 import '../domain/repositories/presence_repository.dart';
+import '../domain/models/shared_location.dart';
+import '../domain/repositories/location_repository.dart';
 import '../domain/repositories/profile_repository.dart';
 
 /// Where the signed-in state of the app currently stands.
@@ -136,6 +138,17 @@ final connectionRepositoryProvider = Provider<ConnectionRepository>(
     'connectionRepositoryProvider must be overridden',
   ),
 );
+
+/// Shared locations. The default shares and shows nobody.
+final locationRepositoryProvider = Provider<LocationRepository>(
+  (ref) => NoLocationRepository(),
+);
+
+/// Where [uid] is, if they share with me. Only watch people I am connected to.
+final locationProvider = StreamProvider.autoDispose
+    .family<SharedLocation?, String>(
+      (ref, uid) => ref.watch(locationRepositoryProvider).watch(uid),
+    );
 
 /// Overridden in `main()`. The default shows nobody, so tests need no setup.
 final presenceRepositoryProvider = Provider<PresenceRepository>(

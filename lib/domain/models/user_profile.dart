@@ -13,6 +13,8 @@ class UserProfile {
     required this.hussCode,
     this.status = '',
     this.avatar = AvatarConfig.defaults,
+    this.connectionCount = 0,
+    this.joinedAt,
   });
 
   final String uid;
@@ -22,11 +24,19 @@ class UserProfile {
   final String status;
   final AvatarConfig avatar;
 
+  /// How many people they are connected to. Each person keeps their own
+  /// count up to date while the app is open, so it is public and cheap to read.
+  final int connectionCount;
+
+  /// When the account was made, if known.
+  final DateTime? joinedAt;
+
   UserProfile copyWith({
     String? displayName,
     String? status,
     String? hussCode,
     AvatarConfig? avatar,
+    int? connectionCount,
   }) {
     return UserProfile(
       uid: uid,
@@ -35,6 +45,8 @@ class UserProfile {
       hussCode: hussCode ?? this.hussCode,
       status: status ?? this.status,
       avatar: avatar ?? this.avatar,
+      connectionCount: connectionCount ?? this.connectionCount,
+      joinedAt: joinedAt,
     );
   }
 
@@ -48,6 +60,13 @@ class UserProfile {
       avatar: AvatarConfig.fromMap(
         (map['avatar'] as Map?)?.cast<String, dynamic>(),
       ),
+      connectionCount: ((map['connectionCount'] as num?)?.toInt() ?? 0).clamp(
+        0,
+        100000,
+      ),
+      joinedAt: map['createdAt'] is DateTime
+          ? map['createdAt'] as DateTime
+          : null,
     );
   }
 }

@@ -39,6 +39,10 @@ const _configs = <({String name, Size size, double text})>[
   (name: 'phone landscape', size: Size(851, 393), text: 1.0),
   (name: 'phone landscape, large text', size: Size(740, 360), text: 1.3),
   (name: 'tablet', size: Size(1024, 768), text: 1.0),
+  (name: 'narrow foldable', size: Size(280, 653), text: 1.0),
+  (name: 'tablet portrait', size: Size(768, 1024), text: 1.0),
+  (name: 'large tablet, large text', size: Size(1280, 800), text: 1.3),
+  (name: 'short landscape phone', size: Size(640, 320), text: 1.0),
 ];
 
 const _signedInRoutes = [

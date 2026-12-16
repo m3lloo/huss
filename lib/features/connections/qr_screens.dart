@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../app/session.dart';
+import '../../core/responsive/responsive.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/offline_banner.dart';
 import '../../core/widgets/ui.dart';
@@ -104,8 +105,8 @@ class _MyQrScreenState extends ConsumerState<MyQrScreen> {
           child: Column(
             children: [
               Container(
-                width: 280,
-                height: 280,
+                width: context.fluid(280),
+                height: context.fluid(280),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(32),
@@ -320,8 +321,8 @@ class _ScanQrScreenState extends ConsumerState<ScanQrScreen> {
           IgnorePointer(
             child: Center(
               child: Container(
-                width: 250,
-                height: 250,
+                width: context.fluid(250),
+                height: context.fluid(250),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(36),
                   border: Border.all(color: AppColors.accent, width: 4),

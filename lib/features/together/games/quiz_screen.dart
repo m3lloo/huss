@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/motion/motion.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/ui.dart';
 import '../../../domain/couple_games.dart';
@@ -147,13 +148,40 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
               ],
             ),
             const SizedBox(height: 8),
-            LinearProgressIndicator(
-              value: (s.round + (both ? 1 : 0)) / QuizState.rounds,
-              borderRadius: BorderRadius.circular(8),
-              minHeight: 8,
+            TweenAnimationBuilder<double>(
+              tween: Tween(end: (s.round + (both ? 1 : 0)) / QuizState.rounds),
+              duration: const Duration(milliseconds: 500),
+              curve: Curves.easeOutCubic,
+              builder: (context, v, _) => LinearProgressIndicator(
+                value: v,
+                borderRadius: BorderRadius.circular(8),
+                minHeight: 8,
+              ),
             ),
             const SizedBox(height: 24),
-            Text(q.text, style: displayStyle(30)),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 380),
+              switchInCurve: Curves.easeOutCubic,
+              transitionBuilder: (w, a) => FadeTransition(
+                opacity: a,
+                child: SlideTransition(
+                  position: Tween(
+                    begin: const Offset(0.08, 0),
+                    end: Offset.zero,
+                  ).animate(a),
+                  child: w,
+                ),
+              ),
+              layoutBuilder: (cur, prev) => Stack(
+                alignment: Alignment.topLeft,
+                children: [...prev, ?cur],
+              ),
+              child: Align(
+                key: ValueKey(s.round),
+                alignment: Alignment.centerLeft,
+                child: Text(q.text, style: displayStyle(30)),
+              ),
+            ),
             const SizedBox(height: 4),
             Text(
               'Answer about yourself. No peeking at $name!',
@@ -161,14 +189,18 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
             ),
             const SizedBox(height: 20),
             for (var i = 0; i < q.options.length; i++)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: _Option(
-                  text: q.options[i],
-                  chosen: mine == i,
-                  revealedOther: both && theirs == i ? name : null,
-                  enabled: mine == null,
-                  onTap: () => answer(i),
+              FadeSlideIn(
+                key: ValueKey('${s.round}-$i'),
+                index: i + 1,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: _Option(
+                    text: q.options[i],
+                    chosen: mine == i,
+                    revealedOther: both && theirs == i ? name : null,
+                    enabled: mine == null,
+                    onTap: () => answer(i),
+                  ),
                 ),
               ),
             const SizedBox(height: 8),
@@ -181,11 +213,19 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
               ),
             if (both) ...[
               Center(
-                child: Text(
-                  match ? 'A match!' : 'Different answers, how cute.',
-                  style: displayStyle(
-                    24,
-                    color: match ? AppColors.accent : null,
+                child: TweenAnimationBuilder<double>(
+                  key: ValueKey('res${s.round}'),
+                  tween: Tween(begin: 0.6, end: 1),
+                  duration: const Duration(milliseconds: 600),
+                  curve: Curves.elasticOut,
+                  builder: (context, v, child) =>
+                      Transform.scale(scale: v, child: child),
+                  child: Text(
+                    match ? 'A match!' : 'Different answers, how cute.',
+                    style: displayStyle(
+                      24,
+                      color: match ? AppColors.accent : null,
+                    ),
                   ),
                 ),
               ),

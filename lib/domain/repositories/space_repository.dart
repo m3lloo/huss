@@ -72,6 +72,16 @@ abstract class SpaceRepository {
     String Function(String? current) change,
   );
 
+  /// Records a solo run: [coins] go into the shared purse and [score] becomes
+  /// my best for [scoreKey] if it beats the old one. Works whether or not my
+  /// partner is online.
+  Future<void> submitSolo(
+    String pairId, {
+    required String scoreKey,
+    required int score,
+    required int coins,
+  });
+
   /// Adds coins to the shared purse.
   Future<void> addCoins(String pairId, int coins);
 }

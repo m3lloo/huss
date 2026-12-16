@@ -13,6 +13,7 @@ import 'core/settings/app_settings.dart';
 import 'core/widget/home_widget_service.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
+import 'core/responsive/responsive.dart';
 import 'core/theme/theme_controller.dart';
 import 'data/auth/firebase_auth_repository.dart';
 import 'data/firestore/firestore_profile_repository.dart';
@@ -20,6 +21,7 @@ import 'data/unconfigured_repositories.dart';
 import 'data/firestore/firestore_connection_repository.dart';
 import 'domain/repositories/auth_repository.dart';
 import 'data/firestore/firestore_huss_repository.dart';
+import 'data/firestore/firestore_location_repository.dart';
 import 'data/firestore/firestore_presence_repository.dart';
 import 'domain/repositories/connection_repository.dart';
 import 'domain/repositories/huss_repository.dart';
@@ -70,10 +72,14 @@ Future<void> main() async {
         connectionRepositoryProvider.overrideWithValue(connections),
         hussRepositoryProvider.overrideWithValue(huss),
         spaceRepositoryProvider.overrideWithValue(spaces),
-        if (firebase == FirebaseStatus.ready)
+        if (firebase == FirebaseStatus.ready) ...[
           presenceRepositoryProvider.overrideWithValue(
             FirestorePresenceRepository(),
           ),
+          locationRepositoryProvider.overrideWithValue(
+            FirestoreLocationRepository(),
+          ),
+        ],
         sessionProvider.overrideWithValue(session),
         appSettingsProvider.overrideWithValue(settings),
         themeControllerProvider.overrideWithValue(themeController),
@@ -150,15 +156,26 @@ class _HussAppState extends ConsumerState<HussApp> with WidgetsBindingObserver {
           ),
           child: MediaQuery(
             data: mq.copyWith(
-              textScaler: mq.textScaler.clamp(maxScaleFactor: 1.6),
+              // Text follows the system setting, but never so small that it
+              // cannot be read, nor so large that layouts break.
+              textScaler: mq.textScaler.clamp(
+                minScaleFactor: 0.85,
+                maxScaleFactor: 1.6,
+              ),
             ),
             child: ColoredBox(
               color: AppColors.background,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 600),
-                  child: child,
-                ),
+              // Full-screen places (the 3D room, the map) use the whole
+              // display; everything else is a column that suits the width.
+              child: ListenableBuilder(
+                listenable: _router.routeInformationProvider,
+                builder: (context, _) {
+                  final path = _router.routeInformationProvider.value.uri.path;
+                  if (child == null) return const SizedBox.shrink();
+                  return isFullBleedPath(path)
+                      ? child
+                      : ContentColumn(child: child);
+                },
               ),
             ),
           ),

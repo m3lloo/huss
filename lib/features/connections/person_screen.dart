@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/router.dart';
 import '../../app/session.dart';
+import '../../core/responsive/responsive.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/offline_banner.dart';
 import '../../core/widgets/blocky_character.dart';
@@ -13,6 +14,7 @@ import '../../core/widgets/ui.dart';
 import '../../core/widgets/states.dart';
 import '../../domain/huss_logic.dart';
 import '../../domain/models/auth_user.dart';
+import '../../domain/models/avatar_config.dart';
 import '../../domain/models/connection.dart';
 import '../../domain/models/huss_event.dart';
 import '../activity/activity_screen.dart' show timeAgo;
@@ -156,7 +158,7 @@ class PersonScreen extends ConsumerWidget {
                 ),
               ),
               SizedBox(
-                height: 280,
+                height: context.fluid(280),
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
@@ -176,7 +178,7 @@ class PersonScreen extends ConsumerWidget {
                       ),
                     ),
                     IdleBlockyCharacter(
-                      height: 260,
+                      height: context.fluid(260),
                       config: c.other.avatar,
                       interactive: true,
                     ),
@@ -215,6 +217,21 @@ class PersonScreen extends ConsumerWidget {
                   ),
                 ),
               Padding(
+                padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
+                child: _ProfileStats(
+                  items: [
+                    (
+                      value: '${c.other.connectionCount}',
+                      label: c.other.connectionCount == 1
+                          ? 'connection'
+                          : 'connections',
+                    ),
+                    (value: '${streak.current}', label: 'day streak'),
+                    (value: '${events.length}', label: 'HUSSes'),
+                  ],
+                ),
+              ),
+              Padding(
                 padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
                 child: FilledButton.icon(
                   onPressed: () =>
@@ -234,6 +251,23 @@ class PersonScreen extends ConsumerWidget {
                   icon: const Icon(Icons.favorite_rounded),
                   label: const Text('Our space'),
                 ),
+              ),
+              const SectionLabel('About'),
+              InfoRow(
+                leading: const IconBubble(Icons.cake_rounded),
+                title: 'On HUSS since',
+                subtitle: c.other.joinedAt == null
+                    ? 'A while ago'
+                    : _joined(c.other.joinedAt!),
+              ),
+              InfoRow(
+                leading: IconBubble(
+                  Icons.checkroom_rounded,
+                  color: AppColors.warning,
+                ),
+                title: 'Wearing',
+                subtitle: _outfit(c.other.avatar),
+                divider: false,
               ),
               const SectionLabel('Together'),
               Padding(
@@ -354,6 +388,92 @@ class _Figure extends StatelessWidget {
             label,
             style: TextStyle(color: AppColors.textMuted, fontSize: 12.5),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+const _monthNames = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+String _joined(DateTime d) => '${_monthNames[d.month - 1]} ${d.year}';
+
+/// What they have on, in words: "Wedding gown, Bridal heels, Wedding veil".
+String _outfit(AvatarConfig a) {
+  final worn = <String>[
+    AvatarConfig.topNames[a.top],
+    AvatarConfig.bottomNames[a.bottom],
+    AvatarConfig.shoeNames[a.shoes],
+    for (var i = 1; i < AvatarConfig.accessoryCount; i++)
+      if (a.wears(i)) AvatarConfig.accessoryNames[i],
+  ];
+  return worn.join(', ');
+}
+
+/// Big numbers in a row: connections, streak, HUSSes.
+class _ProfileStats extends StatelessWidget {
+  const _ProfileStats({required this.items});
+
+  final List<({String value, String label})> items;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Row(
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0)
+              Container(
+                width: 1,
+                height: 34,
+                color: AppColors.textMuted.withValues(alpha: 0.25),
+              ),
+            Expanded(
+              child: Semantics(
+                label: '${items[i].value} ${items[i].label}',
+                excludeSemantics: true,
+                child: Column(
+                  children: [
+                    TweenAnimationBuilder<double>(
+                      tween: Tween(
+                        begin: 0,
+                        end: double.tryParse(items[i].value) ?? 0,
+                      ),
+                      duration: const Duration(milliseconds: 700),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, v, _) =>
+                          Text('${v.round()}', style: displayStyle(28)),
+                    ),
+                    Text(
+                      items[i].label,
+                      style: TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

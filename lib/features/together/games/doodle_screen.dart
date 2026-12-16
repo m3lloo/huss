@@ -177,8 +177,9 @@ class _DoodleScreenState extends ConsumerState<DoodleScreen> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   for (var i = 0; i < _widths.length; i++)
                     IconButton(
@@ -192,7 +193,7 @@ class _DoodleScreenState extends ConsumerState<DoodleScreen> {
                             : AppColors.textMuted,
                       ),
                     ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 12, height: 48),
                   IconButton.filledTonal(
                     tooltip: 'Undo my last stroke',
                     onPressed: () => live.edit(context, 'doodle', (cur) {

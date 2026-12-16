@@ -32,16 +32,18 @@ service cloud.firestore {
         && a.hairColor is int && a.hairColor >= 0 && a.hairColor < 14
         && a.shirt is int && a.shirt >= 0 && a.shirt < 20
         && a.pants is int && a.pants >= 0 && a.pants < 12
-        && a.accessory is int && a.accessory >= 0 && a.accessory < 27
-        && optInt(a, 'body', 3) && optInt(a, 'face', 11) && optInt(a, 'top', 15)
-        && optInt(a, 'bottom', 10) && optInt(a, 'shoes', 9)
-        && optInt(a, 'extras', 134217728);
+        && a.accessory is int && a.accessory >= 0 && a.accessory < 30
+        && optInt(a, 'body', 3) && optInt(a, 'face', 11) && optInt(a, 'top', 18)
+        && optInt(a, 'bottom', 11) && optInt(a, 'shoes', 10)
+        && optInt(a, 'extras', 1073741824);
     }
 
     function validProfileFields(d) {
       return d.displayName is string
         && d.displayName.size() >= 1 && d.displayName.size() <= 30
         && d.status is string && d.status.size() <= 60
+        && (!('connectionCount' in d) || (d.connectionCount is int
+            && d.connectionCount >= 0 && d.connectionCount <= 100000))
         && validAvatar(d.avatar);
     }
 
@@ -81,7 +83,7 @@ service cloud.firestore {
       allow create: if isOwner(uid)
         && request.resource.data.keys().hasOnly(
           ['uid', 'username', 'displayName', 'status', 'hussCode', 'avatar',
-           'isActive', 'createdAt', 'updatedAt'])
+           'isActive', 'createdAt', 'updatedAt', 'connectionCount'])
         && request.resource.data.uid == uid
         && request.resource.data.username is string
         && request.resource.data.username.matches('^[a-z0-9_]{3,20}$')
@@ -100,7 +102,7 @@ service cloud.firestore {
       allow update: if isOwner(uid)
         && request.resource.data.keys().hasOnly(
           ['uid', 'username', 'displayName', 'status', 'hussCode', 'avatar',
-           'isActive', 'createdAt', 'updatedAt'])
+           'isActive', 'createdAt', 'updatedAt', 'connectionCount'])
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.username == resource.data.username
         && request.resource.data.createdAt == resource.data.createdAt
@@ -309,6 +311,24 @@ service cloud.firestore {
         && request.resource.data.online is bool
         && request.resource.data.hidden is bool
         && request.resource.data.lastSeen == request.time;
+      allow delete: if isOwner(uid);
+    }
+
+    // Shared location. Written only by the owner while they have sharing on,
+    // readable only by accepted connections, never listed. Deleting it is how
+    // someone stops sharing.
+    match /locations/{uid} {
+      allow get: if isOwner(uid)
+        || (signedIn()
+            && get(/databases/$(database)/documents/connections/$(pairOf(request.auth.uid, uid))).data.status == 'accepted');
+      allow list: if false;
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['lat', 'lng', 'updatedAt'])
+        && request.resource.data.lat is number
+        && request.resource.data.lat >= -90 && request.resource.data.lat <= 90
+        && request.resource.data.lng is number
+        && request.resource.data.lng >= -180 && request.resource.data.lng <= 180
+        && request.resource.data.updatedAt == request.time;
       allow delete: if isOwner(uid);
     }
 

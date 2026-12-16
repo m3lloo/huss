@@ -175,6 +175,20 @@ class FirestoreSpaceRepository implements SpaceRepository {
   );
 
   @override
+  Future<void> submitSolo(
+    String pairId, {
+    required String scoreKey,
+    required int score,
+    required int coins,
+  }) => _edit(pairId, (s) {
+    final best = s.scores[scoreKey] ?? 0;
+    return s.copyWith(
+      coins: s.coins + coins.clamp(0, 50),
+      scores: score > best ? {...s.scores, scoreKey: score} : s.scores,
+    );
+  });
+
+  @override
   Future<void> addCoins(String pairId, int coins) =>
       _edit(pairId, (s) => s.copyWith(coins: s.coins + coins));
 
