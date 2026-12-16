@@ -86,13 +86,13 @@ test('invalid usernames, codes and avatars are refused', async () => {
 });
 
 test('new avatar fields (body, face, outfit) are accepted when valid and refused when not', async () => {
-  const full = { ...avatar, body: 1, face: 10, top: 14, bottom: 9, shoes: 8, hair: 18, accessory: 26, skin: 9, shirt: 15 };
+  const full = { ...avatar, body: 1, face: 10, top: 17, bottom: 10, shoes: 9, hair: 18, accessory: 29, skin: 9, shirt: 15 };
   await assertSucceeds(register(env.authenticatedContext('alice').firestore(), 'alice', 'alice_1', '482917', { avatar: full }));
   const bob = env.authenticatedContext('bob').firestore();
   await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, body: 3 } }));
   await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, face: 11 } }));
-  await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, top: 15 } }));
-  await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, shoes: 9 } }));
+  await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, top: 18 } }));
+  await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, shoes: 10 } }));
   await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, hair: 19 } }));
   await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, shoes: -1 } }));
   await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, cape: 1 } }));
