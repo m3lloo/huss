@@ -208,7 +208,7 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
       }
       tester.takeException();
-      final routes = const [
+      const routes = [
         '/home',
         '/connections',
         '/activity',

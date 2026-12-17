@@ -17,6 +17,7 @@ void _paint(AvatarConfig c, {double yaw = -0.4, bool crop = false}) {
 }
 
 void main() {
+  _erasPaint();
   test('every hair style works with every accessory, from every side', () {
     for (var h = 0; h < AvatarConfig.hairStyleCount; h++) {
       for (var a = 0; a < AvatarConfig.accessoryCount; a++) {
@@ -50,6 +51,26 @@ void main() {
     for (var t = 0; t < AvatarConfig.topCount; t++) {
       for (final a in [19, 20, 21]) {
         _paint(AvatarConfig(top: t, accessory: a, hair: 2));
+      }
+    }
+  });
+}
+
+void _erasPaint() {
+  test('every Eras look draws from every side, on every body', () {
+    for (var body = 0; body < AvatarConfig.bodyCount; body++) {
+      for (final look in AvatarConfig.erasLooks) {
+        for (final yaw in [-0.4, 1.6, 3.2, 4.7]) {
+          _paint(look.apply(AvatarConfig(body: body, hair: 19)), yaw: yaw);
+        }
+      }
+    }
+  });
+
+  test('bracelets, necklaces and the guitar sit with any top', () {
+    for (var t = 0; t < AvatarConfig.topCount; t++) {
+      for (final a in [31, 33, 34, 38]) {
+        _paint(AvatarConfig(top: t, accessory: a, hair: 20));
       }
     }
   });

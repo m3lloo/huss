@@ -10,6 +10,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/router.dart';
 import '../../app/session.dart';
 import '../../core/location/location_service.dart';
+import '../../core/location/place_watcher.dart';
+import '../../core/location/saved_places.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/blocky_character.dart';
@@ -21,6 +23,7 @@ import '../../domain/models/shared_location.dart';
 import '../activity/activity_screen.dart' show timeAgo;
 import '../settings/sub_screen.dart' show showSnack;
 import 'location_sharing.dart';
+import 'saved_places_ui.dart';
 
 /// Where the people you are connected to are, if they chose to share it.
 class MapScreen extends ConsumerStatefulWidget {
@@ -38,6 +41,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   bool _fitted = false;
   String? _focus;
   int _tileErrors = 0;
+  final _watcher = PlaceWatcher();
 
   @override
   void initState() {
@@ -105,6 +109,37 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     if (me != null) _map.move(LatLng(me.lat, me.lng), 17);
   }
 
+  Future<void> _savePlace(LatLng point) async {
+    final answer = await askPlace(context);
+    if (answer == null || !mounted) return;
+    final ok = await ref
+        .read(savedPlacesProvider.notifier)
+        .add(answer.name, point.latitude, point.longitude, alert: answer.alert);
+    if (!ok && mounted) {
+      showSnack(
+        context,
+        'You can save up to $maxSavedPlaces places. Delete one first.',
+      );
+    }
+  }
+
+  String _distanceLine(
+    List<Connection> people,
+    Map<String, SharedLocation> spots,
+    SharedLocation me,
+  ) {
+    final parts = <String>[];
+    for (final c in people) {
+      final l = spots[c.other.uid];
+      if (l != null) {
+        parts.add(
+          '${c.other.displayName} ${distanceText(l.kmTo(me.lat, me.lng))} away',
+        );
+      }
+    }
+    return parts.take(2).join(' · ');
+  }
+
   void _fit(List<LatLng> points) {
     if (points.isEmpty) return;
     if (points.length == 1) {
@@ -135,7 +170,21 @@ class _MapScreenState extends ConsumerState<MapScreen> {
         data: (all) {
           final people = all.where((c) => c.isConnected).toList();
           final spots = <String, SharedLocation>{};
+          final places = ref.watch(savedPlacesProvider);
           for (final c in people) {
+            ref.listen(locationProvider(c.other.uid), (_, next) {
+              final events = _watcher.update(
+                c.other.uid,
+                next.value,
+                ref.read(savedPlacesProvider),
+              );
+              for (final e in events) {
+                showSnack(
+                  context,
+                  '${c.other.displayName} ${e.kind == PlaceEventKind.arrived ? 'arrived at' : 'left'} ${e.place.name}',
+                );
+              }
+            });
             final l = ref.watch(locationProvider(c.other.uid)).value;
             if (l != null) spots[c.other.uid] = l;
           }
@@ -162,6 +211,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                         : const Color(0xFFE8EEF2),
                     initialCenter: const LatLng(20, 0),
                     initialZoom: 2,
+                    onLongPress: (_, point) => _savePlace(point),
                     minZoom: 2,
                     maxZoom: 19,
                   ),
@@ -199,6 +249,13 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                       ),
                     MarkerLayer(
                       markers: [
+                        for (final p in places)
+                          Marker(
+                            point: LatLng(p.lat, p.lng),
+                            width: 72,
+                            height: 46,
+                            child: _PlaceMark(name: p.name),
+                          ),
                         for (final c in people)
                           if (spots[c.other.uid] case final l?)
                             Marker(
@@ -259,6 +316,22 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                   ),
                 ),
               ),
+              if (_me != null && spots.isNotEmpty)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 64),
+                      child: Center(
+                        child: _DistanceChip(
+                          text: _distanceLine(people, spots, _me!),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               if (_tileErrors > 3)
                 Positioned(
                   top: 0,
@@ -294,6 +367,12 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                   spots: spots,
                   me: _me,
                   sharing: settings.shareLocation,
+                  places: places,
+                  onPlaceFocus: (p) => _map.move(LatLng(p.lat, p.lng), 16),
+                  onPlaceAlert: (p, on) =>
+                      ref.read(savedPlacesProvider.notifier).setAlert(p.id, on),
+                  onPlaceDelete: (p) =>
+                      ref.read(savedPlacesProvider.notifier).remove(p.id),
                   onShare: () async {
                     if (await turnOnLocationSharing(context, ref)) {
                       await _findMe();
@@ -377,6 +456,10 @@ class _Sheet extends StatelessWidget {
     required this.spots,
     required this.me,
     required this.sharing,
+    required this.places,
+    required this.onPlaceFocus,
+    required this.onPlaceAlert,
+    required this.onPlaceDelete,
     required this.onShare,
     required this.onFocus,
   });
@@ -385,6 +468,10 @@ class _Sheet extends StatelessWidget {
   final Map<String, SharedLocation> spots;
   final SharedLocation? me;
   final bool sharing;
+  final List<SavedPlace> places;
+  final void Function(SavedPlace) onPlaceFocus;
+  final void Function(SavedPlace, bool) onPlaceAlert;
+  final void Function(SavedPlace) onPlaceDelete;
   final VoidCallback onShare;
   final void Function(Connection, SharedLocation) onFocus;
 
@@ -446,7 +533,67 @@ class _Sheet extends StatelessWidget {
                 padding: EdgeInsets.fromLTRB(24, 8, 24, 8),
                 child: Text('Connect with someone to see them here.'),
               ),
+            const SectionLabel('Saved places'),
+            SavedPlaceRows(
+              places: places,
+              onFocus: onPlaceFocus,
+              onAlert: onPlaceAlert,
+              onDelete: onPlaceDelete,
+            ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PlaceMark extends StatelessWidget {
+  const _PlaceMark({required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Saved place $name',
+      child: Column(
+        children: [
+          Icon(Icons.place_rounded, color: AppColors.error, size: 26),
+          Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: AppColors.text,
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DistanceChip extends StatelessWidget {
+  const _DistanceChip({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceHigh.withValues(alpha: 0.95),
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 8)],
+        ),
+        child: Text(
+          text,
+          style: TextStyle(color: AppColors.text, fontWeight: FontWeight.w800),
         ),
       ),
     );

@@ -249,6 +249,7 @@ async function deliver(env, uid, eventId) {
   const f = (await evRes.json()).fields || {};
   const from = f.from && f.from.stringValue;
   const to = f.to && f.to.stringValue;
+  const note = f.note && f.note.stringValue ? f.note.stringValue.slice(0, 80) : '';
   const created = f.createdAt && f.createdAt.timestampValue;
   if (from !== uid || !to) throw new HttpError(403, 'not your huss');
   if (!created || Date.now() - Date.parse(created) > MAX_EVENT_AGE_MS) {
@@ -260,7 +261,7 @@ async function deliver(env, uid, eventId) {
   const silent = await isSilent(env, to);
   const sent = await pushTo(env, to, {
     title: 'HUSS HUSS HUSS',
-    body: `${name} HUSSed you!`,
+    body: note ? `${name} HUSSed you: ${note}` : `${name} HUSSed you!`,
     data: { type: 'huss', eventId, from: uid },
     channel: silent ? SILENT_CHANNEL_ID : CHANNEL_ID,
     sound: silent ? undefined : 'huss_notification',

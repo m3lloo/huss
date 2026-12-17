@@ -13,6 +13,7 @@ import '../domain/repositories/huss_repository.dart';
 import '../domain/repositories/auth_repository.dart';
 import '../domain/repositories/connection_repository.dart';
 import '../domain/repositories/presence_repository.dart';
+import '../domain/repositories/streak_repository.dart';
 import '../domain/models/shared_location.dart';
 import '../domain/repositories/location_repository.dart';
 import '../domain/repositories/profile_repository.dart';
@@ -202,6 +203,18 @@ final reactionsProvider = StreamProvider.autoDispose<List<Reaction>>((ref) {
   if (uid == null) return Stream.value(const <Reaction>[]);
   return ref.watch(hussRepositoryProvider).watchReactions(uid);
 });
+
+/// Overridden in `main()`. The default restores nothing, so tests need no setup.
+final streakRepositoryProvider = Provider<StreakRepository>(
+  (ref) => NoStreakRepository(),
+);
+
+/// The days a pair has restored, by connection id.
+final streakRestoresProvider = StreamProvider.autoDispose
+    .family<Set<int>, String>(
+      (ref, pairId) =>
+          ref.watch(streakRepositoryProvider).watchRestores(pairId),
+    );
 
 /// Remembers who I HUSSed and who HUSSed me, to spot a Double HUSS.
 final doubleHussProvider = Provider<DoubleHussTracker>(

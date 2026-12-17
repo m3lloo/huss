@@ -28,14 +28,14 @@ service cloud.firestore {
         && a.keys().hasOnly(['skin', 'hair', 'hairColor', 'shirt', 'pants', 'accessory',
                              'body', 'face', 'top', 'bottom', 'shoes', 'extras'])
         && a.skin is int && a.skin >= 0 && a.skin < 10
-        && a.hair is int && a.hair >= 0 && a.hair < 19
-        && a.hairColor is int && a.hairColor >= 0 && a.hairColor < 14
-        && a.shirt is int && a.shirt >= 0 && a.shirt < 20
-        && a.pants is int && a.pants >= 0 && a.pants < 12
-        && a.accessory is int && a.accessory >= 0 && a.accessory < 30
-        && optInt(a, 'body', 3) && optInt(a, 'face', 11) && optInt(a, 'top', 18)
-        && optInt(a, 'bottom', 11) && optInt(a, 'shoes', 10)
-        && optInt(a, 'extras', 1073741824);
+        && a.hair is int && a.hair >= 0 && a.hair < 22
+        && a.hairColor is int && a.hairColor >= 0 && a.hairColor < 20
+        && a.shirt is int && a.shirt >= 0 && a.shirt < 28
+        && a.pants is int && a.pants >= 0 && a.pants < 18
+        && a.accessory is int && a.accessory >= 0 && a.accessory < 41
+        && optInt(a, 'body', 3) && optInt(a, 'face', 14) && optInt(a, 'top', 30)
+        && optInt(a, 'bottom', 17) && optInt(a, 'shoes', 18)
+        && optInt(a, 'extras', 2199023255552);
     }
 
     function validProfileFields(d) {
@@ -172,7 +172,11 @@ service cloud.firestore {
       allow get, list: if signedIn()
         && (request.auth.uid == resource.data.from || request.auth.uid == resource.data.to);
       allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['from', 'to', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['from', 'to', 'createdAt', 'note'])
+        && (!('note' in request.resource.data)
+            || (request.resource.data.note is string
+                && request.resource.data.note.size() >= 1
+                && request.resource.data.note.size() <= 80))
         && request.resource.data.from == request.auth.uid
         && request.resource.data.to is string
         && request.resource.data.to != request.auth.uid
@@ -353,6 +357,17 @@ service cloud.firestore {
         && request.auth.uid in get(/databases/$(database)/documents/connections/$(pairId)).data.members;
     }
 
+    match /streakRestores/{pairId} {
+      allow get: if inSpace(pairId);
+      allow list: if false;
+      allow create, update: if inSpace(pairId)
+        && request.resource.data.keys().hasOnly(['days', 'updatedAt'])
+        && request.resource.data.days is list
+        && request.resource.data.days.size() <= 3
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
     match /spaces/{pairId} {
       allow get: if inSpace(pairId);
       allow list: if false;
@@ -391,6 +406,39 @@ service cloud.firestore {
                   && request.resource.data.v >= 0 && request.resource.data.v <= 10000000
                   && request.resource.data.updatedAt == request.time));
         allow delete: if false;
+      }
+
+      match /daily/{id} {
+        allow list: if false;
+        allow get: if inSpace(pairId)
+          && id.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}_[A-Za-z0-9]+$')
+          && (id.matches('.*_' + request.auth.uid + '$')
+              || exists(/databases/$(database)/documents/spaces/$(pairId)/daily/$(id[0:10] + '_' + request.auth.uid)));
+        allow create: if inSpace(pairId)
+          && id.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}_' + request.auth.uid + '$')
+          && request.resource.data.keys().hasOnly(['by', 'day', 'answer', 'createdAt'])
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.day == id[0:10]
+          && request.resource.data.answer is string
+          && request.resource.data.answer.size() >= 1
+          && request.resource.data.answer.size() <= 280
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
+
+      match /countdowns/{cid} {
+        allow get, list: if inSpace(pairId);
+        allow create, update: if inSpace(pairId)
+          && request.resource.data.keys().hasOnly(['title', 'date', 'kind', 'yearly', 'createdBy', 'updatedAt'])
+          && request.resource.data.title is string
+          && request.resource.data.title.size() >= 1
+          && request.resource.data.title.size() <= 40
+          && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && request.resource.data.kind in ['anniversary', 'birthday', 'meeting', 'other']
+          && request.resource.data.yearly is bool
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if inSpace(pairId);
       }
 
       match /dates/{day} {

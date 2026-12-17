@@ -208,12 +208,12 @@ class OrDivider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: 20),
+      padding: const EdgeInsets.symmetric(vertical: 20),
       child: Row(
         children: [
           Expanded(child: Divider(color: AppColors.border)),
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Text('or', style: TextStyle(color: AppColors.textMuted)),
           ),
           Expanded(child: Divider(color: AppColors.border)),

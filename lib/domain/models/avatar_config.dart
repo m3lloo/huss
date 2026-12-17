@@ -52,15 +52,42 @@ class AvatarConfig {
   /// Accessories that sit in the same place, so only one of each can be worn:
   /// the top of the head, the eyes, the lip, the neck and the back.
   static const accessorySlots = <List<int>>[
-    [1, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 22, 25, 27, 29],
-    [2, 5, 17],
+    [
+      1,
+      3,
+      4,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      22,
+      25,
+      27,
+      29,
+      30,
+      36,
+      39,
+      40,
+    ],
+    [2, 5, 17, 37],
     [18],
     [19, 23, 24, 28],
-    [20, 21],
+    [20, 21, 34],
     [26],
+    [31],
+    [32],
+    [33, 38],
+    [35],
   ];
 
-  static const _allAccessoryBits = (1 << 30) - 2;
+  static const _allAccessoryBits = (1 << 41) - 2;
 
   /// Puts [accessory] on, or takes it off if it is already on. Taking one on
   /// takes off whatever else was in its slot. 0 takes everything off.
@@ -152,6 +179,12 @@ class AvatarConfig {
     Color(0xFF8FE3C4), // mint
     Color(0xFFFF8A3D), // orange
     Color(0xFF22305E), // navy
+    Color(0xFFF1E6C9), // platinum
+    Color(0xFFD9895B), // strawberry
+    Color(0xFF6D1F2E), // burgundy
+    Color(0xFFC9A6F0), // lilac
+    Color(0xFF7FC8F8), // sky
+    Color(0xFF6B5546), // ash brown
   ];
   static const shirtColors = [
     Color(0xFFC7FF63),
@@ -174,6 +207,14 @@ class AvatarConfig {
     Color(0xFF3B3F45), // charcoal
     Color(0xFF7A1F2B), // burgundy
     Color(0xFFEADFC8), // cream
+    Color(0xFFE8C45A), // gold
+    Color(0xFFC9CED6), // silver
+    Color(0xFFE7A98F), // rose gold
+    Color(0xFF2DB3A6), // teal
+    Color(0xFF1C2559), // midnight
+    Color(0xFFA7D8F5), // sky
+    Color(0xFFFF3E8E), // hot pink
+    Color(0xFF2E5E3E), // forest
   ];
   static const pantsColors = [
     Color(0xFF232B33),
@@ -188,6 +229,12 @@ class AvatarConfig {
     Color(0xFF8A93A6),
     Color(0xFFB5651D),
     Color(0xFF2E6F5E),
+    Color(0xFF6C93C7), // light denim
+    Color(0xFF111418), // black
+    Color(0xFFF5F5F2), // white
+    Color(0xFFD4B060), // gold
+    Color(0xFFB9BFC8), // silver
+    Color(0xFF5B2E5F), // plum
   ];
   static const hairStyleNames = [
     'Short',
@@ -209,6 +256,9 @@ class AvatarConfig {
     'Swept back',
     'Side part',
     'Topknot',
+    'Bangs',
+    'Wavy long',
+    'Pixie',
   ];
   static const accessoryNames = [
     'None',
@@ -241,6 +291,17 @@ class AvatarConfig {
     'Wedding veil',
     'Bow tie',
     'Flower crown',
+    'Cowboy hat',
+    'Bracelets',
+    'Heart earrings',
+    'Heart necklace',
+    'Guitar',
+    'Face gems',
+    'Butterfly clip',
+    'Cat-eye glasses',
+    'Pearl necklace',
+    'Beret',
+    'Big bow',
   ];
   static const bodyNames = ['Boy', 'Girl', 'Neutral'];
   static const faceNames = [
@@ -255,6 +316,9 @@ class AvatarConfig {
     'Kitty',
     'Hearts',
     'Grumpy',
+    'Red lip',
+    'Starry',
+    'Bashful',
   ];
   static const topNames = [
     'Tee',
@@ -275,6 +339,18 @@ class AvatarConfig {
     'Groom tuxedo',
     'Wedding gown',
     'Varsity jacket',
+    'Cozy cardigan',
+    'Sparkle bodysuit',
+    'Era jacket',
+    'Bracelet tee',
+    'Fringe vest',
+    'Sequin gown',
+    'Flannel',
+    'Polo',
+    'Ruffle blouse',
+    'Turtleneck',
+    'Track jacket',
+    'Heart sweater',
   ];
   static const bottomNames = [
     'Jeans',
@@ -288,6 +364,12 @@ class AvatarConfig {
     'Slacks',
     'Pleated skirt',
     'Tuxedo trousers',
+    'Glitter skirt',
+    'Fringe shorts',
+    'Flare jeans',
+    'Tutu',
+    'Wide-leg',
+    'Biker shorts',
   ];
   static const shoeNames = [
     'Sneakers',
@@ -300,7 +382,53 @@ class AvatarConfig {
     'Dress shoes',
     'Riding boots',
     'Bridal heels',
+    'Cowboy boots',
+    'Sparkle boots',
+    'Platforms',
+    'Mary janes',
+    'Rain boots',
+    'Bunny slippers',
+    'Combat boots',
+    'Ballet flats',
   ];
+
+  /// Pieces inspired by pop-star tour looks, shown together on the Eras tab.
+  static const eraTops = [18, 19, 20, 21, 22, 23];
+  static const eraBottoms = [11, 12];
+  static const eraShoes = [10, 11];
+  static const eraExtras = [30, 31, 33, 34, 35, 36, 37];
+
+  /// Whole outfits to try in one tap. They keep the body, skin, face and hair
+  /// and change the clothes and extras.
+  static final erasLooks = <EraLook>[
+    EraLook('Sparkle gold', (c) => c._dressed(19, 20, 5, 15, 11, [31, 33])),
+    EraLook('Cozy cardigan', (c) => c._dressed(18, 19, 0, 12, 13, [29, 38])),
+    EraLook('Cowgirl', (c) => c._dressed(22, 16, 12, 12, 10, [30, 31])),
+    EraLook('Autumn red', (c) => c._dressed(8, 8, 0, 13, 1, [19, 25])),
+    EraLook('Ball gown', (c) => c._dressed(23, 4, 0, 0, 4, [16, 32])),
+    EraLook(
+      'Midnight glitter',
+      (c) => c._dressed(20, 24, 11, 16, 11, [22, 35]),
+    ),
+    EraLook('Pastel pop', (c) => c._dressed(19, 12, 11, 8, 12, [17, 33, 31])),
+    EraLook('Rock star', (c) => c._dressed(20, 15, 16, 13, 16, [34, 37])),
+  ];
+
+  AvatarConfig _dressed(
+    int top,
+    int shirt,
+    int bottom,
+    int pants,
+    int shoes,
+    List<int> extras,
+  ) => copyWith(
+    top: top,
+    shirt: shirt,
+    bottom: bottom,
+    pants: pants,
+    shoes: shoes,
+    accessories: extras.fold<int>(0, (m, i) => m | (1 << i)),
+  );
 
   static int get skinCount => skinTones.length;
   static int get hairColorCount => hairColors.length;
@@ -445,4 +573,12 @@ class AvatarConfig {
     bottom,
     shoes,
   );
+}
+
+/// A ready-made outfit on the Eras tab.
+class EraLook {
+  const EraLook(this.name, this.apply);
+
+  final String name;
+  final AvatarConfig Function(AvatarConfig base) apply;
 }

@@ -2,12 +2,13 @@ import '../models/huss_event.dart';
 import '../models/reaction.dart';
 
 abstract class HussRepository {
-  /// Sends one HUSS. [key] makes a retry of the same press harmless. Throws
-  /// [AppFailure] (cooldown, not connected, offline).
+  /// Sends one HUSS, with an optional short [note]. [key] makes a retry of the
+  /// same press harmless. Throws [AppFailure] (cooldown, not connected, offline).
   Future<void> send({
     required String myUid,
     required String toUid,
     required String key,
+    String? note,
   });
 
   /// Each HUSS that arrives for me after this is called (the ones already
@@ -29,6 +30,9 @@ abstract class HussRepository {
   /// Reactions I sent or received.
   Stream<List<Reaction>> watchReactions(String myUid);
 }
+
+/// Longest note that can go with a HUSS. Enforced by the Firestore rules.
+const maxHussNote = 80;
 
 /// Minimum time between two HUSSes to the same person. Enforced by the
 /// Firestore rules; the app only mirrors it for the countdown.

@@ -26,7 +26,9 @@ class FirestoreHussRepository implements HussRepository {
     required String myUid,
     required String toUid,
     required String key,
+    String? note,
   }) async {
+    final text = note?.trim() ?? '';
     final stamp = FieldValue.serverTimestamp();
     final quota = _db.collection('hussQuota').doc(myUid);
     final today =
@@ -49,6 +51,10 @@ class FirestoreHussRepository implements HussRepository {
             'from': myUid,
             'to': toUid,
             'createdAt': stamp,
+            if (text.isNotEmpty)
+              'note': text.length > maxHussNote
+                  ? text.substring(0, maxHussNote)
+                  : text,
           })
           ..set(_db.collection('hussCooldowns').doc('${myUid}_$toUid'), {
             'lastAt': stamp,
@@ -96,6 +102,7 @@ class FirestoreHussRepository implements HussRepository {
           other: other,
           sentByMe: false,
           createdAt: ts is Timestamp ? ts.toDate() : DateTime.now(),
+          note: data['note'] is String ? data['note'] as String : '',
         );
       }
     }
@@ -174,6 +181,7 @@ class FirestoreHussRepository implements HussRepository {
           sentByMe: sentByMe,
           // A just-sent event has no server time until the write is confirmed.
           createdAt: ts is Timestamp ? ts.toDate() : DateTime.now(),
+          note: data['note'] is String ? data['note'] as String : '',
         ),
       );
     }

@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/ui.dart';
-import '../../core/widgets/blocky_character.dart';
 import '../../domain/models/avatar_config.dart';
+import '../together/room/room3d.dart';
+import '../together/room/room_choreo.dart';
 
 /// Celebrates a Double HUSS: a green flash, two expanding sound waves and both
 /// characters side by side. Closes itself; tap to dismiss early. With reduced
@@ -28,7 +31,7 @@ Future<void> showDoubleHuss(
   );
 }
 
-class _DoubleHuss extends StatefulWidget {
+class _DoubleHuss extends ConsumerStatefulWidget {
   const _DoubleHuss({
     required this.mine,
     required this.theirs,
@@ -40,14 +43,17 @@ class _DoubleHuss extends StatefulWidget {
   final String theirName;
 
   @override
-  State<_DoubleHuss> createState() => _DoubleHussState();
+  ConsumerState<_DoubleHuss> createState() => _DoubleHussState();
 }
 
-class _DoubleHussState extends State<_DoubleHuss>
+class _DoubleHussState extends ConsumerState<_DoubleHuss>
     with SingleTickerProviderStateMixin {
+  late final Interaction _move = doubleHussMoveOf(
+    ref.read(appSettingsProvider).doubleHussMove,
+  );
   late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1600),
+    duration: Duration(milliseconds: (_move.seconds * 1000).round()),
   );
   Timer? _close;
 
@@ -55,9 +61,12 @@ class _DoubleHussState extends State<_DoubleHuss>
   void initState() {
     super.initState();
     _c.forward();
-    _close = Timer(const Duration(milliseconds: 3200), () {
-      if (mounted) Navigator.of(context).maybePop();
-    });
+    _close = Timer(
+      Duration(milliseconds: (_move.seconds * 1000).round() + 700),
+      () {
+        if (mounted) Navigator.of(context).maybePop();
+      },
+    );
   }
 
   @override
@@ -74,72 +83,123 @@ class _DoubleHussState extends State<_DoubleHuss>
       onTap: () => Navigator.of(context).maybePop(),
       child: Semantics(
         liveRegion: true,
-        label: 'Double HUSS! You and ${widget.theirName} HUSSed each other.',
+        label:
+            'Double HUSS! You and ${widget.theirName} HUSSed each other and ${_move.verb} each other.',
         child: Material(
           color: Colors.transparent,
           child: AnimatedBuilder(
             animation: _c,
             builder: (context, _) {
               final t = reduce ? 1.0 : _c.value;
+              final flash = (1 - t * 3).clamp(0.0, 1.0);
               return Stack(
                 alignment: Alignment.center,
                 children: [
                   if (!reduce)
                     Positioned.fill(
                       child: ColoredBox(
-                        color: AppColors.accent.withValues(
-                          alpha: 0.45 * (1 - t).clamp(0.0, 1.0),
-                        ),
+                        color: AppColors.accent.withValues(alpha: 0.45 * flash),
                       ),
                     ),
                   if (!reduce)
                     Positioned.fill(
-                      child: CustomPaint(painter: _WavesPainter(t)),
+                      child: CustomPaint(
+                        painter: _WavesPainter((t * 3).clamp(0.0, 1.0)),
+                      ),
                     ),
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Transform.translate(
-                            offset: Offset(
-                              0,
-                              -math.sin(t * math.pi * 3).abs() * 14 * (1 - t),
-                            ),
-                            child: IdleBlockyCharacter(
-                              height: 190,
-                              config: widget.mine,
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Transform.translate(
-                            offset: Offset(
-                              0,
-                              -math.sin(t * math.pi * 3).abs() * 14 * (1 - t),
-                            ),
-                            child: IdleBlockyCharacter(
-                              height: 190,
-                              config: widget.theirs,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'DOUBLE HUSS!',
-                        style: displayStyle(42, color: AppColors.accent),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'You and ${widget.theirName} HUSSed each other',
-                        style: TextStyle(color: AppColors.text, fontSize: 16),
-                      ),
-                    ],
+                  SafeArea(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        DoubleHussStage(
+                          mine: widget.mine,
+                          theirs: widget.theirs,
+                          move: _move,
+                          seconds: reduce
+                              ? _move.seconds * 0.5
+                              : t * _move.seconds,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'DOUBLE HUSS!',
+                          style: displayStyle(42, color: AppColors.accent),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'You and ${widget.theirName} HUSSed each other',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: AppColors.text, fontSize: 16),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               );
             },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The saved Double HUSS move for [name], or a hug when it is unknown.
+Interaction doubleHussMoveOf(String name) =>
+    Interaction.values.where((i) => i.name == name).firstOrNull ??
+    Interaction.hug;
+
+/// Both characters doing [move], [seconds] into it, on a clear background.
+class DoubleHussStage extends StatelessWidget {
+  const DoubleHussStage({
+    super.key,
+    required this.mine,
+    required this.theirs,
+    required this.move,
+    required this.seconds,
+  });
+
+  final AvatarConfig mine;
+  final AvatarConfig theirs;
+  final Interaction move;
+  final double seconds;
+
+  static const _camera = (yaw: 0.0, pitch: 0.32, dist: 4.6);
+
+  @override
+  Widget build(BuildContext context) {
+    final box = MediaQuery.sizeOf(context);
+    final w = math.min(box.width - 24, 520.0);
+    final h = math.min(box.height * 0.5, 300.0);
+    final poses = posesFor(
+      move,
+      seconds.clamp(0.0, move.seconds),
+      meFrom: const Offset(-2.1, 0.2),
+      partnerFrom: const Offset(2.1, 0.2),
+      meLeft: true,
+      meFacing: 0.35,
+      partnerFacing: -0.35,
+    );
+    final mid = Offset(
+      (poses.me.x + poses.partner.x) / 2,
+      (poses.me.z + poses.partner.z) / 2,
+    );
+    return ExcludeSemantics(
+      child: SizedBox(
+        width: w,
+        height: h,
+        child: CustomPaint(
+          painter: RoomPainter(
+            camera: RoomCamera(
+              yaw: _camera.yaw,
+              pitch: _camera.pitch,
+              dist: _camera.dist,
+            ),
+            items: const [],
+            actors: [actorOf(poses.me, mine), actorOf(poses.partner, theirs)],
+            particles: particlesFor(move, seconds, center: mid),
+            accent: AppColors.accent,
+            dark: AppPalette.current.dark,
+            bare: true,
           ),
         ),
       ),

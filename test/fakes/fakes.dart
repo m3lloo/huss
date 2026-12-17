@@ -336,11 +336,12 @@ class FakeHussRepository implements HussRepository {
   final FakeProfileRepository _profiles;
   final FakeConnectionRepository _connections;
   final DateTime Function() _now;
-  final _events = <({String id, String from, String to, DateTime at})>[];
+  final _events =
+      <({String id, String from, String to, DateTime at, String note})>[];
   final _changes = StreamController<void>.broadcast();
   final _arrivals =
       StreamController<
-        ({String id, String from, String to, DateTime at})
+        ({String id, String from, String to, DateTime at, String note})
       >.broadcast();
 
   @override
@@ -348,6 +349,7 @@ class FakeHussRepository implements HussRepository {
     required String myUid,
     required String toUid,
     required String key,
+    String? note,
   }) async {
     if (_events.any((e) => e.id == key)) return; // retry of the same press
     final linked = (await _connections.watchConnections(myUid).first).any(
@@ -371,7 +373,13 @@ class FakeHussRepository implements HussRepository {
     }
     final blocked = _connections.isBlocked(toUid, myUid);
     if (!linked || tooSoon || blocked) throw const AppFailure('WAIT A LITTLE!');
-    final e = (id: key, from: myUid, to: toUid, at: _now());
+    final e = (
+      id: key,
+      from: myUid,
+      to: toUid,
+      at: _now(),
+      note: note?.trim() ?? '',
+    );
     _events.add(e);
     _arrivals.add(e);
     _changes.add(null);
@@ -386,6 +394,7 @@ class FakeHussRepository implements HussRepository {
           other: _profiles.byUid(e.from)!,
           sentByMe: false,
           createdAt: e.at,
+          note: e.note,
         ),
       );
 
@@ -399,6 +408,7 @@ class FakeHussRepository implements HussRepository {
             other: _profiles.byUid(e.from == myUid ? e.to : e.from)!,
             sentByMe: e.from == myUid,
             createdAt: e.at,
+            note: e.note,
           ),
     ].take(limit ?? 1 << 30).toList();
     yield snap();

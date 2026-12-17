@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,11 +15,13 @@ import '../../core/widgets/presence.dart';
 import '../../core/widgets/ui.dart';
 import '../../core/widgets/states.dart';
 import '../../domain/huss_logic.dart';
+import '../../domain/milestones.dart';
 import '../../domain/models/auth_user.dart';
 import '../../domain/models/avatar_config.dart';
 import '../../domain/models/connection.dart';
 import '../../domain/models/huss_event.dart';
 import '../activity/activity_screen.dart' show timeAgo;
+import '../home/milestone_ui.dart';
 import '../settings/sub_screen.dart';
 
 /// One connection: who they are, your history together, and the actions.
@@ -110,7 +114,14 @@ class PersonScreen extends ConsumerWidget {
             (ref.watch(recentEventsProvider).value ?? const <HussEvent>[])
                 .where((e) => e.other.uid == uid)
                 .toList();
-        final streak = computeStreak(events, DateTime.now());
+        final restored =
+            ref.watch(streakRestoresProvider(c.id)).value ?? const <int>{};
+        final streak = computeStreak(
+          events,
+          DateTime.now(),
+          restored: restored,
+        );
+        final restoresLeft = math.max(0, maxStreakRestores - restored.length);
         final sent = events.where((e) => e.sentByMe).length;
         final received = events.length - sent;
         final last = events.isEmpty ? null : events.first;
@@ -252,6 +263,17 @@ class PersonScreen extends ConsumerWidget {
                   label: const Text('Our space'),
                 ),
               ),
+              const SectionLabel('Badges'),
+              MilestoneBadges(
+                reached: reachedMilestones(
+                  streak: streak,
+                  hussCount: events.length,
+                ),
+                next: nextStreakMilestone(streak),
+                since: firstHussDay(events) == null
+                    ? null
+                    : _joined(firstHussDay(events)!),
+              ),
               const SectionLabel('About'),
               InfoRow(
                 leading: const IconBubble(Icons.cake_rounded),
@@ -307,6 +329,24 @@ class PersonScreen extends ConsumerWidget {
                     Text(
                       'You sent $sent, they sent $received (recent history)',
                       style: TextStyle(color: AppColors.textMuted),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      streak.current > 0 && !streak.doneToday
+                          ? 'Both of you need to HUSS today to keep the streak.'
+                          : streak.total > 0 && streak.current == 0
+                          ? 'The streak ended after a missed day.'
+                          : 'A streak grows when you both HUSS each day.',
+                      style: TextStyle(color: AppColors.textMuted),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '$restoresLeft of $maxStreakRestores streak restores left',
+                      style: TextStyle(
+                        color: restoresLeft == 0
+                            ? AppColors.warning
+                            : AppColors.textMuted,
+                      ),
                     ),
                     if (last != null) ...[
                       const SizedBox(height: 4),

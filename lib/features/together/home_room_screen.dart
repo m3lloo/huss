@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/session.dart';
+import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/presence.dart';
 import '../../core/widgets/states.dart';
@@ -18,6 +19,7 @@ import '../../domain/models/connection.dart';
 import '../../domain/models/space.dart';
 import '../settings/sub_screen.dart' show showSnack;
 import 'room/room3d.dart';
+import '../huss/double_huss.dart' show doubleHussMoveOf;
 import 'room/room_choreo.dart';
 import 'room_catalog.dart';
 import 'together_providers.dart';
@@ -423,6 +425,58 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
     } catch (_) {}
   }
 
+  /// Chooses what you two do when a Double HUSS happens.
+  Future<void> _pickDoubleHussMove() async {
+    final settings = ref.read(appSettingsProvider);
+    await showDialog<void>(
+      context: context,
+      builder: (context) => ListenableBuilder(
+        listenable: settings,
+        builder: (context, _) {
+          final current = doubleHussMoveOf(settings.doubleHussMove);
+          return AlertDialog(
+            title: const Text('Double HUSS move'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'What you two do when you HUSS each other at the same time.',
+                    style: TextStyle(color: AppColors.textMuted),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final k in Interaction.values)
+                        ChoiceChip(
+                          avatar: Icon(k.icon, size: 18),
+                          label: Text(k.label),
+                          selected: k == current,
+                          onSelected: (_) {
+                            HapticFeedback.selectionClick();
+                            settings.setDoubleHussMove(k.name);
+                          },
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Done'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   // --- decorating -------------------------------------------------------------
 
   Future<void> _save(List<PlacedItem> placed) async {
@@ -647,24 +701,6 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
                             ),
                           )
                         : _poses(k, local);
-                    Actor actor(
-                      Pose p,
-                      AvatarConfig cfg, {
-                      bool asleep = false,
-                    }) => Actor(
-                      config: cfg,
-                      pos: V3(p.x, p.y, p.z),
-                      facing: p.facing,
-                      arms: p.arms,
-                      jump: p.jump,
-                      tilt: p.tilt,
-                      mouth: p.mouth,
-                      swing: p.swing,
-                      reach: p.reach,
-                      sit: p.sit,
-                      foot: p.foot,
-                      asleep: asleep,
-                    );
                     return CustomPaint(
                       size: Size.infinite,
                       painter: RoomPainter(
@@ -675,8 +711,8 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
                         accent: AppColors.accent,
                         dark: AppPalette.current.dark,
                         actors: [
-                          actor(poses.me, meConfig ?? AvatarConfig.defaults),
-                          actor(
+                          actorOf(poses.me, meConfig ?? AvatarConfig.defaults),
+                          actorOf(
                             poses.partner,
                             c.other.avatar,
                             asleep:
@@ -869,26 +905,42 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
                             child: ConstrainedBox(
                               constraints: BoxConstraints(
                                 maxWidth: math.min(
-                                  4 * 76.0,
+                                  5 * 76.0,
                                   MediaQuery.sizeOf(context).width * 0.6,
                                 ),
+                                maxHeight: math.max(
+                                  120,
+                                  MediaQuery.sizeOf(context).height - 150,
+                                ),
                               ),
-                              child: Wrap(
-                                spacing: 6,
-                                runSpacing: 6,
-                                alignment: WrapAlignment.end,
-                                children: [
-                                  for (final k in Interaction.values)
+                              child: SingleChildScrollView(
+                                reverse: true,
+                                child: Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  alignment: WrapAlignment.end,
+                                  children: [
+                                    for (final k in Interaction.values)
+                                      _ActionTile(
+                                        icon: k.icon,
+                                        label: k.label,
+                                        enabled: !busy,
+                                        onTap: () {
+                                          setState(() => _menuOpen = false);
+                                          _perform(k);
+                                        },
+                                      ),
                                     _ActionTile(
-                                      icon: k.icon,
-                                      label: k.label,
-                                      enabled: !busy,
+                                      icon: Icons.bolt_rounded,
+                                      label: 'Double HUSS',
+                                      enabled: true,
                                       onTap: () {
                                         setState(() => _menuOpen = false);
-                                        _perform(k);
+                                        _pickDoubleHussMove();
                                       },
                                     ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -978,8 +1030,23 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                         child: Text('Furniture', style: displayStyle(20)),
                       ),
-                      for (final item in roomItems)
-                        _shopRow(item, space, placed),
+                      for (final cat in RoomCategory.values) ...[
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 2),
+                          child: Text(
+                            cat.label.toUpperCase(),
+                            style: TextStyle(
+                              color: AppColors.textMuted,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.8,
+                            ),
+                          ),
+                        ),
+                        for (final item in roomItems)
+                          if (item.category == cat)
+                            _shopRow(item, space, placed),
+                      ],
                     ],
                   ),
                 ),
@@ -1088,7 +1155,11 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
           padding: const EdgeInsets.symmetric(horizontal: 12),
         ),
         onPressed: () async {
-          await _save([...placed, PlacedItem(id: item.id, x: 0.5, y: 0.55)]);
+          final spot = suggestSpot(placed, furnitureFor(item.id));
+          await _save([
+            ...placed,
+            PlacedItem(id: item.id, x: spot.x, y: spot.y),
+          ]);
           if (mounted) setState(() => _selected = item.id);
         },
         child: const Text('Place'),

@@ -3,6 +3,23 @@
 Versions follow `MAJOR.MINOR.PATCH+BUILD` in `pubspec.yaml`. Bump the build number
 (`+N`) on every build you install, and the version when features change.
 
+## 1.1.0+7 - Streak restore, notes, daily question and a bigger home
+
+- Our little home and the map now really fill the whole screen in landscape. The app was keeping them in a centred column because it read the wrong route when a screen is opened with push.
+- Home: the streak is one slim line instead of a card, so the character is bigger again. The restores-left count is no longer on Home (it stays in the restore dialog and on the person screen). The streak hint replaces the idle line instead of adding one.
+- Streak Restore: when a streak of 2+ days ends after one missed day, Home offers to restore it. Each pair has 3 restores in total. Home and the person screen show how many are left and say honestly when a streak has ended. Re-publish `firestore.rules` (new `streakRestores` rule).
+- Home layout: the character, name, status, HUSS button, tap text and streak panel no longer crowd each other, on small phones, large text, landscape and tablets.
+- Our little home: 32 new pieces (48 in all, grouped in the shop), smarter placement, and the room draws into the notch area so landscape has no black sides (Android 11+, check on a device).
+- Double HUSS: the two characters now move instead of standing. Pick from 13 moves (hug, dance, high five, jump, bow...) in the room's action menu.
+- About 60 new avatar options: tops, bottoms, shoes, extras, hair, faces and colours, plus an Eras tab with 8 one-tap looks inspired by tour outfits. Re-publish `firestore.rules` (higher avatar limits) or saving a new item is refused.
+- HUSS notes: attach a short note (80 characters) to a HUSS. Redeploy `push_worker` to show it in the notification. Re-publish `firestore.rules`.
+- Question of the day: one question each day, answers reveal when both have answered. Re-publish `firestore.rules`.
+- Countdowns for anniversaries, birthdays and meetings, and a shared photo wall with a photo of the day.
+- Streak badges (3 to 365 days, 10 to 1000 HUSSes) with a celebration, and quick reaction chips on the HUSS Received screen.
+- Map: distance chip, saved places (on this phone) and arrival/leave banners while the map is open.
+- Settings > Privacy > Export my data shares your data as JSON.
+- Stricter lint rules (const constructors and declarations, context use after `await`, subscriptions) and the 23 resulting const fixes. No behaviour change.
+
 ## 1.0.3+4 - Characters, QR and in-app updates
 
 - Characters are rebuilt from blocks that touch but never overlap, so parts no longer flicker or pop while turning or dragging.

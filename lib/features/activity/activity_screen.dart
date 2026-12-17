@@ -524,6 +524,17 @@ class _EventTile extends ConsumerWidget {
                         fontSize: 13,
                       ),
                     ),
+                    if (event.note.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          event.note,
+                          style: const TextStyle(
+                            fontSize: 14.5,
+                            fontStyle: FontStyle.italic,
+                          ),
+                        ),
+                      ),
                     if (theirReaction != null || mineReaction != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 6),

@@ -9,6 +9,7 @@ import '../../domain/models/avatar_config.dart';
 
 enum _Cat {
   body('Body', Icons.accessibility_new_rounded),
+  eras('Eras', Icons.stars_rounded),
   hair('Hair', Icons.face_retouching_natural_rounded),
   face('Face', Icons.mood_rounded),
   top('Top', Icons.checkroom_rounded),
@@ -214,7 +215,7 @@ class _CharacterBuilderState extends State<CharacterBuilder> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _Label('I am a'),
+            const _Label('I am a'),
             Row(
               children: [
                 for (var i = 0; i < AvatarConfig.bodyCount; i++) ...[
@@ -235,7 +236,7 @@ class _CharacterBuilderState extends State<CharacterBuilder> {
               ],
             ),
             const SizedBox(height: 18),
-            _Label('Skin'),
+            const _Label('Skin'),
             _Swatches(
               colors: AvatarConfig.skinTones,
               selected: c.skin,
@@ -244,13 +245,129 @@ class _CharacterBuilderState extends State<CharacterBuilder> {
             ),
           ],
         );
+      case _Cat.eras:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const _Label('Tour-inspired looks, one tap'),
+            SizedBox(
+              height: 150,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: AvatarConfig.erasLooks.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 10),
+                itemBuilder: (context, i) {
+                  final look = AvatarConfig.erasLooks[i];
+                  final preview = look.apply(c);
+                  return Semantics(
+                    button: true,
+                    label: '${look.name} look',
+                    child: GestureDetector(
+                      onTap: () => _set(preview),
+                      child: SizedBox(
+                        width: 92,
+                        child: ExcludeSemantics(
+                          child: Column(
+                            children: [
+                              Container(
+                                width: 88,
+                                height: 120,
+                                decoration: BoxDecoration(
+                                  color: AppColors.surface,
+                                  borderRadius: BorderRadius.circular(22),
+                                  border: Border.all(
+                                    color: preview == c
+                                        ? AppColors.accent
+                                        : Colors.transparent,
+                                    width: 2.5,
+                                  ),
+                                ),
+                                child: Center(
+                                  child: IdleBlockyCharacter(
+                                    height: 112,
+                                    config: preview,
+                                    animate: false,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                look.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: preview == c
+                                      ? FontWeight.w800
+                                      : FontWeight.w600,
+                                  color: preview == c
+                                      ? AppColors.text
+                                      : AppColors.textMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 18),
+            const _Label('Tops'),
+            _Options(
+              ids: AvatarConfig.eraTops,
+              names: AvatarConfig.topNames,
+              selected: c.top,
+              variant: (i) => c.copyWith(top: i),
+              onSelected: _set,
+              base: c,
+              torso: true,
+            ),
+            const SizedBox(height: 18),
+            const _Label('Bottoms'),
+            _Options(
+              ids: AvatarConfig.eraBottoms,
+              names: AvatarConfig.bottomNames,
+              selected: c.bottom,
+              variant: (i) => c.copyWith(bottom: i),
+              onSelected: _set,
+              base: c,
+              full: true,
+            ),
+            const SizedBox(height: 18),
+            const _Label('Shoes'),
+            _Options(
+              ids: AvatarConfig.eraShoes,
+              names: AvatarConfig.shoeNames,
+              selected: c.shoes,
+              variant: (i) => c.copyWith(shoes: i),
+              onSelected: _set,
+              base: c,
+              full: true,
+            ),
+            const SizedBox(height: 18),
+            const _Label('Extras'),
+            _Options(
+              ids: AvatarConfig.eraExtras,
+              names: AvatarConfig.accessoryNames,
+              selected: c.accessory,
+              isSelected: c.wears,
+              variant: (i) => c.withAccessoryToggled(i),
+              onSelected: _set,
+              base: c,
+              torsoWhen: (i) => const {31, 33, 34, 35}.contains(i),
+            ),
+          ],
+        );
       case _Cat.hair:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _Label('Style'),
+            const _Label('Style'),
             _Options(
-              count: AvatarConfig.hairStyleCount,
+              ids: _range(AvatarConfig.hairStyleCount),
               names: AvatarConfig.hairStyleNames,
               selected: c.hair,
               variant: (i) => c.copyWith(hair: i),
@@ -259,7 +376,7 @@ class _CharacterBuilderState extends State<CharacterBuilder> {
             ),
             if (c.hair != 3) ...[
               const SizedBox(height: 18),
-              _Label('Colour'),
+              const _Label('Colour'),
               _Swatches(
                 colors: AvatarConfig.hairColors,
                 selected: c.hairColor,
@@ -273,9 +390,9 @@ class _CharacterBuilderState extends State<CharacterBuilder> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _Label('Expression'),
+            const _Label('Expression'),
             _Options(
-              count: AvatarConfig.faceCount,
+              ids: _range(AvatarConfig.faceCount),
               names: AvatarConfig.faceNames,
               selected: c.face,
               variant: (i) => c.copyWith(face: i),
@@ -288,9 +405,9 @@ class _CharacterBuilderState extends State<CharacterBuilder> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _Label('Style'),
+            const _Label('Style'),
             _Options(
-              count: AvatarConfig.topCount,
+              ids: _range(AvatarConfig.topCount),
               names: AvatarConfig.topNames,
               selected: c.top,
               variant: (i) => c.copyWith(top: i),
@@ -299,7 +416,7 @@ class _CharacterBuilderState extends State<CharacterBuilder> {
               torso: true,
             ),
             const SizedBox(height: 18),
-            _Label('Colour'),
+            const _Label('Colour'),
             _Swatches(
               colors: AvatarConfig.shirtColors,
               selected: c.shirt,
@@ -312,9 +429,9 @@ class _CharacterBuilderState extends State<CharacterBuilder> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _Label('Style'),
+            const _Label('Style'),
             _Options(
-              count: AvatarConfig.bottomCount,
+              ids: _range(AvatarConfig.bottomCount),
               names: AvatarConfig.bottomNames,
               selected: c.bottom,
               variant: (i) => c.copyWith(bottom: i),
@@ -323,7 +440,7 @@ class _CharacterBuilderState extends State<CharacterBuilder> {
               full: true,
             ),
             const SizedBox(height: 18),
-            _Label('Colour'),
+            const _Label('Colour'),
             _Swatches(
               colors: AvatarConfig.pantsColors,
               selected: c.pants,
@@ -344,9 +461,9 @@ class _CharacterBuilderState extends State<CharacterBuilder> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _Label('Style'),
+            const _Label('Style'),
             _Options(
-              count: AvatarConfig.shoeCount,
+              ids: _range(AvatarConfig.shoeCount),
               names: AvatarConfig.shoeNames,
               selected: c.shoes,
               variant: (i) => c.copyWith(shoes: i),
@@ -360,24 +477,27 @@ class _CharacterBuilderState extends State<CharacterBuilder> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _Label(
+            const _Label(
               'Mix and match: one hat, one pair of glasses, a scarf and a bag',
             ),
             _Options(
-              count: AvatarConfig.accessoryCount,
+              ids: _range(AvatarConfig.accessoryCount),
               names: AvatarConfig.accessoryNames,
               selected: c.accessory,
               isSelected: (i) => i == 0 ? c.accessories == 0 : c.wears(i),
               variant: (i) => c.withAccessoryToggled(i),
               onSelected: _set,
               base: c,
-              torsoWhen: (i) => const {19, 20, 21, 23, 24, 26}.contains(i),
+              torsoWhen: (i) =>
+                  const {19, 20, 21, 23, 24, 26, 31, 33, 34, 38}.contains(i),
             ),
           ],
         );
     }
   }
 }
+
+List<int> _range(int n) => List.generate(n, (i) => i);
 
 class _Label extends StatelessWidget {
   const _Label(this.text);
@@ -459,7 +579,7 @@ class _BodyChoice extends StatelessWidget {
 /// Visual choices: each option is drawn on the character being built.
 class _Options extends StatelessWidget {
   const _Options({
-    required this.count,
+    required this.ids,
     required this.names,
     required this.selected,
     required this.variant,
@@ -471,7 +591,7 @@ class _Options extends StatelessWidget {
     this.isSelected,
   });
 
-  final int count;
+  final List<int> ids;
   final List<String> names;
   final int selected;
   final AvatarConfig Function(int) variant;
@@ -496,7 +616,7 @@ class _Options extends StatelessWidget {
       spacing: 6,
       runSpacing: 10,
       children: [
-        for (var i = 0; i < count; i++)
+        for (final i in ids)
           Semantics(
             button: true,
             selected: (isSelected?.call(i) ?? i == selected),

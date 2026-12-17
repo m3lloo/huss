@@ -7,6 +7,7 @@ void main() {
   multiAccessoryTests();
   _extra();
   _newOptions();
+  _erasTests();
   test('round-trips through a map', () {
     const c = AvatarConfig(
       skin: 3,
@@ -171,6 +172,69 @@ void multiAccessoryTests() {
       final groom = const AvatarConfig(accessory: 19).asGroom();
       expect(groom.wears(28), isTrue);
       expect(groom.wears(19), isFalse);
+    });
+  });
+}
+
+void _erasTests() {
+  group('Eras looks and the newest options', () {
+    test('every look is valid, keeps the person and survives a round trip', () {
+      const base = AvatarConfig(skin: 4, hair: 9, face: 7, body: 1);
+      for (final look in AvatarConfig.erasLooks) {
+        final c = look.apply(base);
+        expect(c.skin, base.skin, reason: look.name);
+        expect(c.hair, base.hair, reason: look.name);
+        expect(c.face, base.face, reason: look.name);
+        expect(c.body, base.body, reason: look.name);
+        expect(c.top, lessThan(AvatarConfig.topCount), reason: look.name);
+        expect(c.shoes, lessThan(AvatarConfig.shoeCount), reason: look.name);
+        expect(AvatarConfig.fromMap(c.toMap()), c, reason: look.name);
+      }
+    });
+
+    test('the Eras pieces all exist', () {
+      for (final i in AvatarConfig.eraTops) {
+        expect(i, lessThan(AvatarConfig.topCount));
+      }
+      for (final i in AvatarConfig.eraBottoms) {
+        expect(i, lessThan(AvatarConfig.bottomCount));
+      }
+      for (final i in AvatarConfig.eraShoes) {
+        expect(i, lessThan(AvatarConfig.shoeCount));
+      }
+      for (final i in AvatarConfig.eraExtras) {
+        expect(i, lessThan(AvatarConfig.accessoryCount));
+      }
+    });
+
+    test('accessories past the old 30 limit are stored and read back', () {
+      var c = AvatarConfig.defaults
+          .withAccessoryToggled(30) // cowboy hat
+          .withAccessoryToggled(31) // bracelets
+          .withAccessoryToggled(34); // guitar
+      expect(c.accessories, greaterThan(1 << 30));
+      expect(AvatarConfig.fromMap(c.toMap()), c);
+      c = c.withAccessoryToggled(20); // a backpack replaces the guitar
+      expect(c.wears(34), isFalse);
+      expect(c.wears(31), isTrue, reason: 'bracelets are another slot');
+    });
+
+    test('a hat replaces another hat but not the necklace or glasses', () {
+      var c = const AvatarConfig(accessory: 1).withAccessoryToggled(33);
+      c = c.withAccessoryToggled(37).withAccessoryToggled(30);
+      expect(c.wears(1), isFalse);
+      expect(c.wears(30), isTrue);
+      expect(c.wears(33), isTrue);
+      expect(c.wears(37), isTrue);
+      expect(c.withAccessoryToggled(38).wears(33), isFalse);
+    });
+
+    test('random characters stay in range with the new options', () {
+      final r = Random(7);
+      for (var i = 0; i < 200; i++) {
+        final c = AvatarConfig.random(r);
+        expect(AvatarConfig.fromMap(c.toMap()), c);
+      }
     });
   });
 }

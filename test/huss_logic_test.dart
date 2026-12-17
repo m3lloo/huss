@@ -88,4 +88,66 @@ void main() {
       expect((s.current, s.longest, s.total), (2, 3, 5));
     });
   });
+
+  group('streak restores', () {
+    DateTime day(int d, [int h = 9]) => DateTime.utc(2026, 3, d, h);
+    List<HussEvent> both(Iterable<int> days) => [
+      for (final d in days) ...[_e(true, day(d)), _e(false, day(d))],
+    ];
+    const dayOf = dayNumber;
+
+    test('a missed day ends the streak and offers one restore', () {
+      final events = both([6, 7, 8]);
+      final now = day(10, 15);
+      expect(computeStreak(events, now).current, 0);
+      final brk = restorableBreak(events, now)!;
+      expect((brk.day, brk.lost), (dayOf(day(9)), 3));
+    });
+    test('nothing to restore while the streak is still alive', () {
+      expect(restorableBreak(both([7, 8, 9]), day(10, 15)), isNull);
+      expect(restorableBreak(both([8, 9, 10]), day(10, 15)), isNull);
+    });
+    test('two missed days cannot be restored', () {
+      expect(restorableBreak(both([5, 6, 7]), day(10, 15)), isNull);
+    });
+    test('a run of one day is not worth restoring', () {
+      expect(restorableBreak(both([8]), day(10, 15)), isNull);
+    });
+    test('a restored day bridges the streak and keeps it alive', () {
+      final events = both([6, 7, 8]);
+      final s = computeStreak(events, day(10, 15), restored: {dayOf(day(9))});
+      expect((s.current, s.longest, s.total), (4, 4, 3));
+    });
+    test('a restored day joins runs on both sides', () {
+      final s = computeStreak(
+        both([6, 7, 9, 10]),
+        day(10, 15),
+        restored: {dayOf(day(8))},
+      );
+      expect((s.current, s.longest), (5, 5));
+    });
+    test('after restoring, nothing more is offered', () {
+      expect(
+        restorableBreak(
+          both([6, 7, 8]),
+          day(10, 15),
+          restored: {dayOf(day(9))},
+        ),
+        isNull,
+      );
+    });
+    test('days are UTC, so a late evening HUSS lands on the same day', () {
+      final events = [
+        _e(true, DateTime.utc(2026, 3, 8, 23, 59)),
+        _e(false, DateTime.utc(2026, 3, 8, 0, 1)),
+        _e(true, DateTime.utc(2026, 3, 7, 12)),
+        _e(false, DateTime.utc(2026, 3, 7, 13)),
+      ];
+      expect(computeStreak(events, day(9, 1)).current, 2);
+    });
+    test('doneToday is true once both have HUSSed today', () {
+      expect(computeStreak(both([10]), day(10, 15)).doneToday, isTrue);
+      expect(computeStreak(both([9]), day(10, 15)).doneToday, isFalse);
+    });
+  });
 }

@@ -121,7 +121,7 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
     switch (_check) {
       case _NameCheck.checking:
         return Padding(
-          padding: EdgeInsets.all(14),
+          padding: const EdgeInsets.all(14),
           child: SizedBox(
             width: 18,
             height: 18,
@@ -184,12 +184,12 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final titles = const [
+    const titles = [
       'First, who are you?',
       'Make your character',
       'Almost there',
     ];
-    final subs = const [
+    const subs = [
       'Pick the build for your character. You can change everything later.',
       'Hair, clothes, face. This is who your friends will see.',
       'Choose a name and a username your friends can find.',

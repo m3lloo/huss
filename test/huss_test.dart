@@ -57,6 +57,16 @@ void main() {
     expect(theirs.other.username, 'alice');
   });
 
+  test('a note travels with the HUSS and is trimmed', () async {
+    await connect();
+    await huss.send(myUid: 'a', toUid: 'b', key: 'k1', note: '  miss you  ');
+    now = now.add(const Duration(seconds: 20));
+    await huss.send(myUid: 'a', toUid: 'b', key: 'k2');
+    final theirs = await huss.watchEvents('b').first;
+    expect(theirs.map((e) => e.note).toSet(), {'miss you', ''});
+    expect((await huss.watchEvents('a').first).first.sentByMe, isTrue);
+  });
+
   test('cooldown blocks a second HUSS until 10 seconds pass', () async {
     await connect();
     await huss.send(myUid: 'a', toUid: 'b', key: 'k1');

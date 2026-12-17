@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../app/router.dart';
 import '../../app/session.dart';
@@ -11,6 +14,7 @@ import '../../core/widgets/offline_banner.dart';
 
 import '../../domain/models/auth_user.dart';
 import '../../core/widgets/ui.dart';
+import 'data_export.dart';
 import 'sub_screen.dart';
 
 class PrivacyScreen extends ConsumerWidget {
@@ -81,14 +85,55 @@ class PrivacyScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _export(BuildContext context, WidgetRef ref) async {
+    final session = ref.read(sessionProvider);
+    final user = session.user, profile = session.profile;
+    if (user == null || profile == null) return;
+    try {
+      final connections = await ref.read(connectionsProvider.future);
+      final events = await ref
+          .read(hussRepositoryProvider)
+          .watchEvents(user.uid, limit: 5000)
+          .first
+          .timeout(const Duration(seconds: 20));
+      final json = buildDataExport(
+        user: user,
+        profile: profile,
+        connections: connections,
+        events: events,
+        now: DateTime.now(),
+      );
+      await SharePlus.instance.share(
+        ShareParams(
+          subject: 'My HUSS data',
+          files: [
+            XFile.fromData(
+              utf8.encode(json),
+              mimeType: 'application/json',
+              name: 'huss-data.json',
+            ),
+          ],
+          fileNameOverrides: const ['huss-data.json'],
+        ),
+      );
+    } catch (_) {
+      if (context.mounted) {
+        showSnack(
+          context,
+          'Could not export your data. Check your connection and try again.',
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return SubScreen(
       title: 'Privacy',
       children: [
         const SectionLabel('Who can reach you'),
-        InfoRow(
-          leading: const IconBubble(Icons.lock_rounded),
+        const InfoRow(
+          leading: IconBubble(Icons.lock_rounded),
           title: 'Only people you accept',
           subtitle: 'Nobody can HUSS you unless you are connected. Your email is never shown to anyone.',
         ),
@@ -168,6 +213,15 @@ class PrivacyScreen extends ConsumerWidget {
           onTap: () => context.push(Routes.blocked),
         ),
         const SectionLabel('Your data'),
+        InfoRow(
+          leading: const IconBubble(Icons.download_rounded),
+          title: 'Export my data',
+          subtitle: isOnline(ref)
+              ? 'Saves your profile, connections and HUSS history as a file you choose where to send. No passwords.'
+              : 'Needs a connection',
+          trailing: isOnline(ref) ? chevron : null,
+          onTap: isOnline(ref) ? () => _export(context, ref) : null,
+        ),
         InfoRow(
           leading: IconBubble(
             Icons.delete_forever_rounded,

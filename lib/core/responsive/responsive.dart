@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// How much room the screen has. Decided from the width the app is given, so
@@ -77,4 +78,54 @@ class ContentColumn extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Rebuilds with the path of the top route, also when it was opened with
+/// `push` (the router's own location then still shows the screen below).
+class TopRouteBuilder extends StatefulWidget {
+  const TopRouteBuilder({
+    super.key,
+    required this.router,
+    required this.builder,
+  });
+
+  final GoRouter router;
+  final Widget Function(BuildContext context, String path) builder;
+
+  @override
+  State<TopRouteBuilder> createState() => _TopRouteBuilderState();
+}
+
+class _TopRouteBuilderState extends State<TopRouteBuilder> {
+  String _path = '';
+
+  String _read() {
+    final matches = widget.router.routerDelegate.currentConfiguration;
+    return matches.isEmpty ? '' : matches.last.matchedLocation;
+  }
+
+  void _changed() {
+    final next = _read();
+    if (next == _path) return;
+    // The router can notify while the framework is building.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && next != _path) setState(() => _path = next);
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _path = _read();
+    widget.router.routerDelegate.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    widget.router.routerDelegate.removeListener(_changed);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _path);
 }

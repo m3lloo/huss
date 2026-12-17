@@ -8,6 +8,7 @@ import '../../core/widgets/states.dart';
 import '../../core/widgets/ui.dart';
 import '../../domain/models/auth_user.dart';
 import '../../domain/models/space.dart';
+import 'countdowns_section.dart';
 import 'together_providers.dart';
 import 'together_screen.dart';
 
@@ -138,6 +139,7 @@ class _DateCalendarScreenState extends ConsumerState<DateCalendarScreen> {
                       label: const Text('Plan a date'),
                     ),
                   ),
+                  CountdownsSection(uid: widget.uid),
                   SectionLabel(
                     thisMonth.isEmpty
                         ? 'No dates this month'

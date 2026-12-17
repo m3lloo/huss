@@ -104,7 +104,9 @@ class _HussReceiverState extends ConsumerState<HussReceiver> {
           backgroundColor: AppColors.accent,
           duration: const Duration(seconds: 4),
           content: Text(
-            '${e.other.displayName} HUSSed you!',
+            e.note.isEmpty
+                ? '${e.other.displayName} HUSSed you!'
+                : '${e.other.displayName} HUSSed you: ${e.note}',
             style: TextStyle(
               color: AppColors.background,
               fontWeight: FontWeight.w900,

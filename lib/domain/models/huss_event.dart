@@ -10,10 +10,14 @@ class HussEvent {
     required this.other,
     required this.sentByMe,
     required this.createdAt,
+    this.note = '',
   });
 
   final String id;
   final UserProfile other;
   final bool sentByMe;
   final DateTime createdAt;
+
+  /// A short message sent along with the HUSS. Empty when there is none.
+  final String note;
 }

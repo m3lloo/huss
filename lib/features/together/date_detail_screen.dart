@@ -1,8 +1,5 @@
-import 'dart:convert';
-import 'dart:typed_data';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:image_picker/image_picker.dart' show ImageSource;
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/session.dart';
@@ -13,6 +10,7 @@ import '../../domain/models/auth_user.dart';
 import '../../domain/models/space.dart';
 import '../settings/sub_screen.dart' show showSnack;
 import 'date_calendar_screen.dart' show monthNames;
+import 'photo_widgets.dart';
 import 'together_providers.dart';
 import 'together_screen.dart';
 
@@ -126,25 +124,8 @@ class _DateDetailScreenState extends ConsumerState<DateDetailScreen> {
       showSnack(context, 'Save the date first, then add photos.');
       return;
     }
-    final XFile? file;
-    try {
-      file = await ImagePicker().pickImage(
-        source: source,
-        maxWidth: 1024,
-        maxHeight: 1024,
-        imageQuality: 70,
-      );
-    } catch (_) {
-      if (mounted) showSnack(context, 'Could not open the camera.');
-      return;
-    }
-    if (file == null) return;
-    final bytes = await file.readAsBytes();
-    // Stays well inside the 1 MB limit of a database document.
-    if (bytes.length > 480000) {
-      if (mounted) showSnack(context, 'That photo is too large. Try another.');
-      return;
-    }
+    final b64 = await pickPhotoBase64(context, source);
+    if (b64 == null) return;
     if (!mounted) return;
     await _run(
       () => ref
@@ -153,7 +134,7 @@ class _DateDetailScreenState extends ConsumerState<DateDetailScreen> {
             _pair,
             widget.day,
             myUid: ref.read(sessionProvider).user?.uid ?? '',
-            base64Jpeg: base64Encode(bytes),
+            base64Jpeg: b64,
           ),
       done: 'Photo added',
     );
@@ -360,7 +341,7 @@ class _DateDetailScreenState extends ConsumerState<DateDetailScreen> {
                     physics: const NeverScrollableScrollPhysics(),
                     children: [
                       for (final p in photos)
-                        _PhotoTile(photo: p, onTap: () => _viewPhoto(p)),
+                        PhotoTile(photo: p, onTap: () => _viewPhoto(p)),
                     ],
                   ),
                 ),
@@ -397,99 +378,16 @@ class _DateDetailScreenState extends ConsumerState<DateDetailScreen> {
 
   void _viewPhoto(DatePhoto p) {
     final mine = p.by == ref.read(sessionProvider).user?.uid;
-    showDialog<void>(
-      context: context,
-      builder: (context) => Dialog(
-        backgroundColor: Colors.black,
-        insetPadding: const EdgeInsets.all(12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: InteractiveViewer(
-                child: Image.memory(
-                  _decode(p.data),
-                  fit: BoxFit.contain,
-                  gaplessPlayback: true,
-                ),
-              ),
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                if (mine)
-                  TextButton.icon(
-                    onPressed: () async {
-                      Navigator.pop(context);
-                      await _run(
-                        () => ref
-                            .read(spaceRepositoryProvider)
-                            .deletePhoto(_pair, widget.day, p.id),
-                      );
-                    },
-                    icon: Icon(
-                      Icons.delete_outline_rounded,
-                      color: AppColors.error,
-                    ),
-                    label: Text(
-                      'Delete',
-                      style: TextStyle(color: AppColors.error),
-                    ),
-                  ),
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Close'),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-final _decoded = <String, Uint8List>{};
-
-Uint8List _decode(String data) {
-  // Photos are small, but decoding on every rebuild is still wasteful.
-  if (_decoded.length > 60) _decoded.clear();
-  return _decoded.putIfAbsent(data, () {
-    try {
-      return base64Decode(data);
-    } on FormatException {
-      return Uint8List(0);
-    }
-  });
-}
-
-class _PhotoTile extends StatelessWidget {
-  const _PhotoTile({required this.photo, required this.onTap});
-
-  final DatePhoto photo;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: 'Open photo',
-      child: InkWell(
-        onTap: onTap,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: Image.memory(
-            _decode(photo.data),
-            fit: BoxFit.cover,
-            cacheWidth: 360,
-            gaplessPlayback: true,
-            errorBuilder: (_, _, _) => ColoredBox(
-              color: AppColors.surface,
-              child: const Icon(Icons.broken_image_rounded),
-            ),
-          ),
-        ),
-      ),
+    showPhotoDialog(
+      context,
+      p,
+      onDelete: mine
+          ? () => _run(
+              () => ref
+                  .read(spaceRepositoryProvider)
+                  .deletePhoto(_pair, widget.day, p.id),
+            )
+          : null,
     );
   }
 }

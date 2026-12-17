@@ -13,6 +13,7 @@ import '../../core/widgets/ui.dart';
 import '../../domain/models/connection.dart';
 import '../../domain/models/space.dart';
 import '../settings/sub_screen.dart';
+import 'countdowns_section.dart';
 import 'games/solo/solo_screens.dart';
 import 'together_providers.dart';
 
@@ -73,6 +74,8 @@ class TogetherScreen extends ConsumerWidget {
         final next = dates
             .where((d) => d.day.compareTo(today) >= 0)
             .firstOrNull;
+        final counts = ref.watch(countdownsProvider(uid)).value ?? const [];
+        final nextCount = nextCountdown(counts, DateTime.now());
         final base = '${Routes.together}/$uid';
         return SubScreen(
           title: 'Us & ${c.other.displayName}',
@@ -140,8 +143,40 @@ class TogetherScreen extends ConsumerWidget {
                   ? 'Plan your next date and keep the photos'
                   : 'Next: ${next.title.isEmpty ? 'Date' : next.title}, ${_pretty(next.date)}',
               trailing: chevron,
-              divider: false,
               onTap: () => context.push('$base/dates'),
+            ),
+            InfoRow(
+              leading: const IconBubble(
+                Icons.photo_library_rounded,
+                color: Color(0xFFFF8FC8),
+              ),
+              title: 'Photo wall',
+              subtitle: 'Every photo you shared, plus a photo of the day',
+              trailing: chevron,
+              onTap: () => context.push('$base/photos'),
+            ),
+            InfoRow(
+              leading: const IconBubble(
+                Icons.hourglass_bottom_rounded,
+                color: Color(0xFF6CCBFF),
+              ),
+              title: 'Countdowns',
+              subtitle: nextCount == null
+                  ? 'Count down to your next big day'
+                  : '${nextCount.title}: ${countdownLabel(nextCount, DateTime.now())}',
+              trailing: chevron,
+              onTap: () => context.push('$base/dates'),
+            ),
+            InfoRow(
+              leading: const IconBubble(
+                Icons.chat_bubble_rounded,
+                color: Color(0xFFB69CFF),
+              ),
+              title: 'Question of the day',
+              subtitle: 'One question, answer it together',
+              trailing: chevron,
+              divider: false,
+              onTap: () => context.push('$base/daily'),
             ),
             const SectionLabel('Games'),
             InfoRow(

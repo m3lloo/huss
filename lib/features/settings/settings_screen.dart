@@ -581,7 +581,7 @@ class _UpdateRow extends ConsumerWidget {
       icon = Icons.download_rounded;
       color = AppColors.accent;
       onTap = () => runUpdate(context, info);
-      trailing = Tag('New', icon: Icons.auto_awesome_rounded);
+      trailing = const Tag('New', icon: Icons.auto_awesome_rounded);
     } else if (current != null) {
       subtitle = 'Version $current. You are up to date';
     }

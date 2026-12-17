@@ -17,51 +17,12 @@ void main() {
     tester.view.physicalSize = const ui.Size(1600, 720);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final items = [
-      for (var i = 0; i < roomItems.length; i++)
-        SceneItem(
-          PlacedItem(
-            id: roomItems[i].id,
-            x: [
-              0.5,
-              0.12,
-              0.85,
-              0.5,
-              0.3,
-              0.1,
-              0.2,
-              0.5,
-              0.6,
-              0.86,
-              0.9,
-              0.7,
-              0.2,
-              0.7,
-              0.9,
-              0.12,
-            ][i % 16],
-            y: [
-              0.55,
-              0.3,
-              0.12,
-              0.5,
-              0.12,
-              0.55,
-              0.8,
-              0.12,
-              0.88,
-              0.45,
-              0.2,
-              0.12,
-              0.35,
-              0.85,
-              0.85,
-              0.9,
-            ][i % 16],
-          ),
-          furnitureFor(roomItems[i].id),
-        ),
-    ];
+    final placed = <PlacedItem>[];
+    for (final i in roomItems) {
+      final spot = suggestSpot(placed, furnitureFor(i.id));
+      placed.add(PlacedItem(id: i.id, x: spot.x, y: spot.y));
+    }
+    final items = [for (final p in placed) SceneItem(p, furnitureFor(p.id))];
     for (final yaw in [0.55, -0.7, 2.3]) {
       final key = GlobalKey();
       await tester.pumpWidget(

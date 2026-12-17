@@ -113,7 +113,7 @@ void main() {
           points: [5, 6, 7, 8],
         );
         final s = DoodleState.decode(
-          DoodleState(const [mine, theirs, mine]).encode(),
+          const DoodleState([mine, theirs, mine]).encode(),
         );
         expect(s.strokes.length, 3);
         final u = s.undoBy('a');

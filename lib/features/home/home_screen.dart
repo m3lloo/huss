@@ -12,6 +12,10 @@ import '../../core/responsive/responsive.dart';
 import '../../core/audio/background_music.dart';
 import '../../core/widget/home_widget_service.dart';
 import '../huss/double_huss.dart';
+import '../../domain/milestones.dart';
+import 'milestone_ui.dart';
+import 'huss_note_dialog.dart';
+import 'streak_restore_dialog.dart';
 import '../../core/motion/motion.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/blocky_character.dart';
@@ -59,10 +63,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   bool _sending = false;
+  String _note = '';
   String? _message;
   bool _messageIsError = false;
   final _cooldownEnds = <String, DateTime>{};
   Timer? _ticker;
+  final _offeredRestore = <String>{};
   final _random = math.Random.secure();
 
   @override
@@ -91,6 +97,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   String _newKey() =>
       '${DateTime.now().microsecondsSinceEpoch}_${_random.nextInt(1 << 30)}';
 
+  Future<void> _editNote() async {
+    final text = await showHussNoteDialog(context, _note);
+    if (text != null && mounted) setState(() => _note = text);
+  }
+
   Future<void> _send(UserProfile to) async {
     final me = ref.read(sessionProvider).user?.uid;
     if (me == null || _sending || _secondsLeft(to.uid) > 0) return;
@@ -102,8 +113,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     try {
       await ref
           .read(hussRepositoryProvider)
-          .send(myUid: me, toUid: to.uid, key: _newKey());
+          .send(myUid: me, toUid: to.uid, key: _newKey(), note: _note);
       if (!mounted) return;
+      _note = '';
       _cooldownEnds[to.uid] = DateTime.now().add(hussCooldown);
       _burst++;
       final isDouble = ref
@@ -134,6 +146,51 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     } finally {
       if (mounted) setState(() => _sending = false);
     }
+  }
+
+  /// Offers the restore dialog once per missed day and person.
+  void _offerRestore(Connection c, StreakBreak brk, int restoresLeft) {
+    final key = '${c.id}:${brk.day}';
+    if (!_offeredRestore.add(key)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final restored = await showStreakRestore(
+        context,
+        name: c.other.displayName,
+        lost: brk.lost,
+        restoresLeft: restoresLeft,
+        online: isOnline(ref),
+        onRestore: () =>
+            ref.read(streakRepositoryProvider).restore(c.id, brk.day),
+      );
+      if (!mounted) return;
+      if (restored) {
+        setState(() {
+          _message = 'Streak restored. Keep it going today!';
+          _messageIsError = false;
+        });
+      }
+    });
+  }
+
+  /// Celebrates the biggest new badge once, then remembers all earned ones.
+  void _celebrate(Connection c, List<Milestone> reached) {
+    final settings = ref.read(appSettingsProvider);
+    final done = {
+      for (final k in settings.celebrated)
+        if (k.startsWith('${c.id}:')) k.substring(c.id.length + 1),
+    };
+    final m = milestoneToCelebrate(reached, done);
+    if (m == null) return;
+    settings.markCelebrated([for (final r in reached) '${c.id}:${r.id}']);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      showMilestoneCelebration(
+        context,
+        name: c.other.displayName,
+        milestone: m,
+      );
+    });
   }
 
   String _greeting() {
@@ -178,13 +235,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             name: selected?.other.displayName,
           );
         });
-        final streak = selected == null
-            ? const StreakStats()
-            : computeStreak(
-                (ref.watch(recentEventsProvider).value ?? const <HussEvent>[])
-                    .where((e) => e.other.uid == selected!.other.uid),
-                DateTime.now(),
-              );
+        var streak = const StreakStats();
+        var restoresLeft = maxStreakRestores;
+        if (selected != null) {
+          final restoresAsync = ref.watch(streakRestoresProvider(selected.id));
+          final restored = restoresAsync.value ?? const <int>{};
+          restoresLeft = math.max(0, maxStreakRestores - restored.length);
+          final events =
+              (ref.watch(recentEventsProvider).value ?? const <HussEvent>[])
+                  .where((e) => e.other.uid == selected!.other.uid)
+                  .toList();
+          final now = DateTime.now();
+          streak = computeStreak(events, now, restored: restored);
+          final brk = restoresAsync.hasValue
+              ? restorableBreak(events, now, restored: restored)
+              : null;
+          if (brk != null) _offerRestore(selected, brk, restoresLeft);
+          if (brk == null && events.isNotEmpty) {
+            _celebrate(
+              selected,
+              reachedMilestones(streak: streak, hussCount: events.length),
+            );
+          }
+        }
 
         return Column(
           children: [
@@ -233,6 +306,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       onSend: selected == null
                           ? null
                           : () => _send(selected!.other),
+                      note: _note,
+                      onNote: _editNote,
                       burst: _burst,
                       streak: streak,
                     ),
@@ -311,6 +386,8 @@ class _Sender extends StatelessWidget {
     required this.onSend,
     required this.streak,
     this.burst = 0,
+    this.note = '',
+    this.onNote,
   });
 
   final List<Connection> connected;
@@ -327,6 +404,10 @@ class _Sender extends StatelessWidget {
 
   /// Raised on every confirmed HUSS, to play the soundwave burst.
   final int burst;
+
+  /// The note that goes with the next HUSS, and how to change it.
+  final String note;
+  final VoidCallback? onNote;
 
   @override
   Widget build(BuildContext context) {
@@ -376,7 +457,7 @@ class _Sender extends StatelessWidget {
         );
 
         final stage = _Stage(selected: selected, compact: compact);
-        final buttonW = Center(
+        final hussButton = Center(
           child: _HussButton(
             size: button,
             label: label,
@@ -389,6 +470,41 @@ class _Sender extends StatelessWidget {
             onTap: onSend,
           ),
         );
+        final buttonW = onNote == null || selected == null
+            ? hussButton
+            : Row(
+                children: [
+                  const Expanded(child: SizedBox.shrink()),
+                  hussButton,
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 12),
+                        child: SizedBox(
+                          width: 48,
+                          height: 48,
+                          child: IconButton(
+                            tooltip: note.isEmpty
+                                ? 'Add a note'
+                                : 'Edit note: $note',
+                            onPressed: sending ? null : onNote,
+                            icon: Badge(
+                              isLabelVisible: note.isNotEmpty,
+                              smallSize: 8,
+                              child: Icon(
+                                note.isEmpty
+                                    ? Icons.edit_note_rounded
+                                    : Icons.sticky_note_2_rounded,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
         final status = _Status(
           message: message,
           isError: messageIsError,
@@ -404,8 +520,8 @@ class _Sender extends StatelessWidget {
             child: Column(
               children: [
                 people,
-                SizedBox(height: context.fluid(220), child: stage),
-                const SizedBox(height: 12),
+                SizedBox(height: context.fluid(300), child: stage),
+                const SizedBox(height: 20),
                 buttonW,
                 status,
               ],
@@ -418,6 +534,7 @@ class _Sender extends StatelessWidget {
             children: [
               people,
               Expanded(child: stage),
+              const SizedBox(height: 16),
               buttonW,
               status,
             ],
@@ -580,7 +697,6 @@ class _Stage extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         final p = selected?.other;
-        final charH = math.max(110.0, box.maxHeight - (compact ? 64 : 76));
         return Stack(
           alignment: Alignment.center,
           children: [
@@ -624,23 +740,29 @@ class _Stage extends StatelessWidget {
                       ),
                       child: Center(
                         key: ValueKey(p.uid),
-                        child: IdleBlockyCharacter(
-                          height: charH,
-                          config: p.avatar,
-                          interactive: true,
+                        child: LayoutBuilder(
+                          builder: (context, area) => IdleBlockyCharacter(
+                            height: area.maxHeight.clamp(120.0, 440.0),
+                            config: p.avatar,
+                            interactive: true,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                  Text(
-                    p.displayName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: displayStyle(compact ? 22 : 26),
+                  const SizedBox(height: 4),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: Text(
+                      p.displayName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: displayStyle(compact ? 22 : 26),
+                    ),
                   ),
                   PresenceText(uid: p.uid, showDot: true),
                   Padding(
-                    padding: const EdgeInsets.only(top: 2, bottom: 6),
+                    padding: const EdgeInsets.fromLTRB(24, 2, 24, 4),
                     child: Text(
                       p.status.isEmpty
                           ? '@${p.username}'
@@ -681,12 +803,19 @@ class _Status extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hint = selected == null || streak.total == 0
+        ? null
+        : streak.current == 0
+        ? 'The streak ended after a missed day. HUSS each other to start a new one.'
+        : !streak.doneToday
+        ? 'Both of you HUSS today to keep it going.'
+        : null;
     final text = offline
         ? 'You are offline. Reconnect to send a HUSS.'
         : message ??
               (secondsLeft > 0
                   ? 'Easy there. Your next HUSS is ready in ${secondsLeft}s.'
-                  : 'Tap to make some noise.');
+                  : hint ?? 'Tap to make some noise.');
     final color = offline
         ? AppColors.warning
         : message == null
@@ -695,7 +824,7 @@ class _Status extends StatelessWidget {
         ? AppColors.error
         : AppColors.accent;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 14, 24, 8),
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -733,36 +862,41 @@ class _Status extends StatelessWidget {
             ),
           ),
           if (selected != null && streak.total > 0) ...[
-            const SizedBox(height: 12),
-            Semantics(
-              label:
-                  'Streak with ${selected!.other.displayName}: ${streak.current} days, best ${streak.longest}, ${streak.total} days in total',
-              excludeSemantics: true,
-              child: Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 18,
-                runSpacing: 6,
-                children: [
-                  _Stat(
-                    Icons.local_fire_department_rounded,
-                    '${streak.current}',
-                    'day streak',
-                    hot: streak.current > 0,
-                  ),
-                  _Stat(
-                    Icons.emoji_events_rounded,
-                    '${streak.longest}',
-                    'best',
-                  ),
-                  _Stat(
-                    Icons.calendar_month_rounded,
-                    '${streak.total}',
-                    'days',
-                  ),
-                ],
-              ),
-            ),
+            const SizedBox(height: 8),
+            _StreakPanel(name: selected!.other.displayName, streak: streak),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// The streak numbers on one slim line, so the character keeps the space.
+class _StreakPanel extends StatelessWidget {
+  const _StreakPanel({required this.name, required this.streak});
+
+  final String name;
+  final StreakStats streak;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label:
+          'Streak with $name: ${streak.current} days, best ${streak.longest}, ${streak.total} days in total',
+      excludeSemantics: true,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          _Stat(
+            Icons.local_fire_department_rounded,
+            '${streak.current}',
+            'day streak',
+            hot: streak.current > 0,
+          ),
+          const SizedBox(width: 22),
+          _Stat(Icons.emoji_events_rounded, '${streak.longest}', 'best'),
+          const SizedBox(width: 22),
+          _Stat(Icons.calendar_month_rounded, '${streak.total}', 'days'),
         ],
       ),
     );
@@ -779,26 +913,34 @@ class _Stat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(
-          icon,
-          size: 18,
-          color: hot ? AppColors.accent : AppColors.textMuted,
+    final color = hot ? AppColors.accent : AppColors.text;
+    return Flexible(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Icon(
+              icon,
+              size: 18,
+              color: hot ? AppColors.accent : AppColors.textMuted,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              value,
+              style: displayStyle(18, color: color, weight: FontWeight.w800),
+            ),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+            ),
+          ],
         ),
-        const SizedBox(width: 5),
-        Text(
-          value,
-          style: TextStyle(
-            fontWeight: FontWeight.w800,
-            fontSize: 15,
-            color: hot ? AppColors.accent : AppColors.text,
-          ),
-        ),
-        const SizedBox(width: 4),
-        Text(label, style: TextStyle(color: AppColors.textMuted, fontSize: 13)),
-      ],
+      ),
     );
   }
 }

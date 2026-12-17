@@ -8,8 +8,10 @@ press the big button, and their phone goes **HUSS HUSS HUSS**.
 for your browser the first time). The app tells you when a newer version is out.
 
 What is in it: a 3D blocky character you dress up, light/dark themes with 8 accent colours,
-friends with online status ("Online", "Offline for 5m"), streaks, reactions, a home-screen
-widget, offline-aware buttons, and in-app update checks.
+friends with online status ("Online", "Offline for 5m"), streaks with badges and 3 restores per pair,
+reactions, HUSS notes, a question of the day, countdowns, a shared photo wall, a map with saved-place
+alerts, a 3D room to decorate (48 pieces) with 13 Double HUSS moves, 100+ outfits including an Eras tab,
+a home-screen widget, data export, offline-aware buttons, and in-app update checks.
 
 Flutter, Android first. Firebase (Auth, Firestore, Cloud Messaging) on the free Spark plan,
 plus a small free Cloudflare Worker that sends the push notifications.

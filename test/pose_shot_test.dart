@@ -44,6 +44,12 @@ void main() {
       ('kiss', Interaction.kiss, 3.6, false),
       ('cuddle', Interaction.cuddle, 4.6, true),
       ('dance', Interaction.dance, 3.6, false),
+      ('jump', Interaction.jump, 1.2, false),
+      ('cheer', Interaction.cheer, 1.0, false),
+      ('blowKiss', Interaction.blowKiss, 1.4, false),
+      ('headPat', Interaction.headPat, 3.2, false),
+      ('spinRound', Interaction.spinRound, 4.0, false),
+      ('bow', Interaction.bow, 1.8, false),
     ];
     for (final (name, k, t, seat) in shots) {
       final model = furnitureFor('sofa');

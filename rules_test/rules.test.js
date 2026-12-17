@@ -86,14 +86,14 @@ test('invalid usernames, codes and avatars are refused', async () => {
 });
 
 test('new avatar fields (body, face, outfit) are accepted when valid and refused when not', async () => {
-  const full = { ...avatar, body: 1, face: 10, top: 17, bottom: 10, shoes: 9, hair: 18, accessory: 29, skin: 9, shirt: 15 };
+  const full = { ...avatar, body: 1, face: 13, top: 29, bottom: 16, shoes: 17, hair: 21, accessory: 40, skin: 9, shirt: 27 };
   await assertSucceeds(register(env.authenticatedContext('alice').firestore(), 'alice', 'alice_1', '482917', { avatar: full }));
   const bob = env.authenticatedContext('bob').firestore();
   await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, body: 3 } }));
-  await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, face: 11 } }));
-  await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, top: 18 } }));
-  await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, shoes: 10 } }));
-  await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, hair: 19 } }));
+  await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, face: 14 } }));
+  await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, top: 30 } }));
+  await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, shoes: 18 } }));
+  await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, hair: 22 } }));
   await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, shoes: -1 } }));
   await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, cape: 1 } }));
 });
@@ -489,4 +489,47 @@ test('sync tap lobby: only the two partners, only the sync doc, only valid field
   await assertFails(setDoc(live(alice, 'other'), { ready: {}, updatedAt: serverTimestamp() }));
   await assertFails(setDoc(live(alice), { round: -1, updatedAt: serverTimestamp() }));
   await assertFails(setDoc(live(alice), { ready: {}, junk: 1, updatedAt: serverTimestamp() }));
+});
+
+test('streakRestores: only the two partners, at most 3 restored days', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'connections', 'alice_bob'), { members: ['alice', 'bob'], requesterId: 'alice', status: 'accepted', createdAt: new Date(), updatedAt: new Date() });
+  });
+  const alice = env.authenticatedContext('alice').firestore();
+  const bob = env.authenticatedContext('bob').firestore();
+  const eve = env.authenticatedContext('eve').firestore();
+  const ref = (db) => doc(db, 'streakRestores', 'alice_bob');
+  await assertSucceeds(setDoc(ref(alice), { days: [1, 2], updatedAt: serverTimestamp() }));
+  await assertSucceeds(getDoc(ref(bob)));
+  await assertFails(getDoc(ref(eve)));
+  await assertFails(setDoc(ref(eve), { days: [1], updatedAt: serverTimestamp() }));
+  await assertFails(setDoc(ref(bob), { days: [1, 2, 3, 4], updatedAt: serverTimestamp() }));
+  await assertFails(setDoc(ref(bob), { days: [1], updatedAt: serverTimestamp(), extra: 1 }));
+});
+
+test('daily answers stay hidden until both answered; countdowns are partner-only', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'connections', 'alice_bob'), { members: ['alice', 'bob'], requesterId: 'alice', status: 'accepted', createdAt: new Date(), updatedAt: new Date() });
+  });
+  const alice = env.authenticatedContext('alice').firestore();
+  const bob = env.authenticatedContext('bob').firestore();
+  const eve = env.authenticatedContext('eve').firestore();
+  const d = (db, who) => doc(db, 'spaces', 'alice_bob', 'daily', `2026-12-17_${who}`);
+  const ans = (who, answer = 'pizza') => ({ by: who, day: '2026-12-17', answer, createdAt: serverTimestamp() });
+  await assertSucceeds(setDoc(d(alice, 'alice'), ans('alice')));
+  await assertFails(getDoc(d(bob, 'alice')));
+  await assertFails(setDoc(d(bob, 'alice'), ans('bob')));
+  await assertFails(setDoc(d(bob, 'bob'), ans('bob', 'x'.repeat(281))));
+  await assertSucceeds(setDoc(d(bob, 'bob'), ans('bob')));
+  await assertSucceeds(getDoc(d(bob, 'alice')));
+  await assertFails(getDoc(d(eve, 'alice')));
+  await assertFails(setDoc(d(alice, 'alice'), ans('alice', 'changed')));
+
+  const c = (db) => doc(db, 'spaces', 'alice_bob', 'countdowns', 'c1');
+  const cd = (who, extra = {}) => ({ title: 'Anniversary', date: '2027-02-14', kind: 'anniversary', yearly: true, createdBy: who, updatedAt: serverTimestamp(), ...extra });
+  await assertSucceeds(setDoc(c(alice), cd('alice')));
+  await assertSucceeds(getDoc(c(bob)));
+  await assertFails(getDoc(c(eve)));
+  await assertFails(setDoc(c(alice), cd('alice', { kind: 'party' })));
+  await assertFails(setDoc(c(alice), cd('alice', { title: '' })));
 });

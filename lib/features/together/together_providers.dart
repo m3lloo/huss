@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/session.dart';
 import '../../domain/models/connection.dart';
+import '../../domain/models/moments.dart';
 import '../../domain/models/space.dart';
+import '../../domain/repositories/moments_repository.dart';
 import '../../domain/repositories/space_repository.dart';
 
 /// Overridden in `main()` with the real thing.
@@ -59,5 +61,46 @@ final liveProvider = StreamProvider.autoDispose
           .watchLive(
             pairIdFor(ref.read(sessionProvider), key.otherUid),
             key.game,
+          );
+    });
+
+/// Overridden in `main()`. The default saves nothing, so tests need no setup.
+final momentsRepositoryProvider = Provider<MomentsRepository>(
+  (ref) => NoMomentsRepository(),
+);
+
+final countdownsProvider = StreamProvider.autoDispose
+    .family<List<Countdown>, String>((ref, otherUid) {
+      return ref
+          .watch(momentsRepositoryProvider)
+          .watchCountdowns(pairIdFor(ref.read(sessionProvider), otherUid));
+    });
+
+typedef DailyKey = ({String otherUid, String day});
+
+/// My answer for the day.
+final myAnswerProvider = StreamProvider.autoDispose
+    .family<DailyAnswer?, DailyKey>((ref, key) {
+      final session = ref.read(sessionProvider);
+      return ref
+          .watch(momentsRepositoryProvider)
+          .watchAnswer(
+            pairIdFor(session, key.otherUid),
+            key.day,
+            session.user?.uid ?? '',
+          );
+    });
+
+/// My partner's answer. Stays empty until I have answered too.
+final theirAnswerProvider = StreamProvider.autoDispose
+    .family<DailyAnswer?, DailyKey>((ref, key) {
+      final mine = ref.watch(myAnswerProvider(key)).value;
+      if (mine == null) return Stream.value(null);
+      return ref
+          .watch(momentsRepositoryProvider)
+          .watchAnswer(
+            pairIdFor(ref.read(sessionProvider), key.otherUid),
+            key.day,
+            key.otherUid,
           );
     });

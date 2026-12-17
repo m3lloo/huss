@@ -135,6 +135,7 @@ class UnconfiguredHussRepository implements HussRepository {
     required String myUid,
     required String toUid,
     required String key,
+    String? note,
   }) => Future.error(_notConnected);
 
   @override

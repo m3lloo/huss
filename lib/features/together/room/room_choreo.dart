@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/models/avatar_config.dart';
 import 'room3d.dart';
 
 /// Things the two characters can do together in the room.
@@ -12,7 +13,13 @@ enum Interaction {
   dance('Dance', Icons.music_note_rounded, 7.4, 'danced with'),
   highFive('High five', Icons.back_hand_rounded, 4.4, 'high fived'),
   twirl('Twirl', Icons.cyclone_rounded, 3.4, 'twirled with'),
-  wave('Wave', Icons.waving_hand_rounded, 3.4, 'waved at');
+  wave('Wave', Icons.waving_hand_rounded, 3.4, 'waved at'),
+  jump('Jump', Icons.arrow_upward_rounded, 3.6, 'jumped with'),
+  cheer('Cheer', Icons.celebration_rounded, 3.8, 'cheered with'),
+  blowKiss('Blow kisses', Icons.favorite_border_rounded, 3.8, 'blew kisses to'),
+  headPat('Head pat', Icons.pets_rounded, 5.2, 'patted the head of'),
+  spinRound('Spin round', Icons.rotate_right_rounded, 7.2, 'spun round with'),
+  bow('Bow', Icons.accessibility_new_rounded, 3.6, 'bowed to');
 
   const Interaction(this.label, this.icon, this.seconds, this.verb);
 
@@ -46,6 +53,22 @@ class Pose {
   /// Walking stride, arms reaching forward, sitting, a raised foot.
   final double swing, reach, sit, foot;
 }
+
+/// The painted character for [p].
+Actor actorOf(Pose p, AvatarConfig config, {bool asleep = false}) => Actor(
+  config: config,
+  pos: V3(p.x, p.y, p.z),
+  facing: p.facing,
+  arms: p.arms,
+  jump: p.jump,
+  tilt: p.tilt,
+  mouth: p.mouth,
+  swing: p.swing,
+  reach: p.reach,
+  sit: p.sit,
+  foot: p.foot,
+  asleep: asleep,
+);
 
 /// Somewhere to sit: its spot in the room and the way it faces.
 class Seat {
@@ -90,7 +113,14 @@ const _walkOut = 1.3;
   double partnerFacing = -0.55,
 }) {
   final dur = k.seconds;
-  final stays = k == Interaction.twirl || k == Interaction.wave;
+  final stays = const {
+    Interaction.twirl,
+    Interaction.wave,
+    Interaction.jump,
+    Interaction.cheer,
+    Interaction.blowKiss,
+    Interaction.bow,
+  }.contains(k);
   final tIn = stays ? 0.5 : _walkIn;
   final tOut = stays ? 0.5 : _walkOut;
   final h = t - tIn; // time into the hold
@@ -112,6 +142,8 @@ const _walkOut = 1.3;
     Interaction.cuddle => 0.7,
     Interaction.dance => 1.1,
     Interaction.highFive => 2.4,
+    Interaction.headPat => 0.9,
+    Interaction.spinRound => 1.3,
     _ => 0.0,
   };
   Offset meTo = meFrom, partnerTo = partnerFrom;
@@ -296,9 +328,10 @@ const _walkOut = 1.3;
           tilt: -lean * (0.13 * down + nuzzle),
         ),
       );
-    case Interaction.dance:
+    case Interaction.dance || Interaction.spinRound:
+      final spinning = k == Interaction.spinRound;
       final on = ease(0.0, 0.7);
-      final a = inHold ? h * 1.5 : 0.0;
+      final a = inHold ? h * (spinning ? 2.6 : 1.5) : 0.0;
       final r = gap / 2;
       Offset at(double sgn) =>
           mid +
@@ -309,25 +342,28 @@ const _walkOut = 1.3;
               (sgn * r);
       final meAt = inHold ? Offset.lerp(mePos, at(-1), on)! : mePos;
       final pAt = inHold ? Offset.lerp(pPos, at(1), on)! : pPos;
-      final beat = math.sin(h * 7);
+      final beat = math.sin(h * (spinning ? 9 : 7));
       final dirNow = pAt - meAt;
       final fm = inHold ? headingOf(Offset.zero, dirNow) : meFace;
       return (
         me: me(
           at: meAt,
           face: fm,
-          reach: 0.32 * on,
+          reach: (spinning ? 0.6 : 0.32) * on,
           arms: 0.28 * on * (0.5 + 0.5 * beat),
-          jump: beat.abs() * 0.26 * on,
-          tilt: lean * beat * 0.09 * on,
+          jump: beat.abs() * (spinning ? 0.12 : 0.26) * on,
+          tilt: lean * beat * (spinning ? 0.16 : 0.09) * on,
         ),
         partner: partner(
           at: pAt,
           face: inHold ? fm + _pi : pFace,
-          reach: 0.32 * on,
+          reach: (spinning ? 0.6 : 0.32) * on,
           arms: 0.28 * on * (0.5 - 0.5 * beat),
-          jump: (math.sin(h * 7 + _pi / 2)).abs() * 0.26 * on,
-          tilt: -lean * beat * 0.09 * on,
+          jump:
+              (math.sin(h * (spinning ? 9 : 7) + _pi / 2)).abs() *
+              (spinning ? 0.12 : 0.26) *
+              on,
+          tilt: -lean * beat * (spinning ? 0.16 : 0.09) * on,
         ),
       );
     case Interaction.highFive:
@@ -362,6 +398,72 @@ const _walkOut = 1.3;
         me: me(arms: (0.45 + 0.3 * w) * on, jump: 0.03),
         partner: partner(arms: (0.45 + 0.3 * (1 - w)) * on, jump: 0.03),
       );
+    case Interaction.jump:
+      final hop = math.sin(t * 8).abs();
+      final on = math.sin(_smooth(0.0, dur, t) * _pi).clamp(0.0, 1.0);
+      return (
+        me: me(jump: hop * 0.5 * on, arms: 0.4 * on, mouth: on),
+        partner: partner(
+          jump: math.sin(t * 8 + 0.6).abs() * 0.5 * on,
+          arms: 0.4 * on,
+          mouth: on,
+        ),
+      );
+    case Interaction.cheer:
+      final pump = math.sin(t * 7) * 0.5 + 0.5;
+      final on = math.sin(_smooth(0.0, dur, t) * _pi).clamp(0.0, 1.0);
+      return (
+        me: me(
+          arms: (0.75 + 0.25 * pump) * on,
+          jump: pump * 0.22 * on,
+          mouth: on,
+        ),
+        partner: partner(
+          arms: (0.75 + 0.25 * (1 - pump)) * on,
+          jump: (1 - pump) * 0.22 * on,
+          mouth: on,
+        ),
+      );
+    case Interaction.blowKiss:
+      final on = math.sin(_smooth(0.0, dur, t) * _pi).clamp(0.0, 1.0);
+      final blow = (math.sin(t * 3.2) * 0.5 + 0.5) * on;
+      return (
+        me: me(
+          arms: 0.5 * on,
+          reach: 0.25 * blow,
+          mouth: blow,
+          tilt: lean * 0.06 * blow,
+        ),
+        partner: partner(
+          arms: 0.5 * on,
+          reach: 0.25 * (1 - blow) * on,
+          mouth: 1 - blow,
+          tilt: -lean * 0.06 * (1 - blow),
+          jump: 0.05 * on,
+        ),
+      );
+    case Interaction.headPat:
+      final up = ease(0.0, 0.6);
+      final pat = math.sin(h * 7).abs() * up;
+      return (
+        me: me(arms: 0.6 * up + 0.12 * pat, reach: 0.55 * up, mouth: up),
+        partner: partner(
+          tilt: -lean * 0.07 * up,
+          jump: 0.03 * up + 0.015 * pat,
+          mouth: up,
+          foot: up,
+        ),
+      );
+    case Interaction.bow:
+      final dip = math.sin(_smooth(0.3, dur - 0.3, t) * _pi);
+      return (
+        me: me(tilt: lean * 0.32 * dip, arms: 0.1 * dip, jump: -0.04 * dip),
+        partner: partner(
+          tilt: -lean * 0.32 * dip,
+          arms: 0.1 * dip,
+          jump: -0.04 * dip,
+        ),
+      );
   }
 }
 
@@ -374,8 +476,12 @@ List<Particle> particlesFor(
   final out = <Particle>[];
   final kind = switch (k) {
     Interaction.dance => 'note',
+    Interaction.spinRound => 'note',
     Interaction.highFive => 'star',
     Interaction.twirl => 'star',
+    Interaction.jump => 'star',
+    Interaction.cheer => 'star',
+    Interaction.bow => 'star',
     Interaction.wave => 'heart',
     _ => 'heart',
   };
@@ -388,7 +494,9 @@ List<Particle> particlesFor(
   };
   final every = switch (k) {
     Interaction.kiss => 0.22,
-    Interaction.dance => 0.3,
+    Interaction.blowKiss => 0.25,
+    Interaction.cheer => 0.2,
+    Interaction.dance || Interaction.spinRound => 0.3,
     _ => 0.35,
   };
   const life = 1.5;

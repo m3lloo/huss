@@ -46,7 +46,7 @@ class OfflineBanner extends ConsumerWidget {
                     child: Semantics(
                       liveRegion: true,
                       child: Padding(
-                        padding: EdgeInsets.symmetric(
+                        padding: const EdgeInsets.symmetric(
                           vertical: 6,
                           horizontal: 16,
                         ),
@@ -58,7 +58,7 @@ class OfflineBanner extends ConsumerWidget {
                               size: 16,
                               color: AppColors.background,
                             ),
-                            SizedBox(width: 8),
+                            const SizedBox(width: 8),
                             Flexible(
                               child: Text(
                                 'You are offline. HUSSing is paused.',

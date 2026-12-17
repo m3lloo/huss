@@ -21,6 +21,8 @@ import '../features/onboarding/splash_screen.dart';
 import '../features/onboarding/welcome_screen.dart';
 import '../features/profile/profile_setup_screen.dart';
 import '../features/settings/settings_screen.dart';
+import '../features/together/photo_wall_screen.dart';
+import '../features/together/daily_question_screen.dart';
 import '../features/together/date_calendar_screen.dart';
 import '../features/together/date_detail_screen.dart';
 import '../features/together/games/ttt_screen.dart';
@@ -184,6 +186,13 @@ GoRouter createRouter(SessionController session) {
         ),
       ),
       GoRoute(
+        path: '${Routes.together}/:uid/daily',
+        pageBuilder: (c, s) => hussPage(
+          key: s.pageKey,
+          child: DailyQuestionScreen(uid: s.pathParameters['uid'] ?? ''),
+        ),
+      ),
+      GoRoute(
         path: '${Routes.together}/:uid/home',
         pageBuilder: (c, s) => hussPage(
           key: s.pageKey,
@@ -240,6 +249,13 @@ GoRouter createRouter(SessionController session) {
             child: solo.build(s.pathParameters['uid'] ?? ''),
           ),
         ),
+      GoRoute(
+        path: '${Routes.together}/:uid/photos',
+        pageBuilder: (c, s) => hussPage(
+          key: s.pageKey,
+          child: PhotoWallScreen(uid: s.pathParameters['uid'] ?? ''),
+        ),
+      ),
       GoRoute(
         path: '${Routes.together}/:uid/dates',
         pageBuilder: (c, s) => hussPage(

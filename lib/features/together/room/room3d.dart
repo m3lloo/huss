@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/widgets/blocky_character.dart';
 import '../../../domain/models/avatar_config.dart';
 import '../../../domain/models/space.dart';
+import 'furniture_extra.dart';
 
 /// A point or direction in the room. x is right, y is up, z is toward the
 /// default camera. The floor is 8 by 8 units, centred on the origin.
@@ -76,7 +77,8 @@ class Furniture {
 
 Color _c(int v) => Color(0xFF000000 | v);
 
-Furniture furnitureFor(String id) => _furniture[id] ?? _furniture['plant']!;
+Furniture furnitureFor(String id) =>
+    _furniture[id] ?? extraFurniture[id] ?? _furniture['plant']!;
 
 final _furniture = <String, Furniture>{
   'plant': Furniture(
@@ -502,7 +504,11 @@ class RoomPainter extends CustomPainter {
     this.particles = const [],
     this.clock,
     this.time = 0,
+    this.bare = false,
   }) : super(repaint: clock);
+
+  /// Draw only the characters and floating symbols, on a clear background.
+  final bool bare;
 
   final RoomCamera camera;
   final List<SceneItem> items;
@@ -609,6 +615,17 @@ class RoomPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final eye = camera.eye;
+    if (bare) {
+      final sorted = [...actors]
+        ..sort((a, b) => (b.pos - eye).length.compareTo((a.pos - eye).length));
+      for (final a in sorted) {
+        _actor(canvas, size, a);
+      }
+      for (final p in particles) {
+        _particle(canvas, size, p);
+      }
+      return;
+    }
     final wallTint = Color.lerp(
       dark ? const Color(0xFF3A3F55) : const Color(0xFFF3E6EC),
       accent,

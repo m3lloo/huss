@@ -26,7 +26,9 @@ import 'data/firestore/firestore_presence_repository.dart';
 import 'domain/repositories/connection_repository.dart';
 import 'domain/repositories/huss_repository.dart';
 import 'domain/repositories/profile_repository.dart';
+import 'data/firestore/firestore_moments_repository.dart';
 import 'data/firestore/firestore_space_repository.dart';
+import 'data/firestore/firestore_streak_repository.dart';
 import 'domain/repositories/space_repository.dart';
 
 /// Entry point of the headless engine started by the home-screen widget's HUSS
@@ -72,6 +74,14 @@ Future<void> main() async {
         connectionRepositoryProvider.overrideWithValue(connections),
         hussRepositoryProvider.overrideWithValue(huss),
         spaceRepositoryProvider.overrideWithValue(spaces),
+        if (configured)
+          momentsRepositoryProvider.overrideWithValue(
+            FirestoreMomentsRepository(),
+          ),
+        if (configured)
+          streakRepositoryProvider.overrideWithValue(
+            FirestoreStreakRepository(),
+          ),
         if (firebase == FirebaseStatus.ready) ...[
           presenceRepositoryProvider.overrideWithValue(
             FirestorePresenceRepository(),
@@ -167,10 +177,9 @@ class _HussAppState extends ConsumerState<HussApp> with WidgetsBindingObserver {
               color: AppColors.background,
               // Full-screen places (the 3D room, the map) use the whole
               // display; everything else is a column that suits the width.
-              child: ListenableBuilder(
-                listenable: _router.routeInformationProvider,
-                builder: (context, _) {
-                  final path = _router.routeInformationProvider.value.uri.path;
+              child: TopRouteBuilder(
+                router: _router,
+                builder: (context, path) {
                   if (child == null) return const SizedBox.shrink();
                   return isFullBleedPath(path)
                       ? child

@@ -72,3 +72,6 @@ ui-debug.log
 dist/
 .env
 .env.*
+
+# Local AI skills
+.claude/skills/

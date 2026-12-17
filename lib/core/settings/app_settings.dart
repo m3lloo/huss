@@ -32,6 +32,13 @@ class AppSettings extends ChangeNotifier {
   /// Share the exact spot, or only the area (about 1 km).
   bool preciseLocation = true;
 
+  /// What our two characters do in the Double HUSS celebration (an
+  /// `Interaction` name from the room). Local to this phone.
+  String doubleHussMove = 'hug';
+
+  /// Milestone badges already celebrated, as `connectionId:milestoneId`.
+  Set<String> celebrated = {};
+
   /// The update version the user chose "Later" for, so we do not nag.
   String dismissedUpdate = '';
 
@@ -49,6 +56,8 @@ class AppSettings extends ChangeNotifier {
     s.shareLocation = prefs.getBool('shareLocation') ?? false;
     s.preciseLocation = prefs.getBool('preciseLocation') ?? true;
     s.dismissedUpdate = prefs.getString('dismissedUpdate') ?? '';
+    s.doubleHussMove = prefs.getString('doubleHussMove') ?? 'hug';
+    s.celebrated = (prefs.getStringList('celebrated') ?? const []).toSet();
     s.favorites = (prefs.getStringList('favorites') ?? const []).toSet();
     s.quietStart = prefs.getInt('quietStart') ?? s.quietStart;
     s.quietEnd = prefs.getInt('quietEnd') ?? s.quietEnd;
@@ -88,6 +97,12 @@ class AppSettings extends ChangeNotifier {
     unawaited(_prefs?.setString('dismissedUpdate', version));
   }
 
+  void setDoubleHussMove(String name) {
+    doubleHussMove = name;
+    notifyListeners();
+    unawaited(_prefs?.setString('doubleHussMove', name));
+  }
+
   void setShowOnline(bool v) {
     showOnline = v;
     notifyListeners();
@@ -112,6 +127,11 @@ class AppSettings extends ChangeNotifier {
     favorites.contains(uid) ? favorites.remove(uid) : favorites.add(uid);
     notifyListeners();
     unawaited(_prefs?.setStringList('favorites', favorites.toList()));
+  }
+
+  void markCelebrated(Iterable<String> keys) {
+    celebrated.addAll(keys);
+    unawaited(_prefs?.setStringList('celebrated', celebrated.toList()));
   }
 
   /// Called when someone signs in or out, so settings reach the right account.
