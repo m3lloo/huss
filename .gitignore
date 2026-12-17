@@ -75,3 +75,6 @@ dist/
 
 # Local AI skills
 .claude/skills/
+
+# Local pre-push checklist
+PRE-PUSH-CHECKS.md

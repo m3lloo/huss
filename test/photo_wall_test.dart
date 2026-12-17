@@ -6,7 +6,6 @@ import 'package:huss/app/firebase_bootstrap.dart';
 import 'package:huss/app/session.dart';
 import 'package:huss/core/audio/background_music.dart';
 import 'package:huss/core/settings/app_settings.dart';
-import 'package:huss/domain/couple_games.dart';
 import 'package:huss/domain/models/auth_user.dart';
 import 'package:huss/domain/models/user_profile.dart';
 import 'package:huss/features/together/together_providers.dart';
