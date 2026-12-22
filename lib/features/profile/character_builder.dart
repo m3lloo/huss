@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/responsive/responsive.dart';
 import '../../core/motion/motion.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/block.dart';
 import '../../core/widgets/blocky_character.dart';
+import '../../core/widgets/scene.dart';
 import '../../domain/models/avatar_config.dart';
 
 enum _Cat {
@@ -55,72 +57,67 @@ class _CharacterBuilderState extends State<CharacterBuilder> {
         SizedBox(
           height: context.fluid(300),
           width: double.infinity,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      radius: 0.5,
-                      colors: [
-                        AppColors.accent.withValues(
-                          alpha: AppPalette.current.dark ? 0.26 : 0.2,
-                        ),
-                        AppColors.accent.withValues(alpha: 0),
-                      ],
-                    ),
+          child: Scene(
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Align(
+                  alignment: const Alignment(0, 0.1),
+                  child: IdleBlockyCharacter(
+                    height: context.fluid(250),
+                    config: c,
+                    interactive: true,
                   ),
                 ),
-              ),
-              IdleBlockyCharacter(
-                height: context.fluid(280),
-                config: c,
-                interactive: true,
-              ),
-              Positioned(
-                top: 0,
-                right: 0,
-                child: Column(
-                  children: [
-                    IconButton.filledTonal(
-                      tooltip: 'Randomize character',
-                      style: IconButton.styleFrom(
-                        minimumSize: const Size(48, 48),
-                        backgroundColor: AppColors.surface,
-                        foregroundColor: AppColors.text,
+                Positioned(
+                  top: 10,
+                  right: 10,
+                  child: Column(
+                    children: [
+                      IconButton.filledTonal(
+                        tooltip: 'Randomize character',
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          backgroundColor: AppColors.card,
+                          foregroundColor: AppColors.text,
+                          shape: BlockBorder(
+                            edge: edgeOf(AppColors.card),
+                            radius: 16,
+                            depth: 3,
+                          ),
+                        ),
+                        onPressed: () =>
+                            _set(AvatarConfig.random().copyWith(body: c.body)),
+                        icon: const Icon(Icons.casino_rounded),
                       ),
-                      onPressed: () =>
-                          _set(AvatarConfig.random().copyWith(body: c.body)),
-                      icon: const Icon(Icons.casino_rounded),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              Positioned(
-                bottom: 0,
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.swipe_rounded,
-                      size: 16,
-                      color: AppColors.textMuted,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Drag to turn around',
-                      style: TextStyle(
+                Positioned(
+                  bottom: 6,
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.swipe_rounded,
+                        size: 16,
                         color: AppColors.textMuted,
-                        fontSize: 12.5,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 6),
+                      Text(
+                        'Drag to turn around',
+                        style: TextStyle(
+                          color: AppColors.textMuted,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 8,
@@ -171,7 +168,7 @@ class _CharacterBuilderState extends State<CharacterBuilder> {
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     decoration: BoxDecoration(
                       color: on ? AppColors.accent : AppColors.surface,
-                      borderRadius: BorderRadius.circular(28),
+                      borderRadius: BorderRadius.circular(18),
                     ),
                     child: ExcludeSemantics(
                       child: Row(
@@ -202,6 +199,7 @@ class _CharacterBuilderState extends State<CharacterBuilder> {
         ),
         const SizedBox(height: 16),
         AnimatedSwitcher(
+          transitionBuilder: fadeSwitch,
           duration: reducedMotion(context) ? Duration.zero : Motion.quick,
           child: KeyedSubtree(key: ValueKey(_cat), child: _panel()),
         ),
@@ -508,12 +506,11 @@ class _Label extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 10),
     child: Text(
-      text.toUpperCase(),
+      text,
       style: TextStyle(
         color: AppColors.textMuted,
-        fontSize: 12,
+        fontSize: 15,
         fontWeight: FontWeight.w800,
-        letterSpacing: 1.4,
       ),
     ),
   );

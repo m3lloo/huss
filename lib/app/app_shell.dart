@@ -13,13 +13,14 @@ import '../core/update/update_checker.dart';
 import '../core/update/update_dialogs.dart';
 import '../core/update/update_installer.dart';
 import '../core/theme/app_colors.dart';
+import '../core/widgets/block.dart';
 import '../core/widgets/offline_banner.dart';
+import '../core/widgets/ui.dart';
 import '../domain/models/connection.dart';
 import '../features/huss/huss_receiver.dart';
 import 'session.dart';
 
-/// The four-tab frame around Home, Connections, Activity and Settings, with a
-/// floating pill navigation bar.
+/// The four-tab frame around Home, Connections, Activity and Settings.
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key, required this.shell});
 
@@ -163,21 +164,13 @@ class _AppShellState extends ConsumerState<AppShell>
   }
 
   static const _tabs = [
-    (
-      label: 'Home',
-      icon: Icons.graphic_eq_rounded,
-      selected: Icons.graphic_eq_rounded,
-    ),
+    (label: 'Home', icon: Icons.home_rounded, selected: Icons.home_rounded),
     (
       label: 'People',
       icon: Icons.people_outline_rounded,
       selected: Icons.people_alt_rounded,
     ),
-    (
-      label: 'Activity',
-      icon: Icons.timeline_rounded,
-      selected: Icons.timeline_rounded,
-    ),
+    (label: 'Activity', icon: Icons.bolt_rounded, selected: Icons.bolt_rounded),
     (label: 'Settings', icon: Icons.tune_rounded, selected: Icons.tune_rounded),
   ];
 
@@ -195,152 +188,184 @@ class _AppShellState extends ConsumerState<AppShell>
             ?.where((c) => c.isIncomingRequest)
             .length ??
         0;
+    final rail = usesRail(context);
+    final nav = _Tabs(
+      index: widget.shell.currentIndex,
+      badges: {1: requests},
+      rail: rail,
+      onSelect: (i) {
+        HapticFeedback.selectionClick();
+        widget.shell.goBranch(
+          i,
+          initialLocation: i == widget.shell.currentIndex,
+        );
+      },
+      tabs: _tabs,
+    );
+    // The page keeps its place in the tree when the phone turns, so nothing
+    // typed or scrolled is lost.
     return Scaffold(
       extendBody: true,
-      body: HussReceiver(child: OfflineBanner(child: widget.shell)),
-      bottomNavigationBar: _FloatingNav(
-        index: widget.shell.currentIndex,
-        badges: {1: requests},
-        onSelect: (i) {
-          HapticFeedback.selectionClick();
-          widget.shell.goBranch(
-            i,
-            initialLocation: i == widget.shell.currentIndex,
-          );
-        },
-        tabs: _tabs,
+      body: Row(
+        children: [
+          if (rail) nav,
+          Expanded(
+            key: const ValueKey('page'),
+            child: HussReceiver(child: OfflineBanner(child: widget.shell)),
+          ),
+        ],
       ),
+      bottomNavigationBar: rail ? null : nav,
     );
   }
 }
 
-class _FloatingNav extends StatelessWidget {
-  const _FloatingNav({
+/// The four tabs: a solid bar along the bottom, or down the left side on wide
+/// screens. A marker glides to the open tab and every tab keeps its name.
+class _Tabs extends StatelessWidget {
+  const _Tabs({
     required this.index,
     required this.onSelect,
     required this.tabs,
     required this.badges,
+    required this.rail,
   });
 
   final int index;
   final ValueChanged<int> onSelect;
   final List<({String label, IconData icon, IconData selected})> tabs;
   final Map<int, int> badges;
+  final bool rail;
 
   @override
   Widget build(BuildContext context) {
-    final reduce = reducedMotion(context);
-    final dur = reduce ? Duration.zero : Motion.base;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        0,
-        20,
-        12 + MediaQuery.viewPaddingOf(context).bottom,
-      ),
-      child: Container(
-        height: 68,
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceHigh,
-          borderRadius: BorderRadius.circular(40),
-          border: Border.all(color: AppColors.border.withValues(alpha: 0.8)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(
-                alpha: AppPalette.current.dark ? 0.55 : 0.12,
+    final dur = reducedMotion(context) ? Duration.zero : Motion.base;
+    final inset = MediaQuery.viewPaddingOf(context);
+    final along = index / (tabs.length - 1) * 2 - 1;
+    final marker = Positioned.fill(
+      child: AnimatedAlign(
+        duration: dur,
+        curve: Curves.easeOutBack,
+        alignment: rail ? Alignment(0, along) : Alignment(along, 0),
+        child: FractionallySizedBox(
+          widthFactor: rail ? 1 : 1 / tabs.length,
+          heightFactor: rail ? 1 / tabs.length : 1,
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: AppColors.accent,
+              shape: BlockBorder(
+                edge: edgeOf(AppColors.accent),
+                radius: 20,
+                depth: 3,
               ),
-              blurRadius: 28,
-              offset: const Offset(0, 10),
             ),
-          ],
+          ),
         ),
-        child: LayoutBuilder(
-          builder: (context, box) {
-            const small = 52.0;
-            final big = box.maxWidth - small * (tabs.length - 1);
-            return Row(
-              children: [
-                for (var i = 0; i < tabs.length; i++)
-                  Semantics(
-                    button: true,
-                    selected: i == index,
-                    label: tabs[i].label,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => onSelect(i),
-                      child: AnimatedContainer(
-                        duration: dur,
-                        curve: Motion.curve,
-                        width: i == index ? big : small,
-                        height: 52,
-                        decoration: BoxDecoration(
-                          color: i == index
-                              ? AppColors.accent
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(30),
-                        ),
-                        child: ExcludeSemantics(
-                          child: Stack(
-                            alignment: Alignment.center,
-                            clipBehavior: Clip.none,
-                            children: [
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    i == index
-                                        ? tabs[i].selected
-                                        : tabs[i].icon,
-                                    size: 24,
-                                    color: i == index
-                                        ? AppColors.onAccent
-                                        : AppColors.textMuted,
-                                  ),
-                                  if (i == index && big > 110)
-                                    Flexible(
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(left: 8),
-                                        child: Text(
-                                          tabs[i].label,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.clip,
-                                          style: TextStyle(
-                                            color: AppColors.onAccent,
-                                            fontWeight: FontWeight.w800,
-                                            fontSize: 15,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                              if ((badges[i] ?? 0) > 0 && i != index)
-                                Positioned(
-                                  right: 8,
-                                  top: 6,
-                                  child: Container(
-                                    width: 11,
-                                    height: 11,
-                                    decoration: BoxDecoration(
-                                      color: AppColors.accent,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: AppColors.surfaceHigh,
-                                        width: 2,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
+      ),
+    );
+    final items = [
+      for (var i = 0; i < tabs.length; i++) Expanded(child: _tab(i, dur)),
+    ];
+    final bar = Container(
+      height: rail ? 288 : 68,
+      width: rail ? 72 : null,
+      padding: const EdgeInsets.fromLTRB(6, 6, 6, 10),
+      decoration: ShapeDecoration(
+        color: AppColors.surfaceHigh,
+        shape: BlockBorder(
+          edge: edgeOf(AppColors.surfaceHigh),
+          radius: 26,
+          side: AppPalette.current.dark
+              ? BorderSide.none
+              : BorderSide(color: AppColors.border),
+        ),
+        shadows: [
+          BoxShadow(
+            color: Colors.black.withValues(
+              alpha: AppPalette.current.dark ? 0.4 : 0.1,
+            ),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Stack(
+        children: [
+          marker,
+          if (rail)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: items,
+            )
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: items,
+            ),
+        ],
+      ),
+    );
+    if (rail) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(12 + inset.left, inset.top + 8, 0, 8),
+        child: Center(widthFactor: 1, child: bar),
+      );
+    }
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 10 + inset.bottom),
+      child: bar,
+    );
+  }
+
+  Widget _tab(int i, Duration dur) {
+    final on = i == index;
+    final badge = badges[i] ?? 0;
+    return Semantics(
+      button: true,
+      selected: on,
+      label: tabs[i].label,
+      value: badge > 0 ? '$badge new' : null,
+      excludeSemantics: true,
+      onTap: () => onSelect(i),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => onSelect(i),
+        child: TweenAnimationBuilder<Color?>(
+          duration: dur,
+          tween: ColorTween(end: on ? AppColors.onAccent : AppColors.textMuted),
+          builder: (context, color, _) => Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Badge(
+                isLabelVisible: badge > 0,
+                backgroundColor: AppColors.error,
+                smallSize: 10,
+                child: Icon(
+                  on ? tabs[i].selected : tabs[i].icon,
+                  size: 23,
+                  color: color,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Flexible(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      tabs[i].label,
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: color,
+                        fontSize: 11.5,
+                        fontWeight: on ? FontWeight.w800 : FontWeight.w600,
                       ),
                     ),
                   ),
-              ],
-            );
-          },
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

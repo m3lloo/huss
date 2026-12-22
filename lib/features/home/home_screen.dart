@@ -18,7 +18,9 @@ import 'huss_note_dialog.dart';
 import 'streak_restore_dialog.dart';
 import '../../core/motion/motion.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/block.dart';
 import '../../core/widgets/blocky_character.dart';
+import '../../core/widgets/scene.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/widgets/states.dart';
 import '../../core/widgets/offline_banner.dart';
@@ -285,7 +287,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
             Expanded(
               child: loading && connected.isEmpty
-                  ? const LoadingState()
+                  ? const LoadingState(hero: true)
                   : connected.isEmpty
                   ? _EmptyHome(avatar: profile?.avatar ?? AvatarConfig.defaults)
                   : _Sender(
@@ -328,7 +330,7 @@ class _EmptyHome extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, box) => SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(32, 0, 32, navClearance(context)),
+        padding: EdgeInsets.fromLTRB(20, 0, 20, navClearance(context)),
         child: ConstrainedBox(
           constraints: BoxConstraints(
             minHeight: box.maxHeight - navClearance(context),
@@ -336,10 +338,21 @@ class _EmptyHome extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              IdleBlockyCharacter(
-                height: math.min(260, box.maxHeight * 0.45),
-                config: avatar,
+              SizedBox(
+                height: (box.maxHeight * 0.45).clamp(180.0, 340.0),
+                width: double.infinity,
+                child: Scene(
+                  child: Align(
+                    alignment: const Alignment(0, 0.8),
+                    child: IdleBlockyCharacter(
+                      height: (box.maxHeight * 0.36).clamp(150.0, 280.0),
+                      config: avatar,
+                      interactive: true,
+                    ),
+                  ),
+                ),
               ),
+              const SizedBox(height: 16),
               const SizedBox(height: 8),
               Text(
                 'Nobody to HUSS yet',
@@ -370,8 +383,9 @@ class _EmptyHome extends StatelessWidget {
   }
 }
 
-/// The people row, the selected person on stage, the big button, and a line of
-/// streak stats. Short screens scroll instead of overflowing.
+/// The chosen person in their scene, everyone else in a strip below it, and the
+/// HUSS button within reach of a thumb. Short screens scroll, and wide ones put
+/// the controls beside the scene.
 class _Sender extends StatelessWidget {
   const _Sender({
     required this.connected,
@@ -426,17 +440,15 @@ class _Sender extends StatelessWidget {
       builder: (context, box) {
         final clear = navClearance(context);
         final avail = box.maxHeight - clear;
+        final beside = box.maxWidth >= 480 && avail < 520;
         final compact = avail < 520;
-        final button = compact
-            ? 132.0
-            : math.min(168.0, math.max(132.0, avail * 0.24));
         final people = SizedBox(
-          height: 100 + (MediaQuery.textScalerOf(context).scale(1) - 1) * 26,
+          height: 90 + (MediaQuery.textScalerOf(context).scale(1) - 1) * 22,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             itemCount: connected.length + 1,
-            separatorBuilder: (_, _) => const SizedBox(width: 6),
+            separatorBuilder: (_, _) => const SizedBox(width: 4),
             itemBuilder: (context, i) {
               if (i == connected.length) {
                 return _AddPerson(onTap: () => context.go(Routes.connections));
@@ -455,56 +467,47 @@ class _Sender extends StatelessWidget {
             },
           ),
         );
-
-        final stage = _Stage(selected: selected, compact: compact);
-        final hussButton = Center(
-          child: _HussButton(
-            size: button,
-            label: label,
-            enabled: enabled,
-            sending: sending,
-            burst: burst,
-            semanticLabel: selected == null
-                ? 'HUSS button, pick someone first'
-                : 'Send a HUSS to ${selected!.other.displayName}',
-            onTap: onSend,
+        final stage = _Stage(selected: selected, streak: streak);
+        final actions = Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              if (onNote != null && selected != null) ...[
+                _SideKey(
+                  tooltip: note.isEmpty ? 'Add a note' : 'Edit note: $note',
+                  icon: note.isEmpty
+                      ? Icons.edit_note_rounded
+                      : Icons.sticky_note_2_rounded,
+                  marked: note.isNotEmpty,
+                  onPressed: sending ? null : onNote,
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: _HussButton(
+                  height: compact ? 76 : (avail * 0.13).clamp(80.0, 100.0),
+                  label: label,
+                  enabled: enabled,
+                  sending: sending,
+                  burst: burst,
+                  semanticLabel: selected == null
+                      ? 'HUSS button, pick someone first'
+                      : 'Send a HUSS to ${selected!.other.displayName}',
+                  onTap: onSend,
+                ),
+              ),
+              if (selected != null) ...[
+                const SizedBox(width: 10),
+                _SideKey(
+                  tooltip: 'Our space',
+                  icon: Icons.favorite_rounded,
+                  onPressed: () =>
+                      context.push('${Routes.together}/${selected!.other.uid}'),
+                ),
+              ],
+            ],
           ),
         );
-        final buttonW = onNote == null || selected == null
-            ? hussButton
-            : Row(
-                children: [
-                  const Expanded(child: SizedBox.shrink()),
-                  hussButton,
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Padding(
-                        padding: const EdgeInsets.only(left: 12),
-                        child: SizedBox(
-                          width: 48,
-                          height: 48,
-                          child: IconButton(
-                            tooltip: note.isEmpty
-                                ? 'Add a note'
-                                : 'Edit note: $note',
-                            onPressed: sending ? null : onNote,
-                            icon: Badge(
-                              isLabelVisible: note.isNotEmpty,
-                              smallSize: 8,
-                              child: Icon(
-                                note.isEmpty
-                                    ? Icons.edit_note_rounded
-                                    : Icons.sticky_note_2_rounded,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              );
         final status = _Status(
           message: message,
           isError: messageIsError,
@@ -513,17 +516,47 @@ class _Sender extends StatelessWidget {
           selected: selected,
           streak: streak,
         );
+        final controls = [
+          const SizedBox(height: 14),
+          people,
+          const SizedBox(height: 8),
+          actions,
+          status,
+        ];
 
+        if (beside) {
+          return Padding(
+            padding: EdgeInsets.only(bottom: clear),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 16),
+                    child: stage,
+                  ),
+                ),
+                Expanded(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      child: Column(children: controls),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+        final framed = Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: stage,
+        );
         if (compact) {
           return SingleChildScrollView(
             padding: EdgeInsets.only(bottom: clear),
             child: Column(
               children: [
-                people,
-                SizedBox(height: context.fluid(300), child: stage),
-                const SizedBox(height: 20),
-                buttonW,
-                status,
+                SizedBox(height: context.fluid(320), child: framed),
+                ...controls,
               ],
             ),
           );
@@ -532,17 +565,55 @@ class _Sender extends StatelessWidget {
           padding: EdgeInsets.only(bottom: clear),
           child: Column(
             children: [
-              people,
-              Expanded(child: stage),
-              const SizedBox(height: 16),
-              buttonW,
-              status,
+              Expanded(child: framed),
+              ...controls,
             ],
           ),
         );
       },
     );
   }
+}
+
+/// A square key beside the HUSS button.
+class _SideKey extends StatelessWidget {
+  const _SideKey({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+    this.marked = false,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final bool marked;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: tooltip,
+    onPressed: onPressed,
+    padding: const EdgeInsets.only(bottom: 4),
+    style: ButtonStyle(
+      minimumSize: const WidgetStatePropertyAll(Size(56, 60)),
+      backgroundColor: WidgetStatePropertyAll(AppColors.card),
+      foregroundColor: WidgetStatePropertyAll(
+        marked ? AppColors.accent : AppColors.text,
+      ),
+      shape: WidgetStateProperty.resolveWith(
+        (s) => BlockBorder(
+          edge: edgeOf(AppColors.card),
+          depth: s.contains(WidgetState.pressed) ? 1 : 4,
+        ),
+      ),
+    ),
+    icon: Badge(
+      isLabelVisible: marked,
+      smallSize: 8,
+      backgroundColor: AppColors.accent,
+      child: Icon(icon, size: 26),
+    ),
+  );
 }
 
 class _PersonChip extends StatelessWidget {
@@ -573,7 +644,7 @@ class _PersonChip extends StatelessWidget {
         onTap: onTap,
         onLongPress: onLongPress,
         child: SizedBox(
-          width: 76,
+          width: 72,
           child: ExcludeSemantics(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -582,7 +653,7 @@ class _PersonChip extends StatelessWidget {
                   clipBehavior: Clip.none,
                   children: [
                     AnimatedScale(
-                      scale: selected ? 1.0 : 0.88,
+                      scale: selected ? 1.0 : 0.86,
                       duration: Motion.base,
                       curve: Curves.easeOutBack,
                       child: AvatarBadge(
@@ -619,7 +690,7 @@ class _PersonChip extends StatelessWidget {
                       ),
                   ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 5),
                 Text(
                   p.displayName,
                   maxLines: 1,
@@ -653,7 +724,7 @@ class _AddPerson extends StatelessWidget {
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
         child: SizedBox(
-          width: 76,
+          width: 72,
           child: ExcludeSemantics(
             child: Column(
               children: [
@@ -662,8 +733,8 @@ class _AddPerson extends StatelessWidget {
                   height: 56,
                   margin: const EdgeInsets.only(top: 2),
                   decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.border, width: 1.5),
+                    borderRadius: BorderRadius.circular(18),
+                    color: AppColors.surface,
                   ),
                   child: Icon(Icons.add_rounded, color: AppColors.textMuted),
                 ),
@@ -685,64 +756,71 @@ class _AddPerson extends StatelessWidget {
   }
 }
 
-/// The selected person, standing in a pool of accent light.
+/// The chosen person at home in their scene, with who they are above them and
+/// the streak you share in the corner.
 class _Stage extends StatelessWidget {
-  const _Stage({required this.selected, required this.compact});
+  const _Stage({required this.selected, required this.streak});
 
   final Connection? selected;
-  final bool compact;
+  final StreakStats streak;
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, box) {
-        final p = selected?.other;
-        return Stack(
-          alignment: Alignment.center,
-          children: [
-            Positioned.fill(
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: const Alignment(0, 0.15),
-                      radius: 0.5,
-                      colors: [
-                        AppColors.accent.withValues(
-                          alpha: AppPalette.current.dark ? 0.22 : 0.18,
-                        ),
-                        AppColors.accent.withValues(alpha: 0),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            if (p == null)
-              Text(
+    final p = selected?.other;
+    return Scene(
+      child: p == null
+          ? Center(
+              child: Text(
                 'Choose who to HUSS.',
                 style: TextStyle(color: AppColors.textMuted, fontSize: 16),
-              )
-            else
-              Column(
-                mainAxisAlignment: MainAxisAlignment.center,
+              ),
+            )
+          : Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 16, 0),
+              child: Column(
                 children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: AnimatedSwitcher(
+                          transitionBuilder: fadeSwitch,
+                          duration: Motion.base,
+                          layoutBuilder: (now, before) =>
+                              Stack(children: [...before, ?now]),
+                          child: _Who(key: ValueKey(p.uid), person: p),
+                        ),
+                      ),
+                      if (streak.total > 0) ...[
+                        const SizedBox(width: 12),
+                        _StreakPanel(name: p.displayName, streak: streak),
+                      ],
+                    ],
+                  ),
                   Expanded(
                     child: AnimatedSwitcher(
-                      duration: Motion.base,
-                      switchInCurve: Motion.curve,
+                      duration: Motion.page,
+                      // The bounce goes past 1, so only the size may use it:
+                      // a fade must stay between 0 and 1.
                       transitionBuilder: (child, a) => FadeTransition(
-                        opacity: a,
+                        opacity: a.drive(CurveTween(curve: Curves.easeOut)),
                         child: ScaleTransition(
-                          scale: Tween(begin: 0.9, end: 1.0).animate(a),
+                          scale: a.drive(
+                            Tween(
+                              begin: 0.8,
+                              end: 1.0,
+                            ).chain(CurveTween(curve: Curves.easeOutBack)),
+                          ),
+                          alignment: Alignment.bottomCenter,
                           child: child,
                         ),
                       ),
-                      child: Center(
+                      child: LayoutBuilder(
                         key: ValueKey(p.uid),
-                        child: LayoutBuilder(
-                          builder: (context, area) => IdleBlockyCharacter(
-                            height: area.maxHeight.clamp(120.0, 440.0),
+                        builder: (context, area) => Align(
+                          alignment: const Alignment(0, 0.85),
+                          child: IdleBlockyCharacter(
+                            height: math.min(area.maxHeight, 460),
                             config: p.avatar,
                             interactive: true,
                           ),
@@ -750,38 +828,41 @@ class _Stage extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
-                    child: Text(
-                      p.displayName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: displayStyle(compact ? 22 : 26),
-                    ),
-                  ),
-                  PresenceText(uid: p.uid, showDot: true),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 2, 24, 4),
-                    child: Text(
-                      p.status.isEmpty
-                          ? '@${p.username}'
-                          : '@${p.username}  -  ${p.status}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: AppColors.textMuted,
-                        fontSize: 14,
-                      ),
-                    ),
-                  ),
                 ],
               ),
-          ],
-        );
-      },
+            ),
     );
   }
+}
+
+class _Who extends StatelessWidget {
+  const _Who({super.key, required this.person});
+
+  final UserProfile person;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: double.infinity,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          person.displayName,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: displayStyle(32),
+        ),
+        const SizedBox(height: 3),
+        PresenceText(uid: person.uid, showDot: true, fontSize: 14),
+        Text(
+          person.status.isEmpty ? '@${person.username}' : person.status,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(color: AppColors.textMuted, fontSize: 14.5),
+        ),
+      ],
+    ),
+  );
 }
 
 class _Status extends StatelessWidget {
@@ -829,6 +910,7 @@ class _Status extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           AnimatedSwitcher(
+            transitionBuilder: fadeSwitch,
             duration: Motion.quick,
             child: Row(
               key: ValueKey(text),
@@ -861,17 +943,13 @@ class _Status extends StatelessWidget {
               ],
             ),
           ),
-          if (selected != null && streak.total > 0) ...[
-            const SizedBox(height: 8),
-            _StreakPanel(name: selected!.other.displayName, streak: streak),
-          ],
         ],
       ),
     );
   }
 }
 
-/// The streak numbers on one slim line, so the character keeps the space.
+/// How many days you have kept it going. The full numbers are on their page.
 class _StreakPanel extends StatelessWidget {
   const _StreakPanel({required this.name, required this.streak});
 
@@ -880,63 +958,42 @@ class _StreakPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hot = streak.current > 0;
+    final fg = hot ? AppColors.onAccent : AppColors.textMuted;
     return Semantics(
       label:
           'Streak with $name: ${streak.current} days, best ${streak.longest}, ${streak.total} days in total',
       excludeSemantics: true,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          _Stat(
-            Icons.local_fire_department_rounded,
-            '${streak.current}',
-            'day streak',
-            hot: streak.current > 0,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 11),
+        decoration: ShapeDecoration(
+          color: hot ? AppColors.accent : AppColors.card,
+          shape: BlockBorder(
+            edge: edgeOf(hot ? AppColors.accent : AppColors.card),
+            radius: 18,
+            depth: 3,
           ),
-          const SizedBox(width: 22),
-          _Stat(Icons.emoji_events_rounded, '${streak.longest}', 'best'),
-          const SizedBox(width: 22),
-          _Stat(Icons.calendar_month_rounded, '${streak.total}', 'days'),
-        ],
-      ),
-    );
-  }
-}
-
-class _Stat extends StatelessWidget {
-  const _Stat(this.icon, this.value, this.label, {this.hot = false});
-
-  final IconData icon;
-  final String value;
-  final String label;
-  final bool hot;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = hot ? AppColors.accent : AppColors.text;
-    return Flexible(
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
+        ),
+        child: Column(
           children: [
-            Icon(
-              icon,
-              size: 18,
-              color: hot ? AppColors.accent : AppColors.textMuted,
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.local_fire_department_rounded, size: 20, color: fg),
+                const SizedBox(width: 3),
+                CountingText(
+                  value: streak.current,
+                  style: displayStyle(24, color: fg),
+                ),
+              ],
             ),
-            const SizedBox(width: 4),
             Text(
-              value,
-              style: displayStyle(18, color: color, weight: FontWeight.w800),
-            ),
-            const SizedBox(width: 4),
-            Text(
-              label,
-              maxLines: 1,
-              style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+              'day streak',
+              style: TextStyle(
+                color: fg,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ],
         ),
@@ -945,11 +1002,11 @@ class _Stat extends StatelessWidget {
   }
 }
 
-/// The big round HUSS button: a soft idle pulse while it is ready, a press-down
-/// scale, a soundwave burst when a HUSS is confirmed, and a cross-fading label.
+/// The big HUSS key: a soft idle pulse while it is ready, a real press down,
+/// a soundwave burst when a HUSS is confirmed, and a cross-fading label.
 class _HussButton extends StatefulWidget {
   const _HussButton({
-    required this.size,
+    required this.height,
     required this.label,
     required this.enabled,
     required this.sending,
@@ -958,7 +1015,7 @@ class _HussButton extends StatefulWidget {
     required this.onTap,
   });
 
-  final double size;
+  final double height;
   final String label;
   final bool enabled;
   final bool sending;
@@ -1015,18 +1072,22 @@ class _HussButtonState extends State<_HussButton>
 
   @override
   Widget build(BuildContext context) {
-    final size = widget.size;
+    final height = widget.height;
     final enabled = widget.enabled;
+    final face = enabled ? AppColors.accent : AppColors.surface;
     final fg = enabled ? AppColors.onAccent : AppColors.textMuted;
+    final pressed = widget.sending || _down;
+    final dur = reducedMotion(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 90);
+    const depth = 8.0;
     return Semantics(
       button: true,
       enabled: enabled,
       label: widget.semanticLabel,
       child: SizedBox(
-        width: size * 1.5,
-        height: size * 1.12,
+        height: height,
         child: Stack(
-          alignment: Alignment.center,
           clipBehavior: Clip.none,
           children: [
             Positioned.fill(
@@ -1037,89 +1098,86 @@ class _HussButtonState extends State<_HussButton>
                       idle: _idle,
                       burst: _burst,
                       active: enabled,
-                      radius: size / 2,
                     ),
                   ),
                 ),
               ),
             ),
             GestureDetector(
+              behavior: HitTestBehavior.opaque,
               onTap: enabled ? widget.onTap : null,
               onTapDown: enabled ? (_) => setState(() => _down = true) : null,
               onTapUp: (_) => setState(() => _down = false),
               onTapCancel: () => setState(() => _down = false),
-              child: AnimatedScale(
-                scale: widget.sending || _down ? 0.93 : 1,
-                duration: Motion.quick,
-                curve: Motion.curve,
-                child: AnimatedContainer(
-                  duration: Motion.base,
-                  curve: Motion.curve,
-                  width: size,
-                  height: size,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: enabled
-                        ? LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              Color.lerp(AppColors.accent, Colors.white, 0.28)!,
-                              AppColors.accent,
-                            ],
-                          )
-                        : null,
-                    color: enabled ? null : AppColors.surface,
-                    boxShadow: enabled
-                        ? [
-                            BoxShadow(
-                              color: AppColors.accent.withValues(alpha: 0.4),
-                              blurRadius: 36,
-                              spreadRadius: 2,
-                              offset: const Offset(0, 10),
-                            ),
-                          ]
-                        : null,
+              child: Stack(
+                children: [
+                  // The body of the key stays; the face travels down into it.
+                  Positioned.fill(
+                    top: depth,
+                    child: AnimatedContainer(
+                      duration: Motion.base,
+                      decoration: BoxDecoration(
+                        color: edgeOf(face),
+                        borderRadius: BorderRadius.circular(26),
+                      ),
+                    ),
                   ),
-                  child: AnimatedSwitcher(
-                    duration: Motion.quick,
-                    child: widget.sending
-                        ? SizedBox(
-                            key: const ValueKey('sending'),
-                            width: 34,
-                            height: 34,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 4,
-                              color: AppColors.textMuted,
-                            ),
-                          )
-                        : FittedBox(
-                            key: ValueKey(widget.label),
-                            fit: BoxFit.scaleDown,
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.graphic_eq_rounded,
-                                  size: size * 0.25,
-                                  color: fg,
+                  AnimatedPositioned(
+                    duration: dur,
+                    curve: Curves.easeOut,
+                    left: 0,
+                    right: 0,
+                    top: pressed || !enabled ? depth - 2 : 0,
+                    height: height - depth,
+                    child: AnimatedContainer(
+                      duration: Motion.base,
+                      curve: Motion.curve,
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        color: face,
+                        borderRadius: BorderRadius.circular(26),
+                      ),
+                      child: AnimatedSwitcher(
+                        transitionBuilder: fadeSwitch,
+                        duration: Motion.quick,
+                        child: widget.sending
+                            ? SizedBox(
+                                key: const ValueKey('sending'),
+                                width: 30,
+                                height: 30,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 4,
+                                  color: AppColors.textMuted,
                                 ),
-                                Text(
-                                  widget.label,
-                                  style: displayStyle(
-                                    widget.label.length > 4
-                                        ? size * 0.2
-                                        : size * 0.26,
-                                    color: fg,
-                                    weight: FontWeight.w900,
-                                  ),
+                              )
+                            : FittedBox(
+                                key: ValueKey(widget.label),
+                                fit: BoxFit.scaleDown,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.graphic_eq_rounded,
+                                      size: height * 0.4,
+                                      color: fg,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      widget.label,
+                                      style: displayStyle(
+                                        height * 0.42,
+                                        color: fg,
+                                        weight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
-                          ),
+                              ),
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
           ],
@@ -1129,53 +1187,41 @@ class _HussButtonState extends State<_HussButton>
   }
 }
 
-/// A slow breathing ring while the button is ready, and two soundwave rings
-/// that fly outward when a HUSS goes through.
+/// A slow breathing outline while the button is ready, and two soundwaves that
+/// fly outward when a HUSS goes through.
 class _RingsPainter extends CustomPainter {
-  _RingsPainter({
-    required this.idle,
-    required this.burst,
-    required this.active,
-    required this.radius,
-  }) : super(repaint: Listenable.merge([idle, burst]));
+  _RingsPainter({required this.idle, required this.burst, required this.active})
+    : super(repaint: Listenable.merge([idle, burst]));
 
   final Animation<double> idle;
   final Animation<double> burst;
   final bool active;
-  final double radius;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final c = size.center(Offset.zero);
-    final r = radius;
+    void ring(double grow, double width, double alpha) => canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        (Offset.zero & size).inflate(grow),
+        Radius.circular(26 + grow),
+      ),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width
+        ..color = AppColors.accent.withValues(alpha: alpha),
+    );
     if (active && idle.isAnimating) {
       final t = idle.value;
-      canvas.drawCircle(
-        c,
-        r * (1 + 0.3 * Curves.easeOut.transform(t)),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3
-          ..color = AppColors.accent.withValues(alpha: 0.35 * (1 - t)),
-      );
+      ring(9 * Curves.easeOut.transform(t), 2.5, 0.45 * (1 - t));
     }
     if (burst.isAnimating) {
       for (final delay in [0.0, 0.2]) {
         final p = ((burst.value - delay) / (1 - delay)).clamp(0.0, 1.0);
         if (p <= 0) continue;
-        canvas.drawCircle(
-          c,
-          r * (1 + 0.9 * Curves.easeOut.transform(p)),
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 5 * (1 - p) + 1
-            ..color = AppColors.accent.withValues(alpha: 0.8 * (1 - p)),
-        );
+        ring(70 * Curves.easeOut.transform(p), 6 * (1 - p) + 1, 0.8 * (1 - p));
       }
     }
   }
 
   @override
-  bool shouldRepaint(_RingsPainter old) =>
-      old.active != active || old.radius != radius;
+  bool shouldRepaint(_RingsPainter old) => old.active != active;
 }

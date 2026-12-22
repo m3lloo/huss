@@ -1,31 +1,19 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/graphics/solid.dart';
 import '../../../core/widgets/blocky_character.dart';
 import '../../../domain/models/avatar_config.dart';
 import '../../../domain/models/space.dart';
 import 'furniture_extra.dart';
 
-/// A point or direction in the room. x is right, y is up, z is toward the
-/// default camera. The floor is 8 by 8 units, centred on the origin.
-class V3 {
-  const V3(this.x, this.y, this.z);
-  final double x, y, z;
-  V3 operator +(V3 o) => V3(x + o.x, y + o.y, z + o.z);
-  V3 operator -(V3 o) => V3(x - o.x, y - o.y, z - o.z);
-  V3 operator *(double k) => V3(x * k, y * k, z * k);
-  double dot(V3 o) => x * o.x + y * o.y + z * o.z;
-  V3 cross(V3 o) => V3(y * o.z - z * o.y, z * o.x - x * o.z, x * o.y - y * o.x);
-  double get length => math.sqrt(dot(this));
-  V3 get unit {
-    final l = length;
-    return l == 0 ? this : this * (1 / l);
-  }
-}
+export '../../../core/graphics/solid.dart' show V3;
 
+/// The floor is 8 by 8 units, centred on the origin. x is right, z is toward
+/// the default camera.
 const roomHalf = 4.0;
-const wallHeight = 4.0;
 
 /// Where a 0..1 fraction of the floor lands in the room, and back.
 double fractionToWorld(double f) => (f - 0.5) * 2 * (roomHalf - 0.45);
@@ -159,14 +147,14 @@ final _furniture = <String, Furniture>{
       Box(.06, .16, .5, .6, .6, .64, _c(0x2A2A30)),
       Box(-.05, .05, .4, .46, .6, .65, _c(0xFF8FA3)),
       Box(-.06, .06, .1, .9, -.62, -.5, _c(0xE08A33)),
-      Box(-.32, .32, .0, .12, .0, .3, _c(0xFFE0B5)),
+      Box(-.26, .26, .0, .14, .0, .34, _c(0xFFE0B5)),
     ],
     radius: .5,
     height: 1.1,
   ),
   'sofa': Furniture(
     [
-      Box(-1.35, 1.35, 0, .45, -.6, .6, _c(0xE0608F)),
+      Box(-1.35, 1.35, .12, .45, -.6, .6, _c(0xE0608F)),
       Box(-1.35, 1.35, .45, 1.35, -.6, -.3, _c(0xE0608F)),
       Box(-1.35, -1.05, .45, .95, -.3, .6, _c(0xC94B7B)),
       Box(1.05, 1.35, .45, .95, -.3, .6, _c(0xC94B7B)),
@@ -175,6 +163,8 @@ final _furniture = <String, Furniture>{
       Box(-.95, -.35, .72, 1.25, -.3, -.12, _c(0xFF9DBF)),
       Box(.35, .95, .72, 1.25, -.3, -.12, _c(0xFF9DBF)),
       Box(-1.2, -1.0, 0, .12, -.45, -.25, _c(0x6B3A2A)),
+      Box(-1.2, -1.0, 0, .12, .35, .55, _c(0x6B3A2A)),
+      Box(1.0, 1.2, 0, .12, .35, .55, _c(0x6B3A2A)),
       Box(1.0, 1.2, 0, .12, -.45, -.25, _c(0x6B3A2A)),
     ],
     radius: 1.4,
@@ -274,11 +264,11 @@ final _furniture = <String, Furniture>{
       Box(-.4, .4, 1.6, 2.2, -.4, .4, _c(0x46BA7B)),
       Box(-.2, .2, 2.2, 2.6, -.2, .2, _c(0x5AD18F)),
       Box(-.12, .12, 2.6, 2.85, -.12, .12, _c(0xFFD36B), glow: true),
-      Box(.5, .62, .6, .72, .62, .8, _c(0xFF6B8B)),
-      Box(-.62, -.5, .7, .82, .62, .8, _c(0x6CCBFF)),
-      Box(.2, .32, 1.2, 1.32, .5, .62, _c(0xFFC857)),
-      Box(-.35, -.23, 1.3, 1.42, .5, .62, _c(0xFF6B8B)),
-      Box(0, .12, 1.8, 1.92, .3, .42, _c(0x6CCBFF)),
+      Box(.5, .62, .6, .72, .74, .88, _c(0xFF6B8B)),
+      Box(-.62, -.5, .7, .82, .74, .88, _c(0x6CCBFF)),
+      Box(.2, .32, 1.2, 1.32, .54, .68, _c(0xFFC857)),
+      Box(-.35, -.23, 1.3, 1.42, .54, .68, _c(0xFF6B8B)),
+      Box(0, .12, 1.8, 1.92, .34, .48, _c(0x6CCBFF)),
     ],
     radius: .9,
     height: 2.9,
@@ -305,7 +295,7 @@ List<Box> _books(double y, List<int> colors) {
   for (var i = 0; i < colors.length; i++) {
     final w = .14 + (i % 3) * .04;
     final h = .62 + (i % 2) * .22;
-    out.add(Box(x, x + w, y, y + h, -.1, .28, _c(colors[i])));
+    out.add(Box(x, x + w, y, y + h, -.1, .37, _c(colors[i])));
     x += w + .05;
   }
   return out;
@@ -332,13 +322,20 @@ List<Box> _pixelHeart() {
 
 /// An orbiting camera looking at the middle of the room.
 class RoomCamera {
-  RoomCamera({this.yaw = 0.55, this.pitch = 0.6, this.dist = 14});
+  RoomCamera({
+    this.yaw = 0.5,
+    this.pitch = 0.42,
+    this.dist = 11.5,
+    this.target = const V3(0, 1.15, 0),
+  });
 
   double yaw;
   double pitch;
   double dist;
+  V3 target;
 
-  static const target = V3(0, 1.0, 0);
+  static const _lens = 1.35;
+  static const _middle = 0.54;
 
   V3 get eye =>
       target +
@@ -349,38 +346,40 @@ class RoomCamera {
           ) *
           dist;
 
-  V3 get _forward => (target - eye).unit;
-  V3 get _right => V3(-_forward.z, 0, _forward.x).unit;
-  V3 get _up => _right.cross(_forward);
+  double focal(Size size) => size.height * _lens;
 
-  double focal(Size size) => size.height * 1.35;
-
-  /// The screen point of [p], and how far in front of the camera it is.
-  ({Offset at, double depth}) project(V3 p, Size size) {
-    final d = p - eye;
-    final z = d.dot(_forward);
-    final f = focal(size) / math.max(0.2, z);
-    return (
-      at: Offset(
-        size.width / 2 + d.dot(_right) * f,
-        size.height * 0.55 - d.dot(_up) * f,
-      ),
-      depth: z,
+  /// The same camera, ready for drawing at [size].
+  SolidCamera at(Size size) {
+    final e = eye;
+    final forward = (target - e).unit;
+    final right = V3(-forward.z, 0, forward.x).unit;
+    return SolidCamera(
+      eye: e,
+      right: right,
+      up: right.cross(forward),
+      forward: forward,
+      focal: focal(size),
+      center: Offset(size.width / 2, size.height * _middle),
     );
   }
 
+  /// The screen point of [p], and how far in front of the camera it is.
+  ({Offset at, double depth}) project(V3 p, Size size) {
+    final c = at(size);
+    return (at: c.project(p), depth: c.depthOf(p));
+  }
+
   /// The point on the floor (y = 0) under a screen point, or null if the
-  /// finger points at the sky.
+  /// finger points at a wall far above it.
   V3? floorAt(Offset s, Size size) {
-    final f = focal(size);
+    final c = at(size);
     final dir =
-        (_forward +
-                _right * ((s.dx - size.width / 2) / f) +
-                _up * (-(s.dy - size.height * 0.55) / f))
+        (c.forward +
+                c.right * ((s.dx - c.center.dx) / c.focal) +
+                c.up * (-(s.dy - c.center.dy) / c.focal))
             .unit;
     if (dir.y >= -0.01) return null;
-    final t = -eye.y / dir.y;
-    return eye + dir * t;
+    return c.eye + dir * (-c.eye.y / dir.y);
   }
 }
 
@@ -402,17 +401,37 @@ class Actor {
     this.arms = 0,
     this.jump = 0,
     this.tilt = 0,
+    this.lean = 0,
+    this.bend = 0,
     this.mouth = 0,
     this.swing = 0,
     this.reach = 0,
+    this.leftArm = 1,
+    this.rightArm = 1,
+    this.wrap = 0,
     this.sit = 0,
+    this.knee = 0,
     this.foot = 0,
+    this.roll = 0,
+    this.nod = 0,
+    this.turn = 0,
+    this.blink = 0,
+    this.look = 0,
     this.asleep = false,
   });
 
-  /// Walking stride (-1..1), arms reaching forward (0..1), sitting (0..1) and
-  /// a raised foot (0..1).
-  final double swing, reach, sit, foot;
+  /// Walking stride (-1..1), arms reaching forward (0..1), sitting (0..1),
+  /// shins hanging down (0..1) and a raised foot (0..1).
+  final double swing, reach, sit, knee, foot;
+
+  /// How much each arm joins in, and arms closing round someone (0..1).
+  final double leftArm, rightArm, wrap;
+
+  /// The head on its neck: tipped, nodded, turned (radians).
+  final double roll, nod, turn;
+
+  /// Closed eyes (0..1) and where they look (-1..1).
+  final double blink, look;
 
   final AvatarConfig config;
   final V3 pos;
@@ -421,9 +440,53 @@ class Actor {
   final double facing;
   final double arms;
   final double jump;
-  final double tilt;
+
+  /// The body tipped sideways and forward about the feet, and bent forward at
+  /// the waist (radians).
+  final double tilt, lean, bend;
   final double mouth;
   final bool asleep;
+
+  /// Model units are half a room unit, so a person is about 2.7 tall.
+  static const scale = 0.5;
+
+  /// This person's faces in the room, already in their pose.
+  List<Poly> faces(V3 eye) {
+    final cf = math.cos(facing), sf = math.sin(facing);
+    final ct = math.cos(tilt), st = math.sin(tilt);
+    final cl = math.cos(lean), sl = math.sin(lean);
+    final lift = jump * 0.55 - sit * 1.55;
+    return BlockyCharacterPainter(
+      config: config,
+      arms: arms,
+      mouth: mouth,
+      swing: swing,
+      armsForward: reach,
+      leftArm: leftArm,
+      rightArm: rightArm,
+      bend: bend,
+      wrap: wrap,
+      sit: sit,
+      knee: knee,
+      footPop: foot,
+      roll: roll,
+      nod: nod,
+      turn: turn,
+      blink: asleep ? 1 : blink,
+      look: look,
+    ).faces(
+      eye: eye,
+      place: (p) {
+        final x = p.x * ct - p.y * st, y0 = p.x * st + p.y * ct;
+        final y = y0 * cl - p.z * sl, z = y0 * sl + p.z * cl;
+        return V3(
+          pos.x + (x * cf + z * sf) * scale,
+          pos.y + (y + lift) * scale,
+          pos.z + (-x * sf + z * cf) * scale,
+        );
+      },
+    );
+  }
 }
 
 /// A little floating symbol: a heart, a star or a note.
@@ -434,20 +497,6 @@ class Particle {
 
   /// 0 (just born) to 1 (gone).
   final double life;
-}
-
-/// A face of a block, ready to draw.
-class _Face {
-  _Face(this.path, this.fill, this.edge);
-  final Path path;
-  final Color fill;
-  final Color edge;
-}
-
-class _Drawable {
-  _Drawable(this.depth, this.faces);
-  final double depth;
-  final List<_Face> faces;
 }
 
 /// World position and wall of a piece of furniture.
@@ -471,7 +520,7 @@ V3 _toWorld(V3 local, V3 origin, double a) {
   final c = math.cos(a), s = math.sin(a);
   return V3(
     origin.x + local.x * c + local.z * s,
-    local.y,
+    origin.y + local.y,
     origin.z - local.x * s + local.z * c,
   );
 }
@@ -490,9 +539,95 @@ V3 pointOn(
 
 const _light = V3(-0.45, 0.8, 0.5);
 
-/// Draws the whole room: floor, the walls that face away from the camera,
-/// furniture, characters and floating hearts, all in real 3D with perspective
-/// and a light from the top left.
+/// One wall: which way it faces, and which way runs along it.
+class _Wall {
+  const _Wall(this.normal, this.along);
+  final V3 normal, along;
+
+  V3 at(double u, double y, [double out = 0]) =>
+      normal * (out - roomHalf) + along * u + V3(0, y, 0);
+
+  /// 0 when the camera is behind this wall, 1 well in front of it. In between
+  /// the wall fades, so turning the room never makes one pop in or out.
+  double seen(V3 eye) {
+    final k = ((normal.dot(eye) + roomHalf) / 2.2).clamp(0.0, 1.0);
+    return k * k * (3 - 2 * k);
+  }
+}
+
+const _walls = [
+  _Wall(V3(0, 0, 1), V3(1, 0, 0)),
+  _Wall(V3(1, 0, 0), V3(0, 0, -1)),
+  _Wall(V3(0, 0, -1), V3(-1, 0, 0)),
+  _Wall(V3(-1, 0, 0), V3(0, 0, 1)),
+];
+
+/// The room's colours for the current theme.
+class _Decor {
+  _Decor(Color accent, this.dark)
+    : paper = Color.lerp(
+        dark ? const Color(0xFF39405C) : const Color(0xFFF3E3D3),
+        accent,
+        dark ? 0.05 : 0.07,
+      )!,
+      panel = dark ? const Color(0xFF4B5070) : const Color(0xFFFBF5EC),
+      trim = dark ? const Color(0xFF666B8E) : const Color(0xFFFFFFFF),
+      woods = dark
+          ? const [Color(0xFF7A5238), Color(0xFF714A32), Color(0xFF835A3E)]
+          : const [Color(0xFFD7A777), Color(0xFFCD9A69), Color(0xFFDFB286)];
+
+  final bool dark;
+  final Color paper, panel, trim;
+  final List<Color> woods;
+}
+
+/// One piece of furniture on its own, for the shop.
+class FurniturePainter extends CustomPainter {
+  const FurniturePainter(this.model);
+
+  final Furniture model;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    var low = 9.0, high = 0.0, wide = 0.0;
+    for (final b in model.boxes) {
+      low = math.min(low, b.y0);
+      high = math.max(high, b.y1);
+      wide = math.max(wide, math.max(b.x1, -b.x0));
+      wide = math.max(wide, math.max(b.z1, -b.z0));
+    }
+    final span = math.max(high - low, wide * 2 * size.height / size.width);
+    final cam = RoomCamera(
+      yaw: 0.6,
+      pitch: 0.38,
+      dist: span * 1.75 + 1.2,
+      target: V3(0, (low + high) / 2, 0),
+    ).at(size);
+    final batch = SolidBatch(cam, light: _light, groundShade: 0);
+    final faces = <Poly>[];
+    for (final b in model.boxes) {
+      addBox(
+        faces,
+        V3(b.x0, b.y0, b.z0),
+        V3(b.x1, b.y1, b.z1),
+        b.color,
+        finish: b.glow ? Finish.glow : Finish.lit,
+      );
+    }
+    SolidTree.visit(SolidTree.build(faces), cam.eye, batch.add);
+    batch.flush(canvas);
+  }
+
+  @override
+  bool shouldRepaint(FurniturePainter old) => !identical(old.model, model);
+}
+
+/// Draws the whole room: floor, walls, furniture, characters and floating
+/// hearts, all in real 3D with perspective and a light from the top left.
+///
+/// Furniture and people share one [SolidTree], so what is in front is always
+/// drawn in front, however they turn, sit or hold each other.
 class RoomPainter extends CustomPainter {
   RoomPainter({
     required this.camera,
@@ -505,10 +640,18 @@ class RoomPainter extends CustomPainter {
     this.clock,
     this.time = 0,
     this.bare = false,
+    this.grid = false,
+    this.goal,
   }) : super(repaint: clock);
 
   /// Draw only the characters and floating symbols, on a clear background.
   final bool bare;
+
+  /// Show where furniture can go.
+  final bool grid;
+
+  /// The spot someone is walking to.
+  final V3? goal;
 
   final RoomCamera camera;
   final List<SceneItem> items;
@@ -519,608 +662,627 @@ class RoomPainter extends CustomPainter {
   final List<Particle> particles;
   final Listenable? clock;
 
-  /// Seconds since the room opened, for the slow drift of clouds and stars.
+  /// Seconds since the room opened, for flickering light and the rings.
   final double time;
 
-  static const _faces = <(V3, List<int>)>[
-    (V3(1, 0, 0), [1, 3, 7, 5]),
-    (V3(-1, 0, 0), [0, 4, 6, 2]),
-    (V3(0, 1, 0), [2, 3, 7, 6]),
-    (V3(0, -1, 0), [0, 1, 5, 4]),
-    (V3(0, 0, 1), [4, 5, 7, 6]),
-    (V3(0, 0, -1), [0, 2, 3, 1]),
-  ];
+  // The shell (floor and walls) and the furniture only change when the camera
+  // or the layout does, so the last ones are kept between frames.
+  static final _shells = <Object, ui.Picture>{};
+  static final _trees = <Object, SolidTree?>{};
 
-  Color _shaded(Color c, double n) {
-    final k = 0.52 + 0.5 * n;
-    return Color.fromARGB(
-      255,
-      (c.r * 255 * k).clamp(0, 255).round(),
-      (c.g * 255 * k).clamp(0, 255).round(),
-      (c.b * 255 * k).clamp(0, 255).round(),
-    );
+  static T _keep<T>(
+    Map<Object, T> cache,
+    int limit,
+    Object key,
+    T Function() make, [
+    void Function(T)? drop,
+  ]) {
+    if (cache.containsKey(key)) {
+      final hit = cache.remove(key) as T;
+      cache[key] = hit;
+      return hit;
+    }
+    final made = make();
+    cache[key] = made;
+    while (cache.length > limit) {
+      final old = cache.remove(cache.keys.first) as T;
+      drop?.call(old);
+    }
+    return made;
   }
 
-  /// Turns one block into its visible faces.
-  _Drawable? _box(
-    Box b,
-    V3 origin,
-    double angle,
-    Size size, {
-    bool outline = true,
-  }) {
-    final eye = camera.eye;
-    final verts = <V3>[];
-    for (var i = 0; i < 8; i++) {
-      verts.add(
-        _toWorld(
-          V3(
-            (i & 1) != 0 ? b.x1 : b.x0,
-            (i & 2) != 0 ? b.y1 : b.y0,
-            (i & 4) != 0 ? b.z1 : b.z0,
-          ),
-          origin,
-          angle,
-        ),
-      );
-    }
-    final center = _toWorld(
-      V3((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2),
-      origin,
-      angle,
-    );
-    final screen = [for (final v in verts) camera.project(v, size).at];
-    final faces = <_Face>[];
-    for (final f in _faces) {
-      final n = _toWorld(f.$1, const V3(0, 0, 0), angle);
-      final fc = (verts[f.$2[0]] + verts[f.$2[2]]) * 0.5;
-      if (n.dot(eye - fc) <= 0) continue;
-      final path = Path()
-        ..moveTo(screen[f.$2[0]].dx, screen[f.$2[0]].dy)
-        ..lineTo(screen[f.$2[1]].dx, screen[f.$2[1]].dy)
-        ..lineTo(screen[f.$2[2]].dx, screen[f.$2[2]].dy)
-        ..lineTo(screen[f.$2[3]].dx, screen[f.$2[3]].dy)
-        ..close();
-      final fill = b.glow
-          ? Color.lerp(
-              b.color,
-              Colors.white,
-              0.12 + 0.12 * math.max(0, n.dot(_light.unit)),
-            )!
-          : _shaded(b.color, math.max(0, n.dot(_light.unit)));
-      faces.add(
-        _Face(
-          path,
-          fill,
-          outline
-              ? Colors.black.withValues(alpha: dark ? 0.35 : 0.22)
-              : Colors.transparent,
-        ),
-      );
-    }
-    return _Drawable((center - eye).length, faces);
-  }
+  static Color _tone(Color c, double k) => Color.fromARGB(
+    255,
+    (c.r * 255 * k).clamp(0, 255).round(),
+    (c.g * 255 * k).clamp(0, 255).round(),
+    (c.b * 255 * k).clamp(0, 255).round(),
+  );
 
-  void _draw(Canvas canvas, _Drawable d) {
-    final stroke = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.8
-      ..strokeJoin = StrokeJoin.round;
-    for (final f in d.faces) {
-      canvas.drawPath(f.path, Paint()..color = f.fill);
-      if (f.edge.a > 0) canvas.drawPath(f.path, stroke..color = f.edge);
+  static List<Poly> _furnitureFaces(SceneItem item) {
+    final place = placeOf(item.placed, item.model);
+    final out = <Poly>[];
+    for (final b in item.model.boxes) {
+      addBox(
+        out,
+        V3(b.x0, b.y0, b.z0),
+        V3(b.x1, b.y1, b.z1),
+        b.color,
+        finish: b.glow ? Finish.glow : Finish.lit,
+        place: (p) => _toWorld(p, place.pos, place.angle),
+        bottom: item.model.wall,
+      );
     }
+    return out;
   }
 
   @override
   void paint(Canvas canvas, Size size) {
-    final eye = camera.eye;
+    if (size.isEmpty) return;
+    final cam = camera.at(size);
+    final batch = SolidBatch(
+      cam,
+      light: _light,
+      ambient: dark ? 0.62 : 0.72,
+      diffuse: dark ? 0.34 : 0.32,
+      groundShade: 0.14,
+      groundHeight: 1.4,
+    );
+
     if (bare) {
-      final sorted = [...actors]
-        ..sort((a, b) => (b.pos - eye).length.compareTo((a.pos - eye).length));
-      for (final a in sorted) {
-        _actor(canvas, size, a);
-      }
-      for (final p in particles) {
-        _particle(canvas, size, p);
-      }
+      _people(batch, cam, null, const []);
+      batch.flush(canvas);
+      _symbols(canvas, cam);
       return;
     }
-    final wallTint = Color.lerp(
-      dark ? const Color(0xFF3A3F55) : const Color(0xFFF3E6EC),
+
+    final shellKey = (
+      camera.yaw,
+      camera.pitch,
+      camera.dist,
+      camera.target.x,
+      camera.target.z,
+      size,
       accent,
-      dark ? 0.2 : 0.18,
-    )!;
-    final floorA = dark ? const Color(0xFF6B4A3A) : const Color(0xFFD9A982);
-    final floorB = dark ? const Color(0xFF5C3F31) : const Color(0xFFCB9770);
-
-    _backdrop(canvas, size);
-
-    // Floor: an 8 x 8 board of tiles, and a slab under it for thickness.
-    _draw(
-      canvas,
-      _box(
-        const Box(
-          -roomHalf - .3,
-          roomHalf + .3,
-          -.4,
-          -.001,
-          -roomHalf - .3,
-          roomHalf + .3,
-          Color(0xFF4A3426),
-        ),
-        const V3(0, 0, 0),
-        0,
-        size,
-      )!,
+      dark,
+      grid,
     );
-    for (var i = 0; i < 8; i++) {
-      for (var j = 0; j < 8; j++) {
-        final x0 = -roomHalf + i.toDouble(), z0 = -roomHalf + j.toDouble();
-        final pts = [
-          camera.project(V3(x0, 0, z0), size).at,
-          camera.project(V3(x0 + 1, 0, z0), size).at,
-          camera.project(V3(x0 + 1, 0, z0 + 1), size).at,
-          camera.project(V3(x0, 0, z0 + 1), size).at,
-        ];
-        canvas.drawPath(
-          Path()..addPolygon(pts, true),
-          Paint()..color = (i + j).isEven ? floorA : floorB,
-        );
-      }
-    }
+    canvas.drawPicture(
+      _keep(_shells, 2, shellKey, () {
+        final rec = ui.PictureRecorder();
+        final c = Canvas(rec);
+        _shell(c, size, cam);
+        return rec.endRecording();
+      }, (p) => p.dispose()),
+    );
 
-    // Walls whose inside faces the camera, so the room is always open to it.
-    final wallDefs = <(V3 normal, Box box, double angle)>[
-      (
-        const V3(0, 0, 1),
-        const Box(
-          -roomHalf - .3,
-          roomHalf + .3,
-          0,
-          wallHeight,
-          -roomHalf - .3,
-          -roomHalf,
-          Colors.white,
-        ),
-        0,
-      ),
-      (
-        const V3(0, 0, -1),
-        const Box(
-          -roomHalf - .3,
-          roomHalf + .3,
-          0,
-          wallHeight,
-          roomHalf,
-          roomHalf + .3,
-          Colors.white,
-        ),
-        0,
-      ),
-      (
-        const V3(1, 0, 0),
-        const Box(
-          -roomHalf - .3,
-          -roomHalf,
-          0,
-          wallHeight,
-          -roomHalf,
-          roomHalf,
-          Colors.white,
-        ),
-        0,
-      ),
-      (
-        const V3(-1, 0, 0),
-        const Box(
-          roomHalf,
-          roomHalf + .3,
-          0,
-          wallHeight,
-          -roomHalf,
-          roomHalf,
-          Colors.white,
-        ),
-        0,
-      ),
-    ];
-    final visibleWall = <bool>[];
-    for (final w in wallDefs) {
-      final facing =
-          w.$1.dot(eye - V3(w.$1.x * -roomHalf, 0, w.$1.z * -roomHalf)) > 0;
-      visibleWall.add(facing);
-    }
-    // Corner posts keep the culled walls readable as an open dollhouse.
-    for (var i = 0; i < wallDefs.length; i++) {
-      if (!visibleWall[i]) continue;
-      final w = wallDefs[i];
-      final d = _box(
-        Box(w.$2.x0, w.$2.x1, w.$2.y0, w.$2.y1, w.$2.z0, w.$2.z1, wallTint),
-        const V3(0, 0, 0),
-        0,
-        size,
-      );
-      if (d != null) _draw(canvas, d);
-      // Skirting board on the inside.
-      final n = w.$1;
-      final sk = Box(
-        n.x != 0 ? (n.x > 0 ? -roomHalf : roomHalf - .08) : -roomHalf,
-        n.x != 0 ? (n.x > 0 ? -roomHalf + .08 : roomHalf) : roomHalf,
-        0,
-        .3,
-        n.z != 0 ? (n.z > 0 ? -roomHalf : roomHalf - .08) : -roomHalf,
-        n.z != 0 ? (n.z > 0 ? -roomHalf + .08 : roomHalf) : roomHalf,
-        Colors.white,
-      );
-      final s = _box(sk, const V3(0, 0, 0), 0, size);
-      if (s != null) _draw(canvas, s);
-    }
-
-    // Rugs first, then everything else far to near.
-    final flat = <_Drawable>[];
-    final standing = <_Drawable>[];
-    final labels = <(_Drawable, int)>[];
-    for (final item in items) {
-      final model = item.model;
-      final place = placeOf(item.placed, model);
-      if (model.wall) {
-        // Skip a wall piece whose wall is turned away.
-        final n = _wallNormal(place.angle);
-        final wallPoint = place.pos;
-        if (n.dot(eye - wallPoint) <= 0) continue;
-      }
-      for (final b in model.boxes) {
-        final d = _box(b, place.pos, place.angle, size);
-        if (d == null || d.faces.isEmpty) continue;
-        (model.flat ? flat : standing).add(d);
-      }
-    }
-    for (final d in flat) {
-      _draw(canvas, d);
-    }
-
-    // Selection ring on the floor.
-    if (selectedId != null) {
-      for (final item in items) {
-        if (item.placed.id != selectedId) continue;
-        final place = placeOf(item.placed, item.model);
-        final r = item.model.radius + .2;
-        final pts = <Offset>[];
-        for (var i = 0; i < 28; i++) {
-          final a = i / 28 * math.pi * 2;
-          final h = item.model.wall ? 0.0 : 0.02;
-          pts.add(
-            camera
-                .project(
-                  V3(
-                    place.pos.x + math.cos(a) * r,
-                    h,
-                    place.pos.z + math.sin(a) * r,
-                  ),
-                  size,
-                )
-                .at,
-          );
+    // Rugs lie flat, then shadows and pools of light fall over them.
+    final standing = <SceneItem>[];
+    SceneItem? held;
+    for (final i in items) {
+      if (i.model.flat) {
+        for (final q in _furnitureFaces(i)) {
+          if (q.facing(cam.eye)) batch.add(q);
         }
-        canvas.drawPath(
-          Path()..addPolygon(pts, true),
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 3
-            ..color = accent,
-        );
+      } else if (i.placed.id == selectedId) {
+        held = i;
+      } else {
+        standing.add(i);
       }
     }
-
-    // Depth-sorted pass: furniture blocks and the two characters together.
-    final entries = <({double depth, void Function() draw})>[];
-    for (final d in standing) {
-      entries.add((depth: d.depth, draw: () => _draw(canvas, d)));
+    for (final i in [...standing, ?held]) {
+      if (!i.model.wall) _shadowOf(batch, i);
     }
     for (final a in actors) {
-      entries.add((
-        depth: (a.pos + const V3(0, 1.1, 0) - eye).length,
-        draw: () => _actor(canvas, size, a),
-      ));
-    }
-    entries.sort((a, b) => b.depth.compareTo(a.depth));
-    for (final e in entries) {
-      e.draw();
-    }
-    labels.clear();
-
-    for (final p in particles) {
-      _particle(canvas, size, p);
-    }
-  }
-
-  V3 _wallNormal(double angle) => V3(math.sin(angle), 0, math.cos(angle));
-
-  void _actor(Canvas canvas, Size size, Actor a) {
-    final foot = camera.project(a.pos, size);
-    const charHeight = 2.7;
-    final f = camera.focal(size) / math.max(0.2, foot.depth);
-    final boxH = f * charHeight * (6.9 / 5.4);
-    final bottom = foot.at.dy + boxH * (0.6 / 6.9);
-    // Contact shadow.
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(foot.at.dx, foot.at.dy + 2),
-        width: f * 1.2,
-        height: f * 0.38,
-      ),
-      Paint()..color = Colors.black.withValues(alpha: dark ? 0.45 : 0.22),
-    );
-    canvas.save();
-    canvas.translate(foot.at.dx - boxH / 2, bottom - boxH);
-    BlockyCharacterPainter(
-      config: a.config,
-      yaw: a.facing - camera.yaw,
-      pitch: (camera.pitch * 0.55).clamp(0.0, 0.7),
-      arms: a.arms,
-      jump: a.jump,
-      tilt: a.tilt,
-      mouth: a.mouth,
-      swing: a.swing,
-      armsForward: a.reach,
-      sit: a.sit,
-      footPop: a.foot,
-      drop: a.sit * 1.5,
-      shadow: false,
-    ).paint(canvas, Size(boxH, boxH));
-    canvas.restore();
-    if (a.asleep) {
-      final tp = TextPainter(
-        text: TextSpan(
-          text: 'z z z',
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.85),
-            fontWeight: FontWeight.w800,
-            fontSize: math.max(12, f * 0.32),
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      tp.paint(
-        canvas,
-        Offset(foot.at.dx - tp.width / 2, bottom - boxH - tp.height),
+      final k = (1 - 0.5 * a.jump).clamp(0.3, 1.0);
+      if (a.pos.y > 0.2) continue;
+      batch.spot(
+        V3(a.pos.x, 0.1, a.pos.z),
+        0.85 * k,
+        0.62 * k,
+        Colors.black.withValues(alpha: (dark ? 0.42 : 0.24) * k),
       );
     }
-  }
 
-  void _particle(Canvas canvas, Size size, Particle p) {
-    final s = camera.project(p.pos + V3(0, p.life * 1.4, 0), size);
-    final k = camera.focal(size) / math.max(0.2, s.depth);
-    final alpha = (1 - p.life).clamp(0.0, 1.0);
-    final r = k * (0.16 + 0.1 * math.sin(p.life * math.pi));
-    final c = s.at;
-    switch (p.kind) {
-      case 'star':
-        final path = Path();
-        for (var i = 0; i < 10; i++) {
-          final rad = i.isEven ? r * 1.1 : r * 0.5;
-          final a = -math.pi / 2 + i * math.pi / 5;
-          final pt = Offset(c.dx + math.cos(a) * rad, c.dy + math.sin(a) * rad);
-          i == 0 ? path.moveTo(pt.dx, pt.dy) : path.lineTo(pt.dx, pt.dy);
-        }
-        canvas.drawPath(
-          path..close(),
-          Paint()..color = const Color(0xFFFFC857).withValues(alpha: alpha),
-        );
-      case 'note':
-        final paint = Paint()
-          ..color = const Color(0xFF6CCBFF).withValues(alpha: alpha);
-        canvas.drawCircle(c, r * 0.6, paint);
-        canvas.drawRect(
-          Rect.fromLTWH(c.dx + r * 0.4, c.dy - r * 1.6, r * 0.22, r * 1.6),
-          paint,
-        );
-      default:
-        final path = Path()
-          ..moveTo(c.dx, c.dy + r * 0.9)
-          ..cubicTo(
-            c.dx - r * 1.6,
-            c.dy - r * 0.1,
-            c.dx - r * 0.8,
-            c.dy - r * 1.2,
-            c.dx,
-            c.dy - r * 0.4,
-          )
-          ..cubicTo(
-            c.dx + r * 0.8,
-            c.dy - r * 1.2,
-            c.dx + r * 1.6,
-            c.dy - r * 0.1,
-            c.dx,
-            c.dy + r * 0.9,
-          )
-          ..close();
-        canvas.drawPath(
-          path,
-          Paint()..color = const Color(0xFFFF5C84).withValues(alpha: alpha),
-        );
+    final chosen = held;
+    if (chosen != null) {
+      final p = placeOf(chosen.placed, chosen.model).pos;
+      _ring(batch, p, chosen.model.radius + 0.25, 0.09, 0.95);
     }
-  }
+    final to = goal;
+    if (to != null) {
+      final beat = (time * 1.4) % 1.0;
+      _ring(batch, to, 0.16 + 0.3 * beat, 0.06, 1 - beat);
+      batch.spot(V3(to.x, 0.11, to.z), 0.12, 0.12, accent, core: 0.9);
+    }
 
-  /// The world around the little house, painted edge to edge so a wide screen
-  /// never shows empty space: sky, drifting clouds or stars, hills, trees and
-  /// a lawn, with a soft shadow under the room.
-  void _backdrop(Canvas canvas, Size size) {
-    final w = size.width, h = size.height;
+    // The still furniture is one tree; whatever moves is threaded through it.
+    var mask = 0;
+    for (var i = 0; i < 4; i++) {
+      if (_walls[i].seen(cam.eye) > 0.5) mask |= 1 << i;
+    }
+    bool hidden(SceneItem i) {
+      if (!i.model.wall) return false;
+      final p = placeOf(i.placed, i.model);
+      final n = V3(math.sin(p.angle), 0, math.cos(p.angle));
+      final w = _walls.indexWhere((w) => (w.normal - n).length < 0.1);
+      return mask & (1 << w) == 0;
+    }
+
+    final key = [
+      mask,
+      for (final i in standing)
+        '${i.placed.id},${i.placed.x},${i.placed.y},${i.placed.r}',
+    ].join(';');
+    final tree = _keep(
+      _trees,
+      4,
+      key,
+      () => SolidTree.build([
+        for (final i in standing)
+          if (!hidden(i)) ..._furnitureFaces(i),
+      ]),
+    );
+    _people(batch, cam, tree, [
+      if (held != null && !hidden(held)) ..._furnitureFaces(held),
+    ]);
+    batch.flush(canvas);
+
+    _glow(canvas, cam);
+    _asleep(canvas, cam);
+    _symbols(canvas, cam);
+
+    // Darker toward the edges, so the eye rests on the two of you.
     final rect = Offset.zero & size;
-    final horizon = h * 0.62;
-
-    // Sky.
     canvas.drawRect(
       rect,
       Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: dark
-              ? const [Color(0xFF0F1330), Color(0xFF2A2650), Color(0xFF4A3B63)]
-              : const [Color(0xFF9FD8F5), Color(0xFFD7EEFB), Color(0xFFFDE9F0)],
-          stops: const [0, 0.6, 1],
-        ).createShader(Rect.fromLTWH(0, 0, w, horizon + 4)),
+        ..shader = RadialGradient(
+          radius: 0.95,
+          colors: [
+            const Color(0x00140A1E),
+            Color.fromRGBO(20, 10, 30, dark ? 0.5 : 0.2),
+          ],
+          stops: const [0.55, 1],
+        ).createShader(rect),
     );
+  }
 
-    if (dark) {
-      // Twinkling stars at fixed places, and a moon.
-      final r = math.Random(7);
-      for (var i = 0; i < 70; i++) {
-        final x = r.nextDouble() * w, y = r.nextDouble() * horizon * 0.85;
-        final tw = 0.5 + 0.5 * math.sin(time * (1 + r.nextDouble() * 2) + i);
-        canvas.drawCircle(
-          Offset(x, y),
-          0.7 + r.nextDouble() * 1.2,
-          Paint()..color = Colors.white.withValues(alpha: 0.25 + 0.6 * tw),
-        );
-      }
-      canvas.drawCircle(
-        Offset(w * 0.86, h * 0.17),
-        h * 0.07,
-        Paint()..color = const Color(0xFFFFF4D6),
-      );
-      canvas.drawCircle(
-        Offset(w * 0.86 + h * 0.025, h * 0.17 - h * 0.01),
-        h * 0.065,
-        Paint()..color = const Color(0xFF1B1F3F),
-      );
-    } else {
-      // Sun and clouds drifting across.
-      canvas.drawCircle(
-        Offset(w * 0.14, h * 0.2),
-        h * 0.075,
-        Paint()..color = const Color(0xFFFFE9A8),
-      );
-      for (var i = 0; i < 5; i++) {
-        final speed = 6.0 + i * 2.5;
-        final x = ((i * w * 0.31 + time * speed) % (w + 240)) - 120;
-        final y = h * (0.1 + (i % 3) * 0.1);
-        final cloud = Paint()..color = Colors.white.withValues(alpha: 0.85);
-        final u = h * 0.045;
-        canvas.drawOval(
-          Rect.fromCenter(
-            center: Offset(x, y),
-            width: u * 4.2,
-            height: u * 1.5,
-          ),
-          cloud,
-        );
-        canvas.drawOval(
-          Rect.fromCenter(
-            center: Offset(x - u, y - u * 0.5),
-            width: u * 2.2,
-            height: u * 1.6,
-          ),
-          cloud,
-        );
-        canvas.drawOval(
-          Rect.fromCenter(
-            center: Offset(x + u * 0.9, y - u * 0.6),
-            width: u * 2.4,
-            height: u * 1.8,
-          ),
-          cloud,
+  void _people(
+    SolidBatch batch,
+    SolidCamera cam,
+    SolidTree? tree,
+    List<Poly> held,
+  ) {
+    SolidTree.visit(tree, cam.eye, batch.add, [
+      for (final q in held)
+        if (q.facing(cam.eye)) q,
+      for (final a in actors) ...a.faces(cam.eye),
+    ]);
+  }
+
+  /// A soft shadow where a piece meets the floor.
+  void _shadowOf(SolidBatch batch, SceneItem item) {
+    var x0 = 9.0, x1 = -9.0, z0 = 9.0, z1 = -9.0;
+    for (final b in item.model.boxes) {
+      if (b.y0 > 0.5) continue;
+      x0 = math.min(x0, b.x0);
+      x1 = math.max(x1, b.x1);
+      z0 = math.min(z0, b.z0);
+      z1 = math.max(z1, b.z1);
+    }
+    if (x1 < x0) return;
+    final place = placeOf(item.placed, item.model);
+    final ink = Colors.black.withValues(alpha: dark ? 0.4 : 0.22).toARGB32();
+    const clear = 0x00000000;
+    V3 at(double x, double z) =>
+        _toWorld(V3(x, 0.1, z), place.pos, place.angle);
+    const s = 0.42;
+    final xs = [x0 - s, x0 + .04, x1 - .04, x1 + s];
+    final zs = [z0 - s, z0 + .04, z1 - .04, z1 + s];
+    int c(int i, int j) =>
+        (i == 1 || i == 2) && (j == 1 || j == 2) ? ink : clear;
+    for (var i = 0; i < 3; i++) {
+      for (var j = 0; j < 3; j++) {
+        // Corners split along the diagonal that keeps them round.
+        final pts = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)];
+        final start = math.max(0, pts.indexWhere((p) => c(p.$1, p.$2) != 0));
+        final o = [for (var k = 0; k < 4; k++) pts[(start + k) % 4]];
+        batch.patch(
+          [for (final p in o) at(xs[p.$1], zs[p.$2])],
+          [for (final p in o) c(p.$1, p.$2)],
         );
       }
     }
+  }
 
-    // Two rows of hills.
-    Path hills(double base, double amp, double phase) {
-      final p = Path()..moveTo(0, h);
-      for (var x = 0.0; x <= w + 8; x += 8) {
-        p.lineTo(
-          x,
-          base -
-              amp * (0.5 + 0.5 * math.sin(x / w * 6.0 + phase)) -
-              amp * 0.4 * math.sin(x / w * 13.0 + phase * 2),
-        );
+  void _ring(SolidBatch batch, V3 c, double r, double w, double alpha) {
+    final col = accent.withValues(alpha: alpha.clamp(0.0, 1.0)).toARGB32();
+    V3 at(int i, double k) {
+      final a = i / 36 * math.pi * 2;
+      return V3(c.x + math.cos(a) * k, 0.11, c.z + math.sin(a) * k);
+    }
+
+    for (var i = 0; i < 36; i++) {
+      batch.patch(
+        [at(i, r), at(i, r + w), at(i + 1, r + w), at(i + 1, r)],
+        [col, col, col, col],
+      );
+    }
+  }
+
+  /// Warm light around lamps, candles and the fire, breathing a little.
+  void _glow(Canvas canvas, SolidCamera cam) {
+    for (final i in items) {
+      Box? lamp;
+      for (final b in i.model.boxes) {
+        if (b.glow) lamp ??= b;
       }
-      return p
-        ..lineTo(w, h)
-        ..close();
-    }
-
-    canvas.drawPath(
-      hills(horizon - h * 0.02, h * 0.12, 1.0),
-      Paint()..color = dark ? const Color(0xFF2B3A55) : const Color(0xFFB9DDB4),
-    );
-    canvas.drawPath(
-      hills(horizon + h * 0.03, h * 0.08, 3.2),
-      Paint()..color = dark ? const Color(0xFF233247) : const Color(0xFF9CD097),
-    );
-
-    // Lawn.
-    canvas.drawRect(
-      Rect.fromLTRB(0, horizon + h * 0.05, w, h),
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: dark
-              ? const [Color(0xFF1E2E3A), Color(0xFF121B22)]
-              : const [Color(0xFF8CC684), Color(0xFF6FB06B)],
-        ).createShader(Rect.fromLTRB(0, horizon, w, h)),
-    );
-
-    // Trees and bushes on both sides, so the edges are never bare.
-    void tree(double x, double base, double s, double sway) {
-      canvas.drawRect(
-        Rect.fromLTWH(x - s * 0.07, base - s * 0.5, s * 0.14, s * 0.5),
-        Paint()..color = const Color(0xFF6B4A3A),
-      );
-      final crown = Paint()
-        ..color = dark ? const Color(0xFF2F6B55) : const Color(0xFF4FA36B);
-      final top = Paint()
-        ..color = dark ? const Color(0xFF3A8066) : const Color(0xFF63BC80);
-      final dx = math.sin(time * 0.9 + x) * s * 0.02 * sway;
-      canvas.drawCircle(Offset(x + dx, base - s * 0.72), s * 0.34, crown);
-      canvas.drawCircle(
-        Offset(x - s * 0.18 + dx, base - s * 0.58),
-        s * 0.24,
-        crown,
-      );
-      canvas.drawCircle(
-        Offset(x + s * 0.2 + dx, base - s * 0.6),
-        s * 0.24,
-        crown,
-      );
-      canvas.drawCircle(Offset(x + dx * 1.4, base - s * 0.84), s * 0.2, top);
-    }
-
-    final u = h * 0.5;
-    for (final f in const [0.04, 0.13, 0.22]) {
-      tree(w * f, horizon + h * 0.2 + f * h * 0.3, u * (0.9 - f), 1);
-      tree(w * (1 - f), horizon + h * 0.2 + f * h * 0.3, u * (0.9 - f), 1);
-    }
-    for (final f in const [0.08, 0.17, 0.83, 0.92]) {
-      final bx = w * f, by = h * 0.93;
-      canvas.drawOval(
-        Rect.fromCenter(
-          center: Offset(bx, by),
-          width: h * 0.22,
-          height: h * 0.1,
+      if (lamp == null) continue;
+      final place = placeOf(i.placed, i.model);
+      if (i.model.wall) {
+        final n = V3(math.sin(place.angle), 0, math.cos(place.angle));
+        if (n.dot(cam.eye - place.pos) < 1) continue;
+      }
+      final p = _toWorld(
+        V3(
+          (lamp.x0 + lamp.x1) / 2,
+          (lamp.y0 + lamp.y1) / 2,
+          (lamp.z0 + lamp.z1) / 2,
         ),
+        place.pos,
+        place.angle,
+      );
+      final depth = cam.depthOf(p);
+      if (depth < 1) continue;
+      final flicker = 1 + 0.06 * math.sin(time * 5.1 + p.x * 3);
+      final r = cam.focal / depth * 1.7 * flicker;
+      final at = cam.project(p);
+      canvas.drawCircle(
+        at,
+        r,
         Paint()
-          ..color = dark ? const Color(0xFF2A5A48) : const Color(0xFF58AE76),
+          ..blendMode = BlendMode.plus
+          ..shader = RadialGradient(
+            colors: [
+              lamp.color.withValues(alpha: dark ? 0.26 : 0.1),
+              lamp.color.withValues(alpha: 0),
+            ],
+          ).createShader(Rect.fromCircle(center: at, radius: r)),
+      );
+    }
+  }
+
+  // ---- floor and walls ---------------------------------------------------
+
+  /// How far floor and walls carry on past the room on its open sides, so the
+  /// home fills the screen and no edge ever shows.
+  static const _far = 30.0;
+
+  void _shell(Canvas canvas, Size size, SolidCamera cam) {
+    final decor = _Decor(accent, dark);
+    final batch = SolidBatch(cam, light: _light);
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = _tone(decor.paper, 0.6),
+    );
+    final seen = [for (final w in _walls) w.seen(cam.eye)];
+    _floor(batch, decor, seen);
+
+    // Fading walls go over the ones behind them.
+    final order = [0, 1, 2, 3]..sort((a, b) => seen[b].compareTo(seen[a]));
+    for (final i in order) {
+      if (seen[i] <= 0.01) continue;
+      double end(int other) =>
+          seen[i] >= 0.999 && seen[other] < 0.999 ? _far : roomHalf;
+      _wall(
+        batch,
+        decor,
+        _walls[i],
+        // Along the wall, its start meets the next wall round and its end the
+        // one before (see [_walls]).
+        -end((i + 1) % 4),
+        end((i + 3) % 4),
+        seen[i],
+      );
+    }
+    batch.flush(canvas);
+  }
+
+  /// How bright the floor is at a spot: a warm pool in the middle, dimmer far
+  /// away and right against the walls.
+  double _floorLight(double x, double z, List<double> seen) {
+    final d = math.sqrt(x * x + z * z);
+    var k = 1.07 - 0.012 * d * d / 4;
+    if (d > 7) k -= (d - 7) * 0.03;
+    void near(double gap, double wall) {
+      if (gap < 1.1) k *= 1 - 0.2 * wall * (1 - math.max(0, gap) / 1.1);
+    }
+
+    near(z + roomHalf, seen[0]);
+    near(x + roomHalf, seen[1]);
+    near(roomHalf - z, seen[2]);
+    near(roomHalf - x, seen[3]);
+    return k.clamp(0.42, 1.1);
+  }
+
+  void _floor(SolidBatch batch, _Decor decor, List<double> seen) {
+    double reach(int w) => seen[w] >= 0.999 ? roomHalf : _far;
+    final x0 = -reach(1), x1 = reach(3), z0 = -reach(0), z1 = reach(2);
+    const board = 0.5;
+    var row = 0;
+    for (var z = z0; z < z1 - 1e-6; z += board, row++) {
+      // Boards start at staggered places, like a real floor.
+      final n = (z / board).round();
+      var x = x0;
+      var col = 0;
+      final shift = ((n * 7) % 5) * 0.62;
+      while (x < x1 - 1e-6) {
+        final next = math.min(x1, col == 0 ? x0 + 1.0 + shift : x + 3.1);
+        final wood =
+            decor.woods[(n * 5 + col * 3 + (n ~/ 3)) % 3 == 0
+                ? 0
+                : (n + col * 2) % 3];
+        // Split long boards so the light falls smoothly along them.
+        for (var a = x; a < next - 1e-6; a += 1.05) {
+          final b = math.min(next, a + 1.05);
+          int c(double u, double v) =>
+              _tone(wood, _floorLight(u, v, seen)).toARGB32();
+          batch.patch(
+            [
+              V3(a, 0, z),
+              V3(b, 0, z),
+              V3(b, 0, z + board),
+              V3(a, 0, z + board),
+            ],
+            [c(a, z), c(b, z), c(b, z + board), c(a, z + board)],
+          );
+        }
+        final gap = _tone(wood, 0.72 * _floorLight(next, z, seen)).toARGB32();
+        final g = [gap, gap, gap, gap];
+        batch.patch([
+          V3(next - .02, 0, z),
+          V3(next, 0, z),
+          V3(next, 0, z + board),
+          V3(next - .02, 0, z + board),
+        ], g);
+        batch.patch([
+          V3(x, 0, z),
+          V3(next, 0, z),
+          V3(next, 0, z + .022),
+          V3(x, 0, z + .022),
+        ], g);
+        x = next;
+        col++;
+      }
+    }
+
+    // Daylight (or moonlight) from the big windows, lying across the boards.
+    final sun = (dark ? const Color(0xFFA9C2FF) : const Color(0xFFFFF3C9))
+        .withValues(alpha: dark ? 0.1 : 0.3)
+        .toARGB32();
+    final fade = Color(sun).withValues(alpha: 0).toARGB32();
+    for (final o in [-2.4, -0.2]) {
+      batch.patch(
+        [
+          V3(o, 0.004, -1.7),
+          V3(o + 1.7, 0.004, -1.7),
+          V3(o + 3.1, 0.004, 2.2),
+          V3(o + 1.4, 0.004, 2.2),
+        ],
+        [sun, sun, fade, fade],
       );
     }
 
-    // A soft shadow under the room.
-    final c = camera.project(const V3(0, -0.4, 0), size).at;
-    final rw = camera.focal(size) / math.max(0.2, camera.dist) * roomHalf * 2.4;
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: c.translate(0, rw * 0.12),
-        width: rw * 1.5,
-        height: rw * 0.5,
-      ),
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.22)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18),
-    );
+    if (grid) {
+      final line = accent.withValues(alpha: 0.35).toARGB32();
+      final l = [line, line, line, line];
+      for (var i = 0; i <= 8; i++) {
+        final v = -3.55 + i * 7.1 / 8;
+        batch.patch([
+          V3(v - .012, .008, -3.55),
+          V3(v + .012, .008, -3.55),
+          V3(v + .012, .008, 3.55),
+          V3(v - .012, .008, 3.55),
+        ], l);
+        batch.patch([
+          V3(-3.55, .008, v - .012),
+          V3(-3.55, .008, v + .012),
+          V3(3.55, .008, v + .012),
+          V3(3.55, .008, v - .012),
+        ], l);
+      }
+    }
+  }
+
+  void _wall(
+    SolidBatch batch,
+    _Decor decor,
+    _Wall w,
+    double from,
+    double to,
+    double alpha,
+  ) {
+    // Side walls catch a little less light than the one facing the window.
+    final side = 0.93 + 0.1 * w.normal.dot(_light.unit);
+    double light(double u, double y) {
+      var k = side;
+      if (from == -roomHalf) k *= 1 - 0.16 * math.max(0, 1 - (u - from) / 1.3);
+      if (to == roomHalf) k *= 1 - 0.16 * math.max(0, 1 - (to - u) / 1.3);
+      k *= 1 - 0.1 * math.max(0, 1 - y / 0.9);
+      if (y > 4) k *= math.max(0.5, 1 - (y - 4) * 0.07);
+      final far = math.max(0, u.abs() - 6);
+      return k * math.max(0.6, 1 - far * 0.03);
+    }
+
+    void area(
+      double u0,
+      double u1,
+      double y0,
+      double y1,
+      Color c, [
+      double o = 0,
+    ]) {
+      int at(double u, double y) =>
+          _tone(c, light(u, y)).withValues(alpha: alpha).toARGB32();
+      for (var u = u0; u < u1 - 1e-6;) {
+        final v = math.min(u1, u + (u.abs() < 6 ? 1.0 : 3.0));
+        batch.patch(
+          [w.at(u, y0, o), w.at(v, y0, o), w.at(v, y1, o), w.at(u, y1, o)],
+          [at(u, y0), at(v, y0), at(v, y1), at(u, y1)],
+        );
+        u = v;
+      }
+    }
+
+    // Wallpaper with a quiet wide stripe, plain above the picture rail.
+    area(from, to, 1.2, 2.6, decor.paper);
+    area(from, to, 2.6, 4.0, decor.paper);
+    final stripe = Color.lerp(decor.paper, decor.trim, dark ? 0.07 : 0.3)!;
+    for (var u = (from / 0.8).ceil() * 0.8; u < to - 0.4; u += 0.8) {
+      area(u + 0.05, u + 0.4, 1.2, 4.0, stripe);
+    }
+    area(from, to, 4.12, 6.5, Color.lerp(decor.paper, decor.trim, 0.25)!);
+    area(from, to, 6.5, 16, Color.lerp(decor.paper, decor.trim, 0.25)!);
+    area(from, to, 4.0, 4.12, decor.trim);
+
+    // Wainscot: framed panels, a rail and a skirting board.
+    area(from, to, 0.24, 1.1, decor.panel);
+    final groove = _tone(decor.panel, 0.86), lip = _tone(decor.panel, 1.05);
+    for (var u = (from / 1.0).ceil() * 1.0; u < to - 0.9; u += 1.0) {
+      area(u + .12, u + .88, .36, .98, groove);
+      area(u + .15, u + .88, .36, .95, lip);
+      area(u + .15, u + .85, .39, .95, _tone(decor.panel, 0.98));
+    }
+    area(from, to, 1.1, 1.2, decor.trim);
+    area(from, to, 1.075, 1.1, _tone(decor.panel, 0.8));
+    area(from, to, 0, 0.24, decor.trim);
+    area(from, to, 0.225, 0.24, _tone(decor.trim, 0.82));
+
+    // A tall curtained window on the stretch beyond the room.
+    void window(double u0) {
+      final u1 = u0 + 2.6;
+      area(u0 - .12, u1 + .12, 1.2, 3.85, decor.trim);
+      final top = dark ? const Color(0xFF16204A) : const Color(0xFF9ED7F7);
+      final low = dark ? const Color(0xFF4A3F78) : const Color(0xFFFFF1DC);
+      batch.patch(
+        [w.at(u0, 1.32), w.at(u1, 1.32), w.at(u1, 3.72), w.at(u0, 3.72)],
+        [
+          low.withValues(alpha: alpha).toARGB32(),
+          low.withValues(alpha: alpha).toARGB32(),
+          top.withValues(alpha: alpha).toARGB32(),
+          top.withValues(alpha: alpha).toARGB32(),
+        ],
+      );
+      area((u0 + u1) / 2 - .05, (u0 + u1) / 2 + .05, 1.32, 3.72, decor.trim);
+      area(u0, u1, 2.75, 2.84, decor.trim);
+      final cloth = Color.lerp(accent, decor.panel, dark ? 0.35 : 0.6)!;
+      for (final s in [u0 - .45, u1 - .3]) {
+        for (var i = 0; i < 5; i++) {
+          area(
+            s + i * .15,
+            s + i * .15 + .15,
+            .3,
+            3.95,
+            _tone(cloth, i.isEven ? 0.92 : 0.8),
+            .05,
+          );
+        }
+      }
+      area(u0 - .6, u1 + .6, 3.93, 4.0, const Color(0xFF8A5A34), .06);
+    }
+
+    if (to > 9) window(5.2);
+    if (from < -9) window(-7.8);
+  }
+
+  // ---- floating things ---------------------------------------------------
+
+  void _asleep(Canvas canvas, SolidCamera cam) {
+    for (final a in actors) {
+      if (!a.asleep) continue;
+      for (var i = 0; i < 3; i++) {
+        final life = (time * 0.35 + i / 3) % 1.0;
+        final p = a.pos + V3(0.35 + life * 0.35, 2.6 + life * 0.9, 0);
+        final size = cam.focal / math.max(1, cam.depthOf(p)) * 0.24;
+        final tp = TextPainter(
+          text: TextSpan(
+            text: 'z',
+            style: TextStyle(
+              fontFamily: 'Bricolage',
+              color: (dark ? Colors.white : const Color(0xFF4A3B63)).withValues(
+                alpha: math.sin(life * math.pi) * 0.9,
+              ),
+              fontWeight: FontWeight.w800,
+              fontSize: size * (0.8 + life * 0.6),
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        tp.paint(canvas, cam.project(p) - Offset(tp.width / 2, tp.height));
+      }
+    }
+  }
+
+  void _symbols(Canvas canvas, SolidCamera cam) {
+    for (final p in particles) {
+      final sway = math.sin(p.life * 5 + p.pos.x * 7) * 0.12;
+      final at = p.pos + V3(sway, p.life * 1.3, 0);
+      final k = cam.focal / math.max(0.2, cam.depthOf(at));
+      // Pops up quickly, floats, then fades.
+      final grow = Curves.easeOutBack.transform((p.life * 5).clamp(0.0, 1.0));
+      final alpha = (1 - math.max(0, p.life - 0.45) / 0.55).clamp(0.0, 1.0);
+      final r = k * 0.17 * grow;
+      if (r <= 0) continue;
+      canvas.save();
+      final c = cam.project(at);
+      canvas.translate(c.dx, c.dy);
+      canvas.rotate(sway * 1.6);
+      switch (p.kind) {
+        case 'star':
+          final path = Path();
+          for (var i = 0; i < 10; i++) {
+            final rad = i.isEven ? r * 1.1 : r * 0.5;
+            final a = -math.pi / 2 + i * math.pi / 5;
+            final pt = Offset(math.cos(a) * rad, math.sin(a) * rad);
+            i == 0 ? path.moveTo(pt.dx, pt.dy) : path.lineTo(pt.dx, pt.dy);
+          }
+          canvas.drawPath(
+            path..close(),
+            Paint()..color = const Color(0xFFFFC857).withValues(alpha: alpha),
+          );
+        case 'note':
+          final paint = Paint()
+            ..color = const Color(0xFF6CCBFF).withValues(alpha: alpha);
+          canvas.drawOval(
+            Rect.fromCenter(center: Offset.zero, width: r * 1.3, height: r),
+            paint,
+          );
+          canvas.drawRect(
+            Rect.fromLTWH(r * 0.45, -r * 1.8, r * 0.2, r * 1.8),
+            paint,
+          );
+          canvas.drawRect(
+            Rect.fromLTWH(r * 0.45, -r * 1.8, r * 0.7, r * 0.3),
+            paint,
+          );
+        default:
+          final path = Path()
+            ..moveTo(0, r * 0.9)
+            ..cubicTo(-r * 1.7, -r * 0.1, -r * 0.9, -r * 1.3, 0, -r * 0.35)
+            ..cubicTo(r * 0.9, -r * 1.3, r * 1.7, -r * 0.1, 0, r * 0.9)
+            ..close();
+          canvas.drawPath(
+            path,
+            Paint()..color = const Color(0xFFFF5C84).withValues(alpha: alpha),
+          );
+          canvas.drawCircle(
+            Offset(-r * 0.42, -r * 0.42),
+            r * 0.15,
+            Paint()..color = Colors.white.withValues(alpha: alpha * 0.7),
+          );
+      }
+      canvas.restore();
+    }
   }
 
   @override

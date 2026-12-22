@@ -46,7 +46,7 @@ class SubScreen extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(24, 4, 24, 12),
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
             child: Semantics(
               header: true,
               child: Text(
@@ -55,10 +55,10 @@ class SubScreen extends StatelessWidget {
               ),
             ),
           ),
-          for (final c in children)
-            padding && c is! SectionLabel && c is! InfoRow
+          for (final c in _grouped(children))
+            padding && c is! SectionLabel && c is! RowGroup
                 ? Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: c,
                   )
                 : c,
@@ -66,6 +66,27 @@ class SubScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Puts rows that follow each other into one block.
+List<Widget> _grouped(List<Widget> all) {
+  final out = <Widget>[];
+  var run = <Widget>[];
+  void close() {
+    if (run.isNotEmpty) out.add(RowGroup(children: run));
+    run = [];
+  }
+
+  for (final w in all) {
+    if (w is InfoRow) {
+      run.add(w);
+    } else {
+      close();
+      out.add(w);
+    }
+  }
+  close();
+  return out;
 }
 
 void showSnack(BuildContext context, String message) {

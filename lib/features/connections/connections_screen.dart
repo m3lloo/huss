@@ -7,7 +7,9 @@ import '../../app/router.dart';
 import '../../app/session.dart';
 import '../../core/motion/motion.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/block.dart';
 import '../../core/widgets/blocky_character.dart';
+import '../../core/widgets/scene.dart';
 import '../../core/widgets/states.dart';
 import '../../core/widgets/offline_banner.dart';
 import '../../core/widgets/presence.dart';
@@ -73,7 +75,7 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen> {
           ],
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 4),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
           child: SegmentedPills<int>(
             value: _mode,
             onChanged: (v) => setState(() => _mode = v),
@@ -89,6 +91,7 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen> {
         ),
         Expanded(
           child: AnimatedSwitcher(
+            transitionBuilder: fadeSwitch,
             duration: Motion.base,
             switchInCurve: Motion.curve,
             child: _mode == 0
@@ -196,7 +199,7 @@ class _AddSomeoneTabState extends ConsumerState<_AddSomeoneTab> {
     final valid = _controller.text.length == 6;
     final me = ref.watch(sessionProvider).profile;
     return ListView(
-      padding: EdgeInsets.fromLTRB(24, 20, 24, navClearance(context)),
+      padding: EdgeInsets.fromLTRB(20, 20, 20, navClearance(context)),
       children: [
         Text('Enter their HUSS code', style: displayStyle(24)),
         const SizedBox(height: 4),
@@ -288,12 +291,21 @@ class _AddSomeoneTabState extends ConsumerState<_AddSomeoneTab> {
               padding: const EdgeInsets.only(top: 24),
               child: Column(
                 children: [
-                  IdleBlockyCharacter(
-                    height: 170,
-                    config: _found!.avatar,
-                    interactive: true,
+                  SizedBox(
+                    height: 220,
+                    width: double.infinity,
+                    child: Scene(
+                      child: Align(
+                        alignment: const Alignment(0, 0.8),
+                        child: IdleBlockyCharacter(
+                          height: 190,
+                          config: _found!.avatar,
+                          interactive: true,
+                        ),
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 14),
                   Text(_found!.displayName, style: displayStyle(26)),
                   Text(
                     '@${_found!.username}',
@@ -321,29 +333,40 @@ class _AddSomeoneTabState extends ConsumerState<_AddSomeoneTab> {
           ),
         if (me != null) ...[
           const SizedBox(height: 32),
-          Divider(color: AppColors.border),
-          const SizedBox(height: 20),
-          Text(
-            'YOUR CODE',
-            style: TextStyle(
-              color: AppColors.textMuted,
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.4,
+          BlockCard(
+            color: AppColors.accent,
+            padding: const EdgeInsets.all(20),
+            child: SizedBox(
+              width: double.infinity,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Your code',
+                    style: TextStyle(
+                      color: AppColors.onAccent,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '${me.hussCode.substring(0, 3)} ${me.hussCode.substring(3)}',
+                      style: displayStyle(
+                        46,
+                        color: AppColors.onAccent,
+                      ).copyWith(letterSpacing: 4),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Share it so friends can find you.',
+                    style: TextStyle(color: AppColors.onAccent),
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '${me.hussCode.substring(0, 3)} ${me.hussCode.substring(3)}',
-            style: displayStyle(
-              46,
-              color: AppColors.accent,
-            ).copyWith(letterSpacing: 4),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Share it so friends can find you.',
-            style: TextStyle(color: AppColors.textMuted),
           ),
           const SizedBox(height: 14),
           Row(
@@ -400,7 +423,7 @@ class _SearchableConnectionsState extends State<_SearchableConnections> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(24, 12, 24, 4),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
           child: TextField(
             onChanged: (v) => setState(() => _query = v),
             textInputAction: TextInputAction.search,
@@ -409,15 +432,15 @@ class _SearchableConnectionsState extends State<_SearchableConnections> {
               prefixIcon: const Icon(Icons.search_rounded),
               contentPadding: const EdgeInsets.symmetric(vertical: 14),
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(30),
+                borderRadius: BorderRadius.circular(18),
                 borderSide: BorderSide.none,
               ),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(30),
+                borderRadius: BorderRadius.circular(18),
                 borderSide: BorderSide.none,
               ),
               focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(30),
+                borderRadius: BorderRadius.circular(18),
                 borderSide: BorderSide(color: AppColors.accent, width: 2),
               ),
             ),
@@ -622,71 +645,64 @@ class _MyConnectionsTab extends ConsumerWidget {
                   ),
                 ),
               ),
-              for (final c in connected)
-                _PersonRow(
-                  index: i++,
-                  profile: c.other,
-                  showPresence: true,
-                  pinned: settings.isFavorite(c.other.uid),
-                  subtitle:
-                      '@${c.other.username}${c.other.status.isEmpty ? '' : '  -  ${c.other.status}'}',
-                  onTap: () => context.push('${Routes.person}/${c.other.uid}'),
-                  actions: [
-                    IconButton(
-                      tooltip: 'Send a HUSS to ${c.other.displayName}',
-                      onPressed: () =>
+              _FriendGrid(
+                first: i,
+                children: [
+                  for (final c in connected)
+                    _FriendCard(
+                      profile: c.other,
+                      pinned: settings.isFavorite(c.other.uid),
+                      onTap: () =>
+                          context.push('${Routes.person}/${c.other.uid}'),
+                      onHuss: () =>
                           context.go('${Routes.home}?to=${c.other.uid}'),
-                      icon: Icon(
-                        Icons.graphic_eq_rounded,
-                        color: AppColors.accent,
+                      menu: PopupMenuButton<String>(
+                        tooltip: 'More about ${c.other.displayName}',
+                        icon: Icon(
+                          Icons.more_vert_rounded,
+                          color: AppColors.textMuted,
+                        ),
+                        color: AppColors.surfaceHigh,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        onSelected: (v) {
+                          switch (v) {
+                            case 'pin':
+                              settings.toggleFavorite(c.other.uid);
+                            case 'block':
+                              _confirm(context, ref, c, block: true);
+                            case 'remove':
+                              _confirm(context, ref, c, block: false);
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          PopupMenuItem(
+                            value: 'pin',
+                            child: Text(
+                              settings.isFavorite(c.other.uid)
+                                  ? 'Unpin from Home'
+                                  : 'Pin to Home',
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'remove',
+                            enabled: online,
+                            child: const Text('Remove'),
+                          ),
+                          PopupMenuItem(
+                            value: 'block',
+                            enabled: online,
+                            child: Text(
+                              'Block',
+                              style: TextStyle(color: AppColors.error),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    PopupMenuButton<String>(
-                      tooltip: 'More about ${c.other.displayName}',
-                      icon: Icon(
-                        Icons.more_vert_rounded,
-                        color: AppColors.textMuted,
-                      ),
-                      color: AppColors.surfaceHigh,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      onSelected: (v) {
-                        switch (v) {
-                          case 'pin':
-                            settings.toggleFavorite(c.other.uid);
-                          case 'block':
-                            _confirm(context, ref, c, block: true);
-                          case 'remove':
-                            _confirm(context, ref, c, block: false);
-                        }
-                      },
-                      itemBuilder: (_) => [
-                        PopupMenuItem(
-                          value: 'pin',
-                          child: Text(
-                            settings.isFavorite(c.other.uid)
-                                ? 'Unpin from Home'
-                                : 'Pin to Home',
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'remove',
-                          enabled: online,
-                          child: const Text('Remove'),
-                        ),
-                        PopupMenuItem(
-                          value: 'block',
-                          enabled: online,
-                          child: Text(
-                            'Block',
-                            style: TextStyle(color: AppColors.error),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+                ],
+              ),
             ],
           ],
         );
@@ -695,66 +711,184 @@ class _MyConnectionsTab extends ConsumerWidget {
   }
 }
 
+/// Friends side by side, as many across as fit. One per row on very narrow
+/// screens or with large text.
+class _FriendGrid extends StatelessWidget {
+  const _FriendGrid({required this.children, required this.first});
+
+  final List<Widget> children;
+
+  /// How many rows came before, so the entrance carries on from them.
+  final int first;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    child: LayoutBuilder(
+      builder: (context, box) {
+        final least = 146 * MediaQuery.textScalerOf(context).scale(1);
+        final across = (box.maxWidth / least).floor().clamp(1, 4);
+        const gap = 12.0;
+        final width = (box.maxWidth - gap * (across - 1)) / across;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final (i, w) in children.indexed)
+              SizedBox(
+                width: width,
+                child: FadeSlideIn(index: first + i, child: w),
+              ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+/// One friend: their character in a scene, who they are, and a HUSS key.
+class _FriendCard extends StatelessWidget {
+  const _FriendCard({
+    required this.profile,
+    required this.pinned,
+    required this.onTap,
+    required this.onHuss,
+    required this.menu,
+  });
+
+  final UserProfile profile;
+  final bool pinned;
+  final VoidCallback onTap;
+  final VoidCallback onHuss;
+  final Widget menu;
+
+  @override
+  Widget build(BuildContext context) => BlockCard(
+    radius: 26,
+    padding: const EdgeInsets.all(8),
+    onTap: onTap,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          height: 132,
+          width: double.infinity,
+          child: Scene(
+            radius: 20,
+            color: profile.avatar.shirtColor,
+            child: Stack(
+              children: [
+                Align(
+                  alignment: const Alignment(0, 0.8),
+                  child: IdleBlockyCharacter(
+                    height: 118,
+                    config: profile.avatar,
+                    animate: false,
+                  ),
+                ),
+                Positioned(
+                  left: 10,
+                  top: 10,
+                  child: PresenceDot(uid: profile.uid, size: 16),
+                ),
+                Positioned(right: 0, top: 0, child: menu),
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 10, 0, 0),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            profile.displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: displayStyle(18, weight: FontWeight.w700),
+                          ),
+                        ),
+                        if (pinned)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 4),
+                            child: Icon(
+                              Icons.push_pin_rounded,
+                              size: 14,
+                              color: AppColors.accent,
+                              semanticLabel: 'Pinned',
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      profile.status.isEmpty
+                          ? '@${profile.username}'
+                          : profile.status,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              IconButton(
+                tooltip: 'Send a HUSS to ${profile.displayName}',
+                onPressed: onHuss,
+                padding: const EdgeInsets.only(bottom: 3),
+                style: IconButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  backgroundColor: AppColors.accent,
+                  foregroundColor: AppColors.onAccent,
+                  shape: BlockBorder(
+                    edge: edgeOf(AppColors.accent),
+                    radius: 16,
+                    depth: 3,
+                  ),
+                ),
+                icon: const Icon(Icons.graphic_eq_rounded),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// A request waiting on one side or the other.
 class _PersonRow extends StatelessWidget {
   const _PersonRow({
     required this.index,
     required this.profile,
     required this.subtitle,
     required this.actions,
-    this.onTap,
-    this.pinned = false,
-    this.showPresence = false,
   });
 
-  final bool showPresence;
   final int index;
-  final VoidCallback? onTap;
   final UserProfile profile;
   final String subtitle;
-  final bool pinned;
   final List<Widget> actions;
 
   @override
-  Widget build(BuildContext context) {
-    return FadeSlideIn(
-      index: index,
-      child: InfoRow(
-        dividerIndent: 92,
-        padding: const EdgeInsets.fromLTRB(24, 10, 12, 10),
-        leading: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            AvatarBadge(config: profile.avatar, size: 52),
-            if (showPresence)
-              Positioned(
-                right: -1,
-                bottom: -1,
-                child: PresenceDot(uid: profile.uid, size: 16),
-              ),
-          ],
-        ),
-        title: profile.displayName,
-        subtitle: subtitle,
-        subtitleWidget: showPresence
-            ? PresenceText(uid: profile.uid, fontSize: 13)
-            : null,
-        onTap: onTap,
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (pinned)
-              Padding(
-                padding: const EdgeInsets.only(right: 2),
-                child: Icon(
-                  Icons.push_pin_rounded,
-                  size: 16,
-                  color: AppColors.accent,
-                ),
-              ),
-            ...actions,
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => FadeSlideIn(
+    index: index,
+    child: InfoRow(
+      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+      leading: AvatarBadge(config: profile.avatar, size: 52),
+      title: profile.displayName,
+      subtitle: subtitle,
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: actions),
+    ),
+  );
 }

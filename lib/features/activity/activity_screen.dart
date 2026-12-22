@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/session.dart';
 import '../../core/motion/motion.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/block.dart';
 import '../../core/widgets/blocky_character.dart';
 import '../../core/widgets/states.dart';
 import '../../core/widgets/ui.dart';
@@ -14,6 +15,7 @@ import '../../domain/models/connection.dart';
 import '../../domain/models/auth_user.dart';
 import '../../domain/models/huss_event.dart';
 import '../../domain/models/reaction.dart';
+import 'reaction_picker.dart';
 
 enum _ActivityFilter {
   all('All'),
@@ -58,7 +60,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
       children: [
         const TabHeader(eyebrow: 'Your noise', title: 'Activity'),
         Padding(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: SegmentedPills<_ActivityFilter>(
             value: _filter,
             onChanged: (f) => setState(() => _filter = f),
@@ -196,8 +198,7 @@ class _Events extends ConsumerWidget {
   }
 }
 
-/// This week at a glance: totals and a bar for each day. Drawn straight on the
-/// page, not in a box.
+/// This week at a glance: totals and a bar for each day.
 class _WeekSummary extends StatelessWidget {
   const _WeekSummary({required this.events});
 
@@ -218,101 +219,100 @@ class _WeekSummary extends StatelessWidget {
     final totalGot = got.fold<int>(0, (a, b) => a + b);
     const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 4),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       child: Semantics(
         label: 'This week: $totalGot received and $totalSent sent',
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'THIS WEEK',
-              style: TextStyle(
-                color: AppColors.textMuted,
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.4,
+        child: BlockCard(
+          radius: 28,
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'This week',
+                style: displayStyle(20, weight: FontWeight.w700),
               ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              crossAxisAlignment: WrapCrossAlignment.end,
-              children: [
-                Text(
-                  '$totalGot',
-                  style: displayStyle(48, color: AppColors.accent),
-                ),
-                const SizedBox(width: 6),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    'received',
-                    style: TextStyle(
-                      color: AppColors.textMuted,
-                      fontWeight: FontWeight.w600,
+              const SizedBox(height: 8),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.end,
+                children: [
+                  Text(
+                    '$totalGot',
+                    style: displayStyle(48, color: AppColors.accent),
+                  ),
+                  const SizedBox(width: 6),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      'received',
+                      style: TextStyle(
+                        color: AppColors.textMuted,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 24),
-                Text('$totalSent', style: displayStyle(48)),
-                const SizedBox(width: 6),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    'sent',
-                    style: TextStyle(
-                      color: AppColors.textMuted,
-                      fontWeight: FontWeight.w600,
+                  const SizedBox(width: 24),
+                  Text('$totalSent', style: displayStyle(48)),
+                  const SizedBox(width: 6),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      'sent',
+                      style: TextStyle(
+                        color: AppColors.textMuted,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 96,
-              child: TweenAnimationBuilder<double>(
-                tween: Tween(begin: reducedMotion(context) ? 1 : 0, end: 1),
-                duration: const Duration(milliseconds: 800),
-                curve: Curves.easeOutCubic,
-                builder: (context, t, _) => CustomPaint(
-                  size: Size.infinite,
-                  painter: _WeekPainter(
-                    sent: sent,
-                    got: got,
-                    t: t,
-                    labels: [
-                      for (var i = 0; i < 7; i++)
-                        names[today.subtract(Duration(days: 6 - i)).weekday -
-                            1],
-                    ],
-                    accent: AppColors.accent,
-                    muted: AppColors.textMuted,
-                    sentColor: AppColors.border,
-                    textStyle: TextStyle(
-                      color: AppColors.textMuted,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      fontFamily: 'Jakarta',
-                    ),
-                    todayStyle: TextStyle(
-                      color: AppColors.text,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      fontFamily: 'Jakarta',
+                ],
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                height: 96,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: reducedMotion(context) ? 1 : 0, end: 1),
+                  duration: const Duration(milliseconds: 800),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, t, _) => CustomPaint(
+                    size: Size.infinite,
+                    painter: _WeekPainter(
+                      sent: sent,
+                      got: got,
+                      t: t,
+                      labels: [
+                        for (var i = 0; i < 7; i++)
+                          names[today.subtract(Duration(days: 6 - i)).weekday -
+                              1],
+                      ],
+                      accent: AppColors.accent,
+                      muted: AppColors.textMuted,
+                      sentColor: AppColors.textMuted,
+                      textStyle: TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        fontFamily: 'Jakarta',
+                      ),
+                      todayStyle: TextStyle(
+                        color: AppColors.text,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        fontFamily: 'Jakarta',
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 16,
-              children: [
-                _Legend(AppColors.accent, 'Received'),
-                _Legend(AppColors.border, 'Sent'),
-              ],
-            ),
-          ],
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 16,
+                children: [
+                  _Legend(AppColors.accent, 'Received'),
+                  _Legend(AppColors.textMuted, 'Sent'),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -410,13 +410,13 @@ class _EventTile extends ConsumerWidget {
   final HussEvent event;
   final List<Reaction> reactions;
 
-  Future<void> _react(
+  Future<bool> _react(
     BuildContext context,
     WidgetRef ref,
     ReactionKind kind,
   ) async {
     final me = ref.read(sessionProvider).user?.uid;
-    if (me == null) return;
+    if (me == null) return false;
     try {
       await ref
           .read(hussRepositoryProvider)
@@ -426,8 +426,9 @@ class _EventTile extends ConsumerWidget {
             hussId: event.id,
             kind: kind,
           );
+      return true;
     } catch (e) {
-      if (!context.mounted) return;
+      if (!context.mounted) return false;
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
         ..showSnackBar(
@@ -439,6 +440,7 @@ class _EventTile extends ConsumerWidget {
             ),
           ),
         );
+      return false;
     }
   }
 
@@ -448,171 +450,128 @@ class _EventTile extends ConsumerWidget {
     final me = ref.watch(sessionProvider).user?.uid;
     final mineReaction = reactions.where((r) => r.fromUid == me).firstOrNull;
     final theirReaction = reactions.where((r) => r.fromUid != me).firstOrNull;
-    return Column(
+    final body = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 10, 24, 6),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  AvatarBadge(config: event.other.avatar, size: 48),
-                  Positioned(
-                    right: -3,
-                    bottom: -3,
-                    child: Container(
-                      padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        color: event.sentByMe
-                            ? AppColors.surfaceHigh
-                            : AppColors.accent,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: AppColors.background,
-                          width: 2,
-                        ),
-                      ),
-                      child: Icon(
-                        event.sentByMe
-                            ? Icons.north_east_rounded
-                            : Icons.south_west_rounded,
-                        size: 12,
-                        color: event.sentByMe
-                            ? AppColors.text
-                            : AppColors.onAccent,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text.rich(
-                      TextSpan(
-                        children: event.sentByMe
-                            ? [
-                                const TextSpan(text: 'You HUSSed '),
-                                TextSpan(
-                                  text: name,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ]
-                            : [
-                                TextSpan(
-                                  text: name,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                const TextSpan(text: ' HUSSed you'),
-                              ],
-                      ),
-                      style: const TextStyle(fontSize: 15.5),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      timeAgo(event.createdAt),
-                      style: TextStyle(
-                        color: AppColors.textMuted,
-                        fontSize: 13,
-                      ),
-                    ),
-                    if (event.note.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text(
-                          event.note,
-                          style: const TextStyle(
-                            fontSize: 14.5,
-                            fontStyle: FontStyle.italic,
-                          ),
-                        ),
-                      ),
-                    if (theirReaction != null || mineReaction != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: [
-                            if (theirReaction != null)
-                              Tag(
-                                '$name: ${theirReaction.kind.label}',
-                                icon: theirReaction.kind.icon,
-                              ),
-                            if (mineReaction != null)
-                              Tag(
-                                'You: ${mineReaction.kind.label}',
-                                icon: mineReaction.kind.icon,
-                                color: AppColors.textMuted,
-                              ),
-                          ],
-                        ),
-                      ),
-                    if (!event.sentByMe && mineReaction == null)
-                      AnimatedSize(
-                        duration: reducedMotion(context)
-                            ? Duration.zero
-                            : Motion.base,
-                        curve: Motion.curve,
-                        alignment: Alignment.topLeft,
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              for (final k in ReactionKind.values)
-                                Semantics(
-                                  button: true,
-                                  label: 'React ${k.label}',
-                                  excludeSemantics: true,
-                                  child: InkResponse(
-                                    onTap: !isOnline(ref)
-                                        ? null
-                                        : () => _react(context, ref, k),
-                                    radius: 26,
-                                    child: Container(
-                                      width: 48,
-                                      height: 40,
-                                      alignment: Alignment.center,
-                                      decoration: BoxDecoration(
-                                        color: AppColors.surface,
-                                        borderRadius: BorderRadius.circular(20),
-                                      ),
-                                      child: Icon(
-                                        k.icon,
-                                        size: 22,
-                                        color: AppColors.textMuted,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
+        Stack(
+          clipBehavior: Clip.none,
+          children: [
+            AvatarBadge(
+              config: event.other.avatar,
+              size: event.sentByMe ? 40 : 52,
+            ),
+            Positioned(
+              right: -3,
+              bottom: -3,
+              child: Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: event.sentByMe
+                      ? AppColors.surfaceHigh
+                      : AppColors.accent,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.background, width: 2),
+                ),
+                child: Icon(
+                  event.sentByMe
+                      ? Icons.north_east_rounded
+                      : Icons.south_west_rounded,
+                  size: 12,
+                  color: event.sentByMe ? AppColors.text : AppColors.onAccent,
                 ),
               ),
+            ),
+          ],
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text.rich(
+                TextSpan(
+                  children: event.sentByMe
+                      ? [
+                          const TextSpan(text: 'You HUSSed '),
+                          TextSpan(
+                            text: name,
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ]
+                      : [
+                          TextSpan(
+                            text: name,
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                          const TextSpan(text: ' HUSSed you'),
+                        ],
+                ),
+                style: const TextStyle(fontSize: 15.5),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                timeAgo(event.createdAt),
+                style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+              ),
+              if (event.note.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    event.note,
+                    style: const TextStyle(
+                      fontSize: 14.5,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+                ),
+              if (theirReaction != null || mineReaction != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      if (theirReaction != null)
+                        Tag(
+                          '$name: ${theirReaction.kind.label}',
+                          icon: theirReaction.kind.icon,
+                        ),
+                      if (mineReaction != null)
+                        Tag(
+                          'You: ${mineReaction.kind.label}',
+                          icon: mineReaction.kind.icon,
+                          color: AppColors.textMuted,
+                        ),
+                    ],
+                  ),
+                ),
+              if (!event.sentByMe && mineReaction == null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: ReactionButton(
+                    name: name,
+                    onPick: isOnline(ref)
+                        ? (k) => _react(context, ref, k)
+                        : null,
+                  ),
+                ),
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.only(left: 86, right: 24),
-          child: Divider(
-            height: 1,
-            color: AppColors.border.withValues(alpha: 0.6),
-          ),
-        ),
       ],
+    );
+    // What reached you is a block; what you sent is a quiet line between them.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      child: event.sentByMe
+          ? Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+              child: body,
+            )
+          : BlockCard(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+              child: body,
+            ),
     );
   }
 }
@@ -643,7 +602,6 @@ class _Requests extends ConsumerWidget {
               children: [
                 for (final c in pending)
                   InfoRow(
-                    dividerIndent: 86,
                     leading: AvatarBadge(config: c.other.avatar, size: 48),
                     title: c.other.displayName,
                     subtitle: c.requestedByMe

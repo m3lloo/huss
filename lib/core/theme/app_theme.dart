@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/block.dart';
 import 'app_colors.dart';
 
 /// Body font and heading font.
@@ -7,6 +8,19 @@ const bodyFont = 'Jakarta';
 const displayFont = 'Bricolage';
 
 abstract final class AppTheme {
+  /// A block that sinks while it is pressed and lies flat when disabled.
+  static WidgetStateProperty<OutlinedBorder> _blockShape(
+    Color face,
+    Color off,
+  ) => WidgetStateProperty.resolveWith((s) {
+    final disabled = s.contains(WidgetState.disabled);
+    return BlockBorder(
+      edge: edgeOf(disabled ? off : face),
+      radius: 18,
+      depth: disabled || s.contains(WidgetState.pressed) ? 1 : 4,
+    );
+  });
+
   /// Builds the theme from whatever [AppPalette.current] is.
   static ThemeData build() {
     final p = AppPalette.current;
@@ -135,26 +149,28 @@ abstract final class AppTheme {
           disabledBackgroundColor: p.surface,
           disabledForegroundColor: p.textMuted,
           minimumSize: const Size.fromHeight(56),
-          shape: const StadiumBorder(),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
           textStyle: const TextStyle(
             fontFamily: bodyFont,
             fontWeight: FontWeight.w800,
             fontSize: 16,
           ),
-        ),
+        ).copyWith(shape: _blockShape(p.accent, p.surface)),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: p.text,
           minimumSize: const Size.fromHeight(56),
-          side: BorderSide(color: p.border, width: 1.5),
-          shape: const StadiumBorder(),
+          backgroundColor: AppColors.card,
+          disabledForegroundColor: p.textMuted,
+          side: BorderSide.none,
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
           textStyle: const TextStyle(
             fontFamily: bodyFont,
             fontWeight: FontWeight.w700,
             fontSize: 16,
           ),
-        ),
+        ).copyWith(shape: _blockShape(AppColors.card, AppColors.card)),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
@@ -182,7 +198,7 @@ abstract final class AppTheme {
         backgroundColor: p.surface,
         selectedColor: p.accent,
         side: BorderSide.none,
-        shape: const StadiumBorder(),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         labelStyle: TextStyle(
           fontFamily: bodyFont,
           fontWeight: FontWeight.w700,

@@ -47,6 +47,34 @@ abstract final class LocationService {
     }
   }
 
+  /// Asks Android to go from "Approximate" to "Precise". Shows the system box;
+  /// if Android no longer shows it, opens the app's settings instead. Returns
+  /// whether the location is exact now.
+  static Future<bool> requestPrecise() async {
+    if (!await approximateOnly()) return true;
+    final asked = DateTime.now();
+    try {
+      await Geolocator.requestPermission();
+    } catch (_) {
+      return false;
+    }
+    if (!await approximateOnly()) return true;
+    // Answered faster than a person can: the box was never shown.
+    if (DateTime.now().difference(asked).inMilliseconds < 600) {
+      await openSettings();
+    }
+    return false;
+  }
+
+  /// Which of two positions to believe. A sharper one wins, unless it is old:
+  /// where the phone was minutes ago is not where it is now.
+  static Position better(Position? old, Position fresh) {
+    if (old == null) return fresh;
+    final age = fresh.timestamp.difference(old.timestamp);
+    if (age > const Duration(seconds: 30)) return fresh;
+    return fresh.accuracy <= old.accuracy ? fresh : old;
+  }
+
   /// A live stream of the phone's position, best accuracy the phone has (GPS
   /// with Wi-Fi and mobile help), updating about every 3 seconds or 4 metres.
   static Stream<Position> stream() => Geolocator.getPositionStream(
@@ -71,7 +99,7 @@ abstract final class LocationService {
     } catch (_) {}
     try {
       await for (final p in stream().timeout(wait)) {
-        if (best == null || p.accuracy <= best.accuracy) best = p;
+        best = better(best, p);
         if (p.accuracy <= 30) break;
       }
     } catch (_) {

@@ -10,6 +10,7 @@ import '../../core/responsive/responsive.dart';
 import '../../core/audio/background_music.dart';
 import '../../core/motion/motion.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/scene.dart';
 import '../../core/widgets/ui.dart';
 import '../../domain/models/avatar_config.dart';
 import '../../core/widgets/blocky_character.dart';
@@ -68,22 +69,6 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     return Scaffold(
       body: Stack(
         children: [
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(0, -0.25),
-                  radius: 0.9,
-                  colors: [
-                    AppColors.accent.withValues(
-                      alpha: AppPalette.current.dark ? 0.28 : 0.22,
-                    ),
-                    AppColors.background,
-                  ],
-                ),
-              ),
-            ),
-          ),
           SafeArea(
             child: LayoutBuilder(
               builder: (context, box) {
@@ -122,42 +107,55 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                             const Spacer(),
                             FadeSlideIn(
                               child: SizedBox(
-                                height: compact ? 170 : math.min(300, h * 0.4),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    Expanded(
-                                      child: FittedBox(
-                                        fit: BoxFit.contain,
-                                        alignment: Alignment.bottomCenter,
-                                        child: IdleBlockyCharacter(
-                                          height: context.fluid(240),
-                                          config: _girl,
-                                        ),
-                                      ),
+                                height: compact ? 190 : math.min(340, h * 0.42),
+                                child: Scene(
+                                  child: Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      12,
+                                      16,
+                                      12,
+                                      18,
                                     ),
-                                    Expanded(
-                                      flex: 2,
-                                      child: FittedBox(
-                                        fit: BoxFit.contain,
-                                        alignment: Alignment.bottomCenter,
-                                        child: IdleBlockyCharacter(
-                                          height: context.fluid(300),
-                                          config: _boy,
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      children: [
+                                        Expanded(
+                                          flex: 3,
+                                          child: FittedBox(
+                                            fit: BoxFit.contain,
+                                            alignment: Alignment.bottomCenter,
+                                            child: IdleBlockyCharacter(
+                                              height: context.fluid(240),
+                                              config: _girl,
+                                            ),
+                                          ),
                                         ),
-                                      ),
-                                    ),
-                                    Expanded(
-                                      child: FittedBox(
-                                        fit: BoxFit.contain,
-                                        alignment: Alignment.bottomCenter,
-                                        child: IdleBlockyCharacter(
-                                          height: context.fluid(240),
-                                          config: _neutral,
+                                        Expanded(
+                                          flex: 4,
+                                          child: FittedBox(
+                                            fit: BoxFit.contain,
+                                            alignment: Alignment.bottomCenter,
+                                            child: IdleBlockyCharacter(
+                                              height: context.fluid(300),
+                                              config: _boy,
+                                            ),
+                                          ),
                                         ),
-                                      ),
+                                        Expanded(
+                                          flex: 3,
+                                          child: FittedBox(
+                                            fit: BoxFit.contain,
+                                            alignment: Alignment.bottomCenter,
+                                            child: IdleBlockyCharacter(
+                                              height: context.fluid(240),
+                                              config: _neutral,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ],
+                                  ),
                                 ),
                               ),
                             ),

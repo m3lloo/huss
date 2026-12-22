@@ -118,7 +118,7 @@ class _MyQrScreenState extends ConsumerState<MyQrScreen> {
                           label: 'QR code to connect with you on HUSS',
                           child: QrImageView(
                             data: '$_scheme://invite/$_token',
-                            backgroundColor: Colors.white,
+                            backgroundColor: Colors.transparent,
                             padding: const EdgeInsets.all(18),
                             errorCorrectionLevel: QrErrorCorrectLevel.M,
                             eyeStyle: const QrEyeStyle(

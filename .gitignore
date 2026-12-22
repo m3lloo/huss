@@ -78,3 +78,6 @@ dist/
 
 # Local pre-push checklist
 PRE-PUSH-CHECKS.md
+
+# Local project notes for the AI skills
+.developer/

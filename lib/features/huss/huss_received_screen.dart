@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/router.dart';
 import '../../app/session.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/motion/motion.dart';
+import '../../core/widgets/block.dart';
 import '../../core/widgets/blocky_character.dart';
 import '../../core/widgets/offline_banner.dart';
 import '../../core/widgets/states.dart';
@@ -27,23 +29,21 @@ class HussReceivedScreen extends ConsumerWidget {
       backgroundColor: AppColors.background,
       extendBodyBehindAppBar: true,
       appBar: AppBar(backgroundColor: Colors.transparent),
-      body: SafeArea(
-        child: FutureBuilder<UserProfile?>(
-          future: ref.read(profileRepositoryProvider).getProfile(fromUid),
-          builder: (context, snap) {
-            if (snap.connectionState != ConnectionState.done) {
-              return const LoadingState();
-            }
-            final p = snap.data;
-            if (p == null) {
-              return const EmptyState(
-                title: 'HUSS!',
-                message: 'Someone HUSSed you, but their profile is no longer available.',
-              );
-            }
-            return _Received(profile: p);
-          },
-        ),
+      body: FutureBuilder<UserProfile?>(
+        future: ref.read(profileRepositoryProvider).getProfile(fromUid),
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) {
+            return const LoadingState(hero: true);
+          }
+          final p = snap.data;
+          if (p == null) {
+            return const EmptyState(
+              title: 'HUSS!',
+              message: 'Someone HUSSed you, but their profile is no longer available.',
+            );
+          }
+          return _Received(profile: p);
+        },
       ),
     );
   }
@@ -69,9 +69,9 @@ class _ReceivedState extends State<_Received>
   void didChangeDependencies() {
     super.didChangeDependencies();
     // Respect reduced motion: show the character still instead of shaking.
-    if (!MediaQuery.disableAnimationsOf(context) &&
-        !_shake.isAnimating &&
-        _shake.value == 0) {
+    if (reducedMotion(context)) {
+      _shake.value = 1;
+    } else if (!_shake.isAnimating && _shake.value == 0) {
       _shake.forward();
     }
   }
@@ -85,30 +85,31 @@ class _ReceivedState extends State<_Received>
   @override
   Widget build(BuildContext context) {
     final p = widget.profile;
+    final pad = MediaQuery.paddingOf(context);
     return LayoutBuilder(
       builder: (context, box) => Stack(
+        fit: StackFit.expand,
         children: [
+          // The whole screen shouts: their colour, with waves bursting out.
           Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(0, -0.2),
-                  radius: 0.85,
-                  colors: [
-                    AppColors.accent.withValues(
-                      alpha: AppPalette.current.dark ? 0.32 : 0.25,
-                    ),
-                    AppColors.background,
-                  ],
+            child: RepaintBoundary(
+              child: CustomPaint(
+                painter: _ShoutPainter(
+                  _shake,
+                  AppColors.accent,
+                  AppColors.onAccent,
                 ),
               ),
             ),
           ),
           SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: EdgeInsets.fromLTRB(24, pad.top + 24, 24, pad.bottom + 24),
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                minHeight: (box.maxHeight - 48).clamp(0, double.infinity),
+                minHeight: (box.maxHeight - pad.vertical - 48).clamp(
+                  0,
+                  double.infinity,
+                ),
               ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -117,7 +118,7 @@ class _ReceivedState extends State<_Received>
                     animation: _shake,
                     builder: (context, child) {
                       final t = _shake.value;
-                      final dx = (1 - t) * 18 * (t * 14 % 2 < 1 ? 1 : -1);
+                      final dx = (1 - t) * 16 * (t * 14 % 2 < 1 ? 1 : -1);
                       return Transform.translate(
                         offset: Offset(dx, 0),
                         child: child,
@@ -130,9 +131,12 @@ class _ReceivedState extends State<_Received>
                     ),
                   ),
                   const SizedBox(height: 20),
-                  Text(
-                    'HUSS HUSS HUSS',
-                    style: displayStyle(34, color: AppColors.accent),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      'HUSS HUSS HUSS',
+                      style: displayStyle(42, color: AppColors.onAccent),
+                    ),
                   ),
                   const SizedBox(height: 6),
                   Semantics(
@@ -140,7 +144,8 @@ class _ReceivedState extends State<_Received>
                     child: Text(
                       '${p.displayName} HUSSed you',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
+                        color: AppColors.onAccent,
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
                       ),
@@ -150,7 +155,10 @@ class _ReceivedState extends State<_Received>
                   const SizedBox(height: 32),
                   FilledButton.icon(
                     style: FilledButton.styleFrom(
-                      minimumSize: const Size(240, 56),
+                      minimumSize: const Size(240, 60),
+                      backgroundColor: AppColors.surfaceHigh,
+                      foregroundColor: AppColors.text,
+                      shape: BlockBorder(edge: edgeOf(AppColors.surfaceHigh)),
                     ),
                     onPressed: () => context.go('${Routes.home}?to=${p.uid}'),
                     icon: const Icon(Icons.replay_rounded),
@@ -166,6 +174,32 @@ class _ReceivedState extends State<_Received>
       ),
     );
   }
+}
+
+/// Rings of sound flying out from the character, then resting.
+class _ShoutPainter extends CustomPainter {
+  _ShoutPainter(this.burst, this.color, this.ink) : super(repaint: burst);
+
+  final Animation<double> burst;
+  final Color color, ink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = color);
+    final c = Offset(size.width / 2, size.height * 0.36);
+    final t = Curves.easeOutCubic.transform(burst.value);
+    final step = size.longestSide * 0.14;
+    for (var i = 6; i >= 1; i--) {
+      canvas.drawCircle(
+        c,
+        step * i * (0.35 + 0.65 * t),
+        Paint()..color = ink.withValues(alpha: 0.045),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ShoutPainter old) => old.color != color || old.ink != ink;
 }
 
 /// The note that came with the latest HUSS from [from], if there is one.
@@ -267,7 +301,10 @@ class _QuickReactionsState extends ConsumerState<_QuickReactions> {
     if (done != null) {
       return Text(
         'You answered: ${done.label}',
-        style: TextStyle(color: AppColors.textMuted),
+        style: TextStyle(
+          color: AppColors.onAccent,
+          fontWeight: FontWeight.w700,
+        ),
       );
     }
     final online = isOnline(ref);
@@ -293,13 +330,22 @@ class _QuickReactionsState extends ConsumerState<_QuickReactions> {
             padding: const EdgeInsets.only(top: 8),
             child: Text(
               'Reconnect to answer.',
-              style: TextStyle(color: AppColors.warning),
+              style: TextStyle(
+                color: AppColors.onAccent,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         if (_error != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text(_error!, style: TextStyle(color: AppColors.error)),
+            child: Text(
+              _error!,
+              style: TextStyle(
+                color: AppColors.onAccent,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ),
       ],
     );

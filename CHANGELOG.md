@@ -3,6 +3,22 @@
 Versions follow `MAJOR.MINOR.PATCH+BUILD` in `pubspec.yaml`. Bump the build number
 (`+N`) on every build you install, and the version when features change.
 
+## 1.2.0+8 - Solid characters and a new look
+
+- New look on every main screen: solid blocks you can push down, characters standing in a scene in your theme colour, and surfaces tinted with it instead of plain black.
+- Home: the person you picked fills the scene with your streak in the corner, everyone else sits in a strip below, and the HUSS button is one big key between Add a note and Our space.
+- People are a grid of characters. Activity shows received HUSSes as blocks and sent ones as quiet lines. Our space is a hub of tiles. HUSS Received fills the whole screen.
+- Tabs always show their names, and move to the left side on wide screens. Tabs and pages slide in the direction you go; everything stays still with reduced motion.
+- Loading shows the outline of the page instead of a spinner.
+- Characters are drawn as one solid, in an exact order, so parts no longer flicker through each other. They breathe, blink, bend their elbows and knees, and wave when tapped.
+- Hats no longer make characters bald: hair stays under every hat.
+- Our little home is a real room (planks, wallpaper, windows, fading walls) with a camera that moves in for hugs and kisses, more natural moves, and furniture shown in 3D in the shop.
+- Activity: reactions are one React button that opens a floating bar. Tap to choose, or hold, slide and let go.
+- Fixed a crash on Home when switching between people, especially quickly. The same animation mistakes are now blocked by tests across the whole app.
+- Settings and other tab pages: the last rows no longer hide behind the tab bar on phones with navigation buttons.
+- Map accuracy: when Android only gives an approximate location, the map says so and can ask for the precise one. An old saved position no longer beats a fresh one, and the camera follows as the fix gets sharper.
+- Map: buttons moved to the side, a draggable people sheet, and far fewer rebuilds while your position updates.
+
 ## 1.1.0+7 - Streak restore, notes, daily question and a bigger home
 
 - Our little home and the map now really fill the whole screen in landscape. The app was keeping them in a centred column because it read the wrong route when a screen is opened with push.

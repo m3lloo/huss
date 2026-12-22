@@ -1,97 +1,63 @@
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/models/avatar_config.dart';
+import '../graphics/solid.dart';
 import '../theme/app_colors.dart';
 
-class _V {
-  const _V(this.x, this.y, this.z);
-  final double x, y, z;
-  _V operator +(_V o) => _V(x + o.x, y + o.y, z + o.z);
-  _V operator -(_V o) => _V(x - o.x, y - o.y, z - o.z);
-}
+/// Which limb a block belongs to, so poses move the right ones.
+enum _Limb { none, arm, leg, head }
 
 /// One block of the character, in model units (the figure is about 5.4 tall,
 /// feet at y = 0, facing +z).
-///
-/// Every block is built from its extents and the model is laid out so blocks
-/// touch but do not overlap (clothes sit on the outside of the body, hair sits
-/// around the head, accessories sit on top of the hair). That keeps the draw
-/// order exact however the figure is turned, which is what stops parts from
-/// flickering while it moves.
 class _Part {
-  const _Part(
-    this.c,
-    this.s,
-    this.color, {
-    this.pivot,
-    this.rz = 0,
-    this.rx = 0,
-    this.bias = 0,
-    this.hatSensitive = false,
-    this.head = false,
-  });
+  const _Part(this.x0, this.x1, this.y0, this.y1, this.z0, this.z1, this.color)
+    : limb = _Limb.none,
+      side = 1,
+      head = false;
 
-  factory _Part.box(
-    double x0,
-    double x1,
-    double y0,
-    double y1,
-    double z0,
-    double z1,
-    Color color, {
-    double bias = 0,
-    bool hat = false,
-    bool head = false,
-    _V? pivot,
-    double rz = 0,
-  }) => _Part(
-    _V((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2),
-    _V(x1 - x0, y1 - y0, z1 - z0),
-    color,
-    bias: bias,
-    hatSensitive: hat,
-    head: head,
-    pivot: pivot,
-    rz: rz,
+  const _Part._(
+    this.x0,
+    this.x1,
+    this.y0,
+    this.y1,
+    this.z0,
+    this.z1,
+    this.color,
+    this.limb,
+    this.side,
+    this.head,
   );
 
-  final _V c; // centre
-  final _V s; // full size
+  final double x0, x1, y0, y1, z0, z1;
   final Color color;
-  final _V? pivot;
-  final double rz;
+  final _Limb limb;
 
-  /// Swing forward (negative) or back around the x axis through [pivot], for
-  /// walking, sitting and hugging.
-  final double rx;
-
-  _Part posed(_V pivot, double rx) => _Part(
-    c,
-    s,
-    color,
-    pivot: pivot,
-    rz: rz,
-    rx: rx,
-    bias: bias,
-    hatSensitive: hatSensitive,
-    head: head,
-  );
-
-  /// Draw-order nudge for blocks that sit on top of others at the same depth.
-  final double bias;
-
-  /// Hair that a hat would cover.
-  final bool hatSensitive;
+  /// -1 for the left limb, 1 for the right.
+  final double side;
   final bool head;
 
-  double get x0 => c.x - s.x / 2;
-  double get x1 => c.x + s.x / 2;
-  double get y0 => c.y - s.y / 2;
-  double get y1 => c.y + s.y / 2;
-  double get z0 => c.z - s.z / 2;
-  double get z1 => c.z + s.z / 2;
+  _Part on(_Limb limb, double side) =>
+      _Part._(x0, x1, y0, y1, z0, z1, color, limb, side, head);
+
+  _Part asHead() => _Part._(x0, x1, y0, y1, z0, z1, color, limb, side, true);
+
+  _Part tinted(Color c) => _Part._(x0, x1, y0, y1, z0, z1, c, limb, side, head);
+
+  _Part between(double lo, double hi) => _Part._(
+    x0,
+    x1,
+    math.max(y0, lo),
+    math.min(y1, hi),
+    z0,
+    z1,
+    color,
+    limb,
+    side,
+    head,
+  );
 }
 
 const _ink = Color(0xFF1B1F24);
@@ -109,8 +75,8 @@ Color _shade(Color c, double k) {
 }
 
 /// An original blocky HUSS character, drawn as real 3D: blocks are rotated in
-/// 3D, perspective projected, lit from the top left and depth sorted by a
-/// [CustomPainter]. Style reference only: chunky blocks, big expressive faces.
+/// 3D, perspective projected, lit from the top left and drawn as one solid (see
+/// [SolidTree]). Style reference only: chunky blocks, big expressive faces.
 /// No third-party avatar assets are used.
 class BlockyCharacterPainter extends CustomPainter {
   BlockyCharacterPainter({
@@ -130,6 +96,17 @@ class BlockyCharacterPainter extends CustomPainter {
     this.sit = 0,
     this.footPop = 0,
     this.drop = 0,
+    this.knee = 0,
+    this.blink = 0,
+    this.look = 0,
+    this.leftArm = 1,
+    this.rightArm = 1,
+    this.bend = 0,
+    this.wrap = 0,
+    this.roll = 0,
+    this.nod = 0,
+    this.turn = 0,
+    this.still = false,
   });
 
   /// -1..1 walking stride: legs and arms swing against each other.
@@ -140,6 +117,31 @@ class BlockyCharacterPainter extends CustomPainter {
 
   /// 0..1 how far the legs are bent forward to sit.
   final double sit;
+
+  /// 0..1 how far the shins hang down (sitting on a seat, not the floor).
+  final double knee;
+
+  /// 0..1 how closed the eyes are.
+  final double blink;
+
+  /// -1..1 where the eyes point, left to right.
+  final double look;
+
+  /// 0..1 how much each arm joins in with [arms] and [armsForward], for
+  /// one-armed moves like a wave.
+  final double leftArm, rightArm;
+
+  /// Bending forward at the waist, radians.
+  final double bend;
+
+  /// 0..1 closes reaching arms around someone.
+  final double wrap;
+
+  /// The head on its neck, radians: tipped sideways, nodded down, turned.
+  final double roll, nod, turn;
+
+  /// Drawn once and left alone (thumbnails), so nothing is kept for later.
+  final bool still;
 
   /// 0..1 lifts one foot behind (the kiss pose).
   final double footPop;
@@ -188,9 +190,8 @@ class BlockyCharacterPainter extends CustomPainter {
     double y1,
     double z0,
     double z1,
-    Color c, [
-    double bias = 0,
-  ]) => p.add(_Part.box(x0, x1, y0, y1, z0, z1, c, bias: bias));
+    Color c,
+  ) => p.add(_Part(x0, x1, y0, y1, z0, z1, c));
 
   /// Draws one shoe and returns the height where the leg starts above it.
   static double _shoes(
@@ -204,15 +205,8 @@ class BlockyCharacterPainter extends CustomPainter {
   ) {
     final sw = legW / 2 + 0.02;
     final zb = -td / 2 - 0.05, zf = td / 2 + 0.25;
-    void b(
-      double hw,
-      double y0,
-      double y1,
-      double z0,
-      double z1,
-      Color c, [
-      double bias = 0,
-    ]) => _add(p, cx - hw, cx + hw, y0, y1, z0, z1, c, bias);
+    void b(double hw, double y0, double y1, double z0, double z1, Color c) =>
+        _add(p, cx - hw, cx + hw, y0, y1, z0, z1, c);
     switch (style) {
       case 1: // boots
         b(sw, 0, 0.12, zb - 0.02, zf + 0.02, const Color(0xFF241812));
@@ -373,32 +367,11 @@ class BlockyCharacterPainter extends CustomPainter {
     box(-0.07, 0.07, 3.72, 3.92, tf, tf + 0.1, dk);
   }
 
-  /// The standing model, with walking, sitting and reaching poses applied to
-  /// the legs and arms.
-  List<_Part> _build() {
-    final parts = _buildStatic();
-    if (swing == 0 && armsForward == 0 && sit == 0 && footPop == 0) {
-      return parts;
-    }
-    final out = <_Part>[];
-    for (final q in parts) {
-      if (q.pivot != null) {
-        // An arm.
-        final side = q.pivot!.x < 0 ? -1.0 : 1.0;
-        final rx = -side * 0.65 * swing - armsForward * 1.5;
-        out.add(q.posed(q.pivot!, rx));
-      } else if (!q.head && q.y1 <= 2.001 && q.y0 >= -0.01 && q.x0 * q.x1 > 0) {
-        // A leg, shoe or trouser block on one side.
-        final side = q.c.x < 0 ? -1.0 : 1.0;
-        final rx =
-            side * 0.75 * swing - sit * 1.5 + (side > 0 ? footPop * 0.7 : 0);
-        out.add(q.posed(const _V(0, 2.0, 0), rx));
-      } else {
-        out.add(q);
-      }
-    }
-    return out;
-  }
+  static double _armX(AvatarConfig c) => switch (c.body) {
+    1 => 1.75 / 2 + 0.8 / 2 + 0.02,
+    0 => 2.1 / 2 + 0.98 / 2 + 0.02,
+    _ => 1.9 / 2 + 0.88 / 2 + 0.02,
+  };
 
   List<_Part> _buildStatic() {
     final cfg = config;
@@ -412,8 +385,9 @@ class BlockyCharacterPainter extends CustomPainter {
     final td = fem ? 0.95 : 1.05;
     final armW = fem ? 0.8 : (masc ? 0.98 : 0.88);
     final legW = fem ? 0.86 : (masc ? 0.98 : 0.92);
-    final legX = legW / 2 + 0.02;
-    final armX = tw / 2 + armW / 2 + 0.02;
+    final legX = legW / 2 + 0.035;
+    final legHw = legW / 2 + 0.02;
+    final armX = _armX(cfg);
     const shoulderY = 3.95;
     const headY = 4.62;
     final tf = td / 2, tb = -td / 2;
@@ -450,12 +424,12 @@ class BlockyCharacterPainter extends CustomPainter {
         switch (cfg.bottom) {
           case 1: // shorts
             skinTop = 1.0;
-            leg(legX, 1.0, 2.0, td + 0.04, bottomC);
+            leg(legHw, 1.0, 2.0, td + 0.04, bottomC);
           case 2 || 11 || 14: // skirts (flare added below)
             skinTop = 1.3;
           case 12: // fringe shorts: frayed hem
             skinTop = 0.8;
-            leg(legX, 1.0, 2.0, td + 0.04, bottomC);
+            leg(legHw, 1.0, 2.0, td + 0.04, bottomC);
             for (var k = 0; k < 4; k++) {
               final x0 = cx - legX + 0.03 + k * (legX * 2 - 0.06) / 4;
               box(
@@ -480,7 +454,7 @@ class BlockyCharacterPainter extends CustomPainter {
               td / 2 + 0.1,
               _shade(bottomC, 0.9),
             );
-            leg(legX, st + 0.5, 2.0, td, bottomC);
+            leg(legHw, st + 0.5, 2.0, td, bottomC);
           case 15: // wide-leg trousers
             final lo = side > 0 ? cx - legX : cx - legX - 0.15;
             final hi = side > 0 ? cx + legX + 0.15 : cx + legX;
@@ -507,11 +481,11 @@ class BlockyCharacterPainter extends CustomPainter {
               Colors.white,
             );
           case 3: // joggers
-            leg(legX, st, st + 0.14, td + 0.06, _shade(bottomC, 0.7));
-            leg(legX, st + 0.14, 2.0, td, bottomC);
+            leg(legHw, st, st + 0.14, td + 0.06, _shade(bottomC, 0.7));
+            leg(legHw, st + 0.14, 2.0, td, bottomC);
           case 4: // cargo
-            leg(legX, st, st + 0.12, td + 0.04, _shade(bottomC, 0.75));
-            leg(legX, st + 0.12, 2.0, td, bottomC);
+            leg(legHw, st, st + 0.12, td + 0.04, _shade(bottomC, 0.75));
+            leg(legHw, st + 0.12, 2.0, td, bottomC);
             box(
               cx - legW * 0.35,
               cx + legW * 0.35,
@@ -536,10 +510,10 @@ class BlockyCharacterPainter extends CustomPainter {
             skinTop = 1.3;
           case 7: // bermuda
             skinTop = 0.9;
-            leg(legX, 0.9, 1.0, td + 0.04, _shade(bottomC, 0.8));
-            leg(legX, 1.0, 2.0, td + 0.04, bottomC);
+            leg(legHw, 0.9, 1.0, td + 0.04, _shade(bottomC, 0.8));
+            leg(legHw, 1.0, 2.0, td + 0.04, bottomC);
           case 8: // slacks with a crease
-            leg(legX, st, 2.0, td, bottomC);
+            leg(legHw, st, 2.0, td, bottomC);
             box(
               cx - 0.04,
               cx + 0.04,
@@ -552,7 +526,7 @@ class BlockyCharacterPainter extends CustomPainter {
           case 9: // pleated skirt (flare added below)
             skinTop = 1.3;
           case 10: // tuxedo trousers: crease and a satin side stripe
-            leg(legX, st, 2.0, td, bottomC);
+            leg(legHw, st, 2.0, td, bottomC);
             box(
               cx - 0.04,
               cx + 0.04,
@@ -572,10 +546,14 @@ class BlockyCharacterPainter extends CustomPainter {
               const Color(0xFF3A3F46),
             );
           default: // jeans
-            leg(legX, st, 2.0, td, bottomC);
+            leg(legHw, st, 2.0, td, bottomC);
         }
       }
       if (skinTop > st) leg(legW / 2, st, skinTop, td * 0.95, skin);
+    }
+    for (var i = 0; i < parts.length; i++) {
+      final q = parts[i];
+      parts[i] = q.on(_Limb.leg, (q.x0 + q.x1) < 0 ? -1 : 1);
     }
     if (gown) {
       // A full ball-gown skirt in three tiers, lace hem and a short train.
@@ -1290,14 +1268,11 @@ class BlockyCharacterPainter extends CustomPainter {
       _ => <(double, Color)>[],
     };
     const armLen = 1.95;
-    final a = 0.07 + arms * 2.6;
     for (final side in [-1.0, 1.0]) {
-      final pivot = _V(side * armX, shoulderY, 0);
-      final rz = side * a;
       var y = shoulderY;
       void seg(double len, double hw, double hd, Color c) {
         parts.add(
-          _Part.box(
+          _Part(
             side * armX - hw,
             side * armX + hw,
             y - len,
@@ -1305,9 +1280,7 @@ class BlockyCharacterPainter extends CustomPainter {
             -hd,
             hd,
             c,
-            pivot: pivot,
-            rz: rz,
-          ),
+          ).on(_Limb.arm, side),
         );
         y -= len;
       }
@@ -1330,25 +1303,30 @@ class BlockyCharacterPainter extends CustomPainter {
 
     // ---- head, hair, accessories ----
     parts.add(
-      _Part.box(
+      const _Part(
         -0.57,
         0.57,
         headY - 0.56,
         headY + 0.56,
         -0.56,
         0.56,
-        skin,
-        head: true,
-      ),
+        _ink,
+      ).tinted(skin).asHead().on(_Limb.head, 1),
     );
-    // Caps, beanies and hats cover the hair. Everything else is mounted on the
-    // hair that is actually there, so no accessory can leave a bald patch.
-    final hidesHair = const {1, 6, 14, 15, 25, 30, 39}.any(cfg.wears);
-    final hairParts = _hair(headY, hair, hidesHair, tf);
-    parts.addAll(hairParts);
+    final full = _hair(headY, hair, tf);
+    var hatLine = 0.0;
+    _hatLine.forEach((hat, line) {
+      if (cfg.wears(hat)) hatLine = line;
+    });
+    final hairParts = hatLine > 0 ? _underHat(full, headY, hatLine) : full;
+    for (final q in hairParts) {
+      parts.add(q.on(_Limb.head, 1));
+    }
     for (var a = 1; a < AvatarConfig.accessoryCount; a++) {
       if (cfg.wears(a)) {
-        parts.addAll(_accessory(a, headY, top, hair, hairParts));
+        for (final q in _accessory(a, headY, top, hair, hairParts)) {
+          parts.add(q.y1 > 4.2 ? q.on(_Limb.head, 1) : q);
+        }
       }
     }
 
@@ -1433,7 +1411,7 @@ class BlockyCharacterPainter extends CustomPainter {
       final lo = backItem == 20 ? 2.3 : (backItem == 34 ? 2.0 : 3.4);
       final hi = backItem == 20 ? 3.75 : (backItem == 34 ? 3.6 : 4.5);
       for (final q in parts) {
-        if (q.pivot != null || q.head) continue;
+        if (q.limb == _Limb.arm || q.head) continue;
         if (q.y1 <= lo || q.y0 >= hi || q.x0 >= 1.4 || q.x1 <= -1.4) continue;
         if (q.z1 <= 0) bz = math.min(bz, q.z0);
       }
@@ -1551,10 +1529,40 @@ class BlockyCharacterPainter extends CustomPainter {
     return w;
   }
 
-  List<_Part> _hair(double hy, Color hair, bool hide, double tf) {
+  /// Hats that sit down over the hair, and how low each one reaches.
+  static const _hatLine = {
+    1: 0.42,
+    6: 0.42,
+    39: 0.42,
+    14: 0.56,
+    25: 0.56,
+    30: 0.56,
+  };
+
+  /// The hair as it looks under a hat: pressed flat inside the crown and
+  /// untouched below the brim. Nothing is taken away, so a hat can never leave
+  /// a bald patch, and very wide hair puffs out under it.
+  static List<_Part> _underHat(List<_Part> hair, double hy, double line) {
+    if (hair.isEmpty) return hair;
+    final out = <_Part>[];
+    for (final q in hair) {
+      if (q.y0 >= hy + 0.56 - 1e-6) continue;
+      final sticksOut =
+          math.max(q.x1, -q.x0) > 0.635 || q.z1 > 0.625 || q.z0 < -0.69;
+      final top = sticksOut ? line : 0.56;
+      if (q.y0 >= hy + top - 1e-6) continue;
+      out.add(q.between(-99, hy + top));
+    }
+    // A short fringe always shows below the brim.
+    final c = hair.first.color;
+    out.add(_Part(-0.6, 0.6, hy + 0.27, hy + 0.56, 0.56, 0.615, c));
+    return out;
+  }
+
+  List<_Part> _hair(double hy, Color hair, double tf) {
     final dark = _shade(hair, 0.85);
-    // Where the hair at the back and sides stops: a hat's band sits above it.
-    final ct = hide ? 0.38 : 0.56;
+    final stubble = Color.lerp(config.skinColor, hair, 0.45)!;
+    const ct = 0.56;
     _Part b(
       double x0,
       double x1,
@@ -1563,8 +1571,7 @@ class BlockyCharacterPainter extends CustomPainter {
       double z0,
       double z1, {
       Color? c,
-      bool hat = false,
-    }) => _Part.box(x0, x1, hy + y0, hy + y1, z0, z1, c ?? hair, hat: hat);
+    }) => _Part(x0, x1, hy + y0, hy + y1, z0, z1, c ?? hair);
     // Mirrors an x range to the other side of the head.
     List<_Part> both(
       _Part Function(double x0, double x1) make,
@@ -1573,17 +1580,17 @@ class BlockyCharacterPainter extends CustomPainter {
     ) => [make(x0, x1), make(-x1, -x0)];
 
     List<_Part> cap({bool sides = true, bool back = true}) => [
-      b(-0.62, 0.62, 0.56, 0.70, -0.68, 0.62, hat: true),
+      b(-0.62, 0.62, 0.56, 0.70, -0.68, 0.62),
       if (back) b(-0.62, 0.62, -0.2, ct, -0.68, -0.56),
       if (sides)
         ...both((a, c) => b(a, c, -0.1, ct, -0.56, 0.4, c: dark), 0.57, 0.63),
-      b(-0.6, 0.6, 0.36, 0.56, 0.56, 0.62, hat: true),
+      b(-0.6, 0.6, 0.36, 0.56, 0.56, 0.62),
     ];
 
     final List<_Part> list;
     switch (config.hair) {
       case 1: // flat top
-        list = [...cap(), b(-0.6, 0.6, 0.70, 1.05, -0.62, 0.58, hat: true)];
+        list = [...cap(), b(-0.6, 0.6, 0.70, 1.05, -0.62, 0.58)];
       case 2: // long
         list = [
           ...cap(sides: false, back: false),
@@ -1606,23 +1613,30 @@ class BlockyCharacterPainter extends CustomPainter {
           b(-0.17, 0.17, -1.0, 0.2, -0.92, -0.68),
         ];
       case 6: // bun
-        list = [...cap(), b(-0.28, 0.28, 0.70, 1.2, -0.38, 0.18, hat: true)];
+        list = [...cap(), b(-0.28, 0.28, 0.70, 1.2, -0.38, 0.18)];
       case 7: // afro
         list = [
-          b(-0.83, 0.83, 0.56, 1.05, -0.9, 0.7, hat: true),
-          b(-0.83, 0.83, 0.3, 0.56, 0.56, 0.7, hat: true),
+          b(-0.83, 0.83, 0.56, 1.05, -0.9, 0.7),
+          b(-0.83, 0.83, 0.3, 0.56, 0.56, 0.7),
           b(-0.83, 0.83, -0.25, ct, -0.9, -0.56),
           ...both((a, c) => b(a, c, -0.25, ct, -0.56, 0.56), 0.57, 0.83),
         ];
       case 8: // mohawk
         list = [
-          b(-0.14, 0.14, 0.56, 1.05, -0.6, 0.55, hat: true),
+          b(-0.14, 0.14, 0.58, 1.05, -0.6, 0.55),
           b(-0.14, 0.14, -0.1, ct, -0.68, -0.56),
+          b(-0.58, 0.58, 0.56, 0.58, -0.58, 0.5, c: stubble),
+          b(-0.58, 0.58, 0.0, ct, -0.58, -0.56, c: stubble),
+          ...both(
+            (a, c) => b(a, c, 0.0, ct, -0.56, 0.3, c: stubble),
+            0.57,
+            0.585,
+          ),
         ];
       case 9: // side sweep
         list = [
           ...cap(),
-          b(-0.6, 0.3, 0.3, 0.56, 0.62, 0.72, hat: true),
+          b(-0.6, 0.3, 0.3, 0.56, 0.62, 0.72),
           b(-0.6, -0.42, -0.1, 0.3, 0.56, 0.66),
         ];
       case 10: // pigtails
@@ -1638,20 +1652,16 @@ class BlockyCharacterPainter extends CustomPainter {
       case 11: // spiky
         list = [
           ...cap(),
-          b(-0.46, -0.2, 0.70, 1.1, -0.1, 0.16, hat: true),
-          b(-0.14, 0.14, 0.70, 1.26, -0.12, 0.16, hat: true),
-          b(0.2, 0.46, 0.70, 1.1, -0.1, 0.16, hat: true),
-          b(-0.3, -0.04, 0.70, 1.12, -0.42, -0.16, hat: true),
-          b(0.04, 0.3, 0.70, 1.12, -0.42, -0.16, hat: true),
+          b(-0.46, -0.2, 0.70, 1.1, -0.1, 0.16),
+          b(-0.14, 0.14, 0.70, 1.26, -0.12, 0.16),
+          b(0.2, 0.46, 0.70, 1.1, -0.1, 0.16),
+          b(-0.3, -0.04, 0.70, 1.12, -0.42, -0.16),
+          b(0.04, 0.3, 0.70, 1.12, -0.42, -0.16),
         ];
       case 12: // twin buns
         list = [
           ...cap(),
-          ...both(
-            (a, c) => b(a, c, 0.70, 1.15, -0.4, 0.0, hat: true),
-            0.2,
-            0.6,
-          ),
+          ...both((a, c) => b(a, c, 0.70, 1.15, -0.4, 0.0), 0.2, 0.6),
         ];
       case 13: // braid
         list = [
@@ -1671,11 +1681,11 @@ class BlockyCharacterPainter extends CustomPainter {
       case 14: // curly
         list = [
           ...cap(),
-          b(-0.5, -0.18, 0.70, 1.02, -0.45, -0.13, hat: true),
-          b(0.18, 0.5, 0.70, 1.02, -0.45, -0.13, hat: true),
-          b(-0.16, 0.16, 0.70, 1.06, -0.1, 0.22, hat: true),
-          b(-0.5, -0.18, 0.70, 1.0, 0.1, 0.42, hat: true),
-          b(0.18, 0.5, 0.70, 1.0, 0.1, 0.42, hat: true),
+          b(-0.5, -0.18, 0.70, 1.02, -0.45, -0.13),
+          b(0.18, 0.5, 0.70, 1.02, -0.45, -0.13),
+          b(-0.16, 0.16, 0.70, 1.06, -0.1, 0.22),
+          b(-0.5, -0.18, 0.70, 1.0, 0.1, 0.42),
+          b(0.18, 0.5, 0.70, 1.0, 0.1, 0.42),
           ...both((a, c) => b(a, c, 0.0, 0.36, -0.3, 0.2), 0.63, 0.93),
           ...both((a, c) => b(a, c, -0.36, 0.0, -0.2, 0.2), 0.63, 0.9),
           b(-0.55, -0.05, -0.2, 0.4, -0.95, -0.68),
@@ -1684,26 +1694,26 @@ class BlockyCharacterPainter extends CustomPainter {
       case 15: // pompadour
         list = [
           ...cap(),
-          b(-0.5, 0.5, 0.70, 1.05, -0.5, 0.4, hat: true),
-          b(-0.5, 0.5, 0.70, 1.15, 0.4, 0.85, hat: true),
+          b(-0.5, 0.5, 0.70, 1.05, -0.5, 0.4),
+          b(-0.5, 0.5, 0.70, 1.15, 0.4, 0.85),
         ];
       case 16: // swept back with height
         list = [
           ...cap(),
-          b(-0.6, 0.6, 0.70, 0.98, -0.58, 0.34, hat: true),
-          b(-0.5, 0.5, 0.98, 1.2, -0.46, 0.06, hat: true),
+          b(-0.6, 0.6, 0.70, 0.98, -0.58, 0.34),
+          b(-0.5, 0.5, 0.98, 1.2, -0.46, 0.06),
         ];
       case 17: // side part
         list = [
           ...cap(),
-          b(-0.62, 0.62, 0.70, 0.84, -0.6, 0.5, hat: true),
-          b(-0.62, 0.0, 0.3, 0.7, 0.62, 0.72, hat: true),
-          b(0.0, 0.62, 0.56, 0.7, 0.62, 0.7, hat: true),
+          b(-0.62, 0.62, 0.70, 0.84, -0.6, 0.5),
+          b(-0.62, 0.0, 0.3, 0.7, 0.62, 0.72),
+          b(0.0, 0.62, 0.56, 0.7, 0.62, 0.7),
         ];
       case 18: // topknot with a long tail
         list = [
           ...cap(),
-          b(-0.2, 0.2, 0.70, 1.1, -0.2, 0.2, hat: true),
+          b(-0.2, 0.2, 0.70, 1.1, -0.2, 0.2),
           b(-0.08, 0.08, 0.0, 0.7, -0.82, -0.66, c: dark),
           b(-0.12, 0.12, -1.1, 0.0, -0.82, -0.66),
         ];
@@ -1713,7 +1723,7 @@ class BlockyCharacterPainter extends CustomPainter {
           b(-0.65, 0.65, -1.55, ct, -0.68, -0.56),
           ...both((a, c) => b(a, c, -0.62, ct, -0.56, 0.56), 0.57, 0.77),
           ...both((a, c) => b(a, c, -1.35, -0.62, tf, tf + 0.18), 0.57, 0.77),
-          b(-0.62, 0.62, 0.24, 0.56, 0.62, 0.7, hat: true),
+          b(-0.62, 0.62, 0.24, 0.56, 0.62, 0.7),
         ];
       case 20: // wavy long: the sides bow in and out
         list = [
@@ -1727,19 +1737,14 @@ class BlockyCharacterPainter extends CustomPainter {
       case 21: // pixie: short, with a swept front
         list = [
           ...cap(),
-          b(-0.5, 0.5, 0.70, 0.98, -0.3, 0.4, hat: true),
-          b(-0.1, 0.5, 0.98, 1.15, 0.0, 0.4, hat: true),
-          b(0.1, 0.62, 0.3, 0.7, 0.62, 0.7, hat: true),
+          b(-0.5, 0.5, 0.70, 0.98, -0.3, 0.4),
+          b(-0.1, 0.5, 0.98, 1.15, 0.0, 0.4),
+          b(0.1, 0.62, 0.3, 0.7, 0.62, 0.7),
         ];
       default: // short
         list = cap();
     }
-    return hide
-        ? [
-            for (final q in list)
-              if (!q.hatSensitive) q,
-          ]
-        : list;
+    return list;
   }
 
   List<_Part> _accessory(
@@ -1757,7 +1762,7 @@ class BlockyCharacterPainter extends CustomPainter {
       double z0,
       double z1,
       Color c,
-    ) => _Part.box(x0, x1, hy + y0, hy + y1, z0, z1, c);
+    ) => _Part(x0, x1, hy + y0, hy + y1, z0, z1, c);
     double topAt(double x, double z) => _topAt(hp, hy, x, z);
     double plateau(double x0, double x1, double z0, double z1) =>
         _plateau(hp, hy, x0, x1, z0, z1);
@@ -2111,19 +2116,20 @@ class BlockyCharacterPainter extends CustomPainter {
           b(0.58, 0.595, 0.68, 0.84, -0.58, 0.58, band),
           b(-0.595, -0.58, 0.68, 0.84, -0.58, 0.58, band),
         ];
-      case 15: // party hat
+      case 15: // party hat, perched on top of whatever the hair does
+        final t = plateau(-0.3, 0.3, -0.3, 0.3);
         return [
           for (var i = 0; i < 4; i++)
             b(
               -(0.46 - i * 0.11),
               0.46 - i * 0.11,
-              0.56 + i * 0.2,
-              0.76 + i * 0.2,
+              t + i * 0.2,
+              t + 0.2 + i * 0.2,
               -(0.46 - i * 0.11),
               0.46 - i * 0.11,
               i.isEven ? top : _shade(top, 1.45),
             ),
-          b(-0.1, 0.1, 1.36, 1.56, -0.1, 0.1, gold),
+          b(-0.1, 0.1, t + 0.8, t + 1.0, -0.1, 0.1, gold),
         ];
       case 16: // tiara
         final t = plateau(-0.45, 0.45, 0.1, 0.5);
@@ -2334,219 +2340,474 @@ class BlockyCharacterPainter extends CustomPainter {
     }
   }
 
-  // ---- rendering ---------------------------------------------------------
+  // ---- solid model -------------------------------------------------------
 
-  static const _faces = <(_V, List<int>)>[
-    (_V(0, 0, 1), [6, 7, 5, 4]),
-    (_V(0, 0, -1), [3, 2, 0, 1]),
-    (_V(1, 0, 0), [1, 3, 7, 5]),
-    (_V(-1, 0, 0), [0, 2, 6, 4]),
-    (_V(0, 1, 0), [2, 3, 7, 6]),
-    (_V(0, -1, 0), [0, 1, 5, 4]),
-  ];
+  static final _partCache = <AvatarConfig, List<_Part>>{};
+  static final _treeCache = <(AvatarConfig, int), SolidTree?>{};
+
+  static T _remember<K, T>(
+    Map<K, T> cache,
+    int limit,
+    K key,
+    T Function() make,
+  ) {
+    final hit = cache.remove(key);
+    final value = hit ?? make();
+    cache[key] = value;
+    if (cache.length > limit) cache.remove(cache.keys.first);
+    return value;
+  }
+
+  List<_Part> get _parts =>
+      _remember(_partCache, 64, config, () => _buildStatic());
+
+  bool get _atRest =>
+      swing == 0 &&
+      armsForward == 0 &&
+      sit == 0 &&
+      footPop == 0 &&
+      arms == 0 &&
+      mouth == 0 &&
+      bend == 0 &&
+      roll == 0 &&
+      nod == 0 &&
+      turn == 0;
+
+  static V3 _turn(V3 p, V3 pivot, double rx, double rz, [double ry = 0]) {
+    final o = p - pivot;
+    final cz = math.cos(rz), sz = math.sin(rz);
+    final ox = o.x * cz - o.y * sz, oy = o.x * sz + o.y * cz;
+    final cx = math.cos(rx), sx = math.sin(rx);
+    final y = oy * cx - o.z * sx, z = oy * sx + o.z * cx;
+    if (ry == 0) return V3(ox, y, z) + pivot;
+    final cy = math.cos(ry), sy = math.sin(ry);
+    return V3(ox * cy + z * sy, y, -ox * sy + z * cy) + pivot;
+  }
+
+  /// Every face of the figure in its current pose. [place] moves it into
+  /// another space (the room); with [eye] only faces turned to it are kept.
+  List<Poly> faces({V3 Function(V3)? place, V3? eye}) {
+    final out = <Poly>[];
+    V3 put(V3 p) => place == null ? p : place(p);
+    void solid(_Part q, Color c, [V3 Function(V3)? pose]) => addBox(
+      out,
+      V3(q.x0, q.y0, q.z0),
+      V3(q.x1, q.y1, q.z1),
+      c,
+      place: (p) => put(pose == null ? p : pose(p)),
+    );
+
+    V3 waist(V3 p) => bend == 0 ? p : _turn(p, const V3(0, 2, 0), bend, 0);
+    V3 neck(V3 p) => waist(
+      roll == 0 && nod == 0 && turn == 0
+          ? p
+          : _turn(p, const V3(0, 4.05, 0), nod, roll, turn),
+    );
+
+    /// A limb block, bent at the joint at height [joint].
+    void limb(_Part q, double joint, double bend, V3 Function(V3) root) {
+      final hinge = V3((q.x0 + q.x1) / 2, joint, 0);
+      if (bend.abs() < 0.03 || q.y0 >= joint) {
+        solid(q, q.color, root);
+        return;
+      }
+      V3 lower(V3 p) => root(_turn(p, hinge, bend, 0));
+      if (q.y1 <= joint) {
+        solid(q, q.color, lower);
+        return;
+      }
+      solid(q.between(joint, 99), q.color, root);
+      solid(q.between(-99, joint), q.color, lower);
+      // A rounded-off knuckle fills the wedge that opens on the outside.
+      if (q.x1 - q.x0 > 0.5) {
+        final r = math.min(0.34, math.min(q.y1 - joint, joint - q.y0));
+        final k = _Part(
+          q.x0 + 0.012,
+          q.x1 - 0.012,
+          joint - r,
+          joint + r,
+          q.z0 * 0.97,
+          q.z1 * 0.97,
+          q.color,
+        );
+        solid(k, q.color, (p) => root(_turn(p, hinge, bend / 2, 0)));
+      }
+    }
+
+    for (final q in _parts) {
+      switch (q.limb) {
+        case _Limb.arm:
+          final share = q.side < 0 ? leftArm : rightArm;
+          final up = arms * share, fwd = armsForward * share;
+          final pivot = V3(q.side * _armX(config), 3.75, 0);
+          final rz = q.side * (0.07 + up * 2.6);
+          final rx = -q.side * 0.65 * swing - fwd * 1.5;
+          final ry = -q.side * wrap * fwd * 0.5;
+          final bend =
+              -(0.42 * swing.abs() +
+                  0.5 * fwd * (1 - wrap) +
+                  1.4 * up * (1 - up));
+          // Bent elbows fold inwards when the arms close round someone.
+          V3 root(V3 p) => waist(_turn(p, pivot, rx, rz, ry));
+          if (wrap > 0 && fwd > 0 && q.y0 < 3.0) {
+            final hinge = V3((q.x0 + q.x1) / 2, 3.0, 0);
+            V3 fore(V3 p) => root(_turn(p, hinge, 0, -q.side * wrap * fwd));
+            if (q.y1 > 3.0) solid(q.between(3.0, 99), q.color, root);
+            solid(q.between(-99, math.min(q.y1, 3.0)), q.color, fore);
+          } else {
+            limb(q, 3.0, bend, root);
+          }
+        case _Limb.leg:
+          final rx =
+              q.side * 0.75 * swing -
+              sit * 1.5 +
+              (q.side > 0 ? footPop * 0.35 : 0);
+          final trailing = math.max(0.0, q.side * swing);
+          final bend =
+              0.95 * trailing + knee * 1.5 + (q.side > 0 ? footPop * 1.1 : 0);
+          limb(q, 1.0, bend, (p) => _turn(p, const V3(0, 2, 0), rx, 0));
+        case _Limb.head:
+          solid(q, q.color, neck);
+        case _Limb.none:
+          if (sit > 0 && q.y0 < 1.95) {
+            // Skirts and coat tails lie over the lap, bending with the legs.
+            if (q.y1 > 2) solid(q.between(2, 99), q.color, waist);
+            limb(
+              q.between(-99, 2),
+              1.0,
+              knee * 1.5,
+              (p) => _turn(p, const V3(0, 2, 0), -sit * 1.5, 0),
+            );
+          } else if (bend != 0 && q.y0 < 1.95 && q.y1 > 2.05) {
+            solid(q.between(2, 99), q.color, waist);
+            solid(q.between(-99, 2), q.color);
+          } else {
+            solid(q, q.color, q.y1 > 2.05 ? waist : null);
+          }
+      }
+      if (q.head) _faceOn(out, (p) => put(neck(p)));
+    }
+    if (eye != null) out.removeWhere((q) => !q.facing(eye));
+    return out;
+  }
+
+  /// The face, laid flat on the front of the head so it is part of the solid:
+  /// whatever is in front (glasses, a raised hand) covers it exactly.
+  void _faceOn(List<Poly> out, V3 Function(V3) put) {
+    const cy = 4.62;
+    final inside = put(const V3(0, cy, 0));
+    V3 at(Offset o) =>
+        put(V3(-0.57 + o.dx * 1.14, cy + 0.56 - o.dy * 1.12, 0.56));
+    void shape(List<Offset> pts, Color c) {
+      final q = Poly.from([for (final o in pts) at(o)], inside, c, Finish.flat);
+      if (q != null) out.add(q);
+    }
+
+    void ellipse(double u, double v, double ru, double rv, Color c) => shape([
+      for (var i = 0; i < 16; i++)
+        Offset(
+          u + math.cos(i / 16 * math.pi * 2) * ru,
+          v + math.sin(i / 16 * math.pi * 2) * rv,
+        ),
+    ], c);
+
+    /// A round-ended line that bows by [bend].
+    void curve(
+      double u0,
+      double v0,
+      double u1,
+      double v1,
+      double bend, {
+      double width = 0.045,
+      Color color = _ink,
+    }) {
+      final n = bend == 0 ? 1 : 8;
+      final c = Offset((u0 + u1) / 2, (v0 + v1) / 2 + bend);
+      final a = Offset(u0, v0), b = Offset(u1, v1);
+      final pts = [
+        for (var i = 0; i <= n; i++)
+          () {
+            final t = i / n, s = 1 - t;
+            return a * (s * s) + c * (2 * s * t) + b * (t * t);
+          }(),
+      ];
+      final half = width / 2;
+      Offset normal(int i) {
+        final d = pts[math.min(i + 1, n)] - pts[math.max(i - 1, 0)];
+        return Offset(-d.dy, d.dx) / d.distance * half;
+      }
+
+      ellipse(u0, v0, half, half, color);
+      ellipse(u1, v1, half, half, color);
+      for (var i = 0; i < n; i++) {
+        final na = normal(i), nb = normal(i + 1);
+        shape([
+          pts[i] + na,
+          pts[i + 1] + nb,
+          pts[i + 1] - nb,
+          pts[i] - na,
+        ], color);
+      }
+    }
+
+    final skin = config.skinColor;
+    final f = config.face;
+    final talk = mouth;
+    final fem = config.body == 1;
+    final gaze = look * 0.022;
+
+    // Cheeks go first, under everything.
+    if (f == 5 || f == 7 || f == 12 || f == 13) {
+      final blush = Color.lerp(skin, const Color(0xFFFF7B8F), 0.45)!;
+      ellipse(0.17, 0.62, 0.075, 0.05, blush);
+      ellipse(0.83, 0.62, 0.075, 0.05, blush);
+    }
+
+    // Eyes.
+    final big = f == 7 || f == 12;
+    final shiny = big || f == 4 || f == 5;
+    final ru = big ? 0.075 : (shiny ? 0.062 : 0.05);
+    final open = (1 - blink) * (1 - 0.35 * talk);
+    final rv =
+        (big
+            ? 0.135
+            : (shiny ? 0.115 : (f == 2 ? 0.065 : (f == 10 ? 0.07 : 0.095)))) *
+        open;
+    void heart(double u, double v) {
+      const pink = Color(0xFFFF4F7B);
+      ellipse(u - 0.035, v - 0.025, 0.04, 0.04, pink);
+      ellipse(u + 0.035, v - 0.025, 0.04, 0.04, pink);
+      shape([
+        Offset(u - 0.072, v),
+        Offset(u + 0.072, v),
+        Offset(u, v + 0.075),
+      ], pink);
+    }
+
+    void eye(double u) {
+      if (rv < 0.02) {
+        curve(u - ru, 0.43, u + ru, 0.43, 0.02, width: 0.035);
+        return;
+      }
+      ellipse(u + gaze, 0.42, ru, rv, _ink);
+      if (shiny && open > 0.6) {
+        ellipse(u + gaze - 0.015, 0.39, 0.02, 0.035 * open, Colors.white);
+        if (big) {
+          ellipse(u + gaze + 0.02, 0.47, 0.014, 0.022 * open, Colors.white);
+        }
+      }
+    }
+
+    switch (f) {
+      case 3:
+        eye(0.3);
+        curve(0.62, 0.43, 0.78, 0.43, -0.07);
+      case 6:
+        curve(0.2, 0.42, 0.4, 0.42, 0.1);
+        curve(0.6, 0.42, 0.8, 0.42, 0.1);
+      case 9:
+        heart(0.3, 0.42);
+        heart(0.7, 0.42);
+      default:
+        eye(0.3);
+        eye(0.7);
+    }
+    if (f == 10) {
+      curve(0.18, 0.26, 0.4, 0.34, 0);
+      curve(0.6, 0.34, 0.82, 0.26, 0);
+    }
+    if (f == 8) {
+      final whisker = Color.lerp(skin, _ink, 0.7)!;
+      for (final dv in [-0.04, 0.04]) {
+        for (final m in [false, true]) {
+          double u(double x) => m ? 1 - x : x;
+          curve(
+            u(0.16),
+            0.62 + dv,
+            u(0.04),
+            0.6 + dv * 2,
+            0,
+            width: 0.02,
+            color: whisker,
+          );
+        }
+      }
+    }
+    if (f == 2) {
+      curve(0.2, 0.29, 0.4, 0.26, 0);
+      curve(0.6, 0.26, 0.8, 0.29, 0);
+    }
+    if ((fem || f == 11) && f != 3 && f != 6 && f != 9 && blink < 0.5) {
+      curve(0.22, 0.34, 0.17, 0.28, 0, width: 0.03);
+      curve(0.78, 0.34, 0.83, 0.28, 0, width: 0.03);
+    }
+
+    // Mouth.
+    if (talk > 0.05) {
+      final open = 0.05 + 0.12 * talk;
+      ellipse(0.5, 0.74, 0.14 + 0.05 * talk, open, _ink);
+      if (talk > 0.4) {
+        ellipse(
+          0.5,
+          0.74 + open * 0.5,
+          0.09,
+          open * 0.45,
+          const Color(0xFFE5645F),
+        );
+      }
+      return;
+    }
+    switch (f) {
+      case 1: // grin
+        shape([
+          for (var i = 0; i <= 10; i++)
+            () {
+              final t = i / 10, s = 1 - t;
+              return const Offset(0.7, 0.66) * (s * s) +
+                  const Offset(0.5, 0.98) * (2 * s * t) +
+                  const Offset(0.3, 0.66) * (t * t);
+            }(),
+        ], _ink);
+        shape(const [
+          Offset(0.34, 0.67),
+          Offset(0.66, 0.67),
+          Offset(0.63, 0.72),
+          Offset(0.37, 0.72),
+        ], Colors.white);
+      case 2: // smirk
+        curve(0.4, 0.74, 0.64, 0.7, 0.03);
+      case 4: // wow
+        ellipse(0.5, 0.76, 0.06, 0.08, _ink);
+      case 5: // sweet
+        curve(0.42, 0.72, 0.58, 0.72, 0.06);
+      case 6: // sleepy: a tiny yawn
+        ellipse(0.5, 0.75, 0.045, 0.055, _ink);
+      case 8: // kitty :3
+        curve(0.36, 0.71, 0.5, 0.71, 0.06);
+        curve(0.5, 0.71, 0.64, 0.71, 0.06);
+      case 10: // grumpy
+        curve(0.38, 0.76, 0.62, 0.76, -0.07);
+      case 11: // red lip
+        curve(
+          0.34,
+          0.7,
+          0.66,
+          0.7,
+          0.14,
+          width: 0.085,
+          color: const Color(0xFFD7263D),
+        );
+      case 13: // bashful: a tiny wobbly smile
+        curve(0.42, 0.72, 0.5, 0.72, 0.05);
+        curve(0.5, 0.72, 0.58, 0.72, 0.05);
+      default: // happy, wink
+        curve(0.34, 0.7, 0.66, 0.7, 0.14);
+    }
+  }
+
+  // ---- rendering ---------------------------------------------------------
 
   @override
   void paint(Canvas canvas, Size size) {
-    final parts = _build();
+    if (size.isEmpty) return;
     final hy = jump * 0.55 - drop;
+    var highest = 0.0;
+    for (final p in _parts) {
+      highest = math.max(highest, p.y1);
+    }
 
-    // Fit the figure (or just the head and shoulders) into the box.
-    final double scale;
-    final double focusY;
+    // Fit the figure (or just the head and shoulders) into the box, zooming
+    // out just enough that tall hats and ears are never cut off.
+    final double scale, focusY;
     if (crop) {
-      // Zoom out just enough that tall hats and ears are never cut off.
-      var highest = 0.0;
-      for (final p in parts) {
-        highest = math.max(highest, p.y1);
-      }
       final bottom = wide ? 1.75 : 3.43;
       final span = math.max(wide ? 3.9 : 2.25, highest + 0.25 - bottom);
       scale = math.min(size.width, size.height) / span;
       focusY = bottom + span / 2;
     } else {
-      var highest = 0.0;
-      for (final p in parts) {
-        highest = math.max(highest, p.y1);
-      }
       final span = math.max(6.9, highest + 0.55);
       scale = math.min(size.height / span, size.width / 4.5);
       focusY = -0.6 + span / 2;
     }
-    final cx = size.width / 2;
-    final cy = size.height / 2;
 
     final sy = math.sin(yaw), cyw = math.cos(yaw);
     final sp = math.sin(pitch), cp = math.cos(pitch);
     final st = math.sin(tilt), ct = math.cos(tilt);
 
-    _V world(_V p) {
-      var q = _V(p.x, p.y + hy, p.z);
-      // lean around the feet
-      q = _V(q.x * ct - q.y * st, q.x * st + q.y * ct, q.z);
-      // yaw about the vertical axis
-      q = _V(q.x * cyw + q.z * sy, q.y, -q.x * sy + q.z * cyw);
-      // pitch about the figure's middle
-      final y0 = q.y - focusY;
-      q = _V(q.x, y0 * cp - q.z * sp, y0 * sp + q.z * cp);
-      return q;
+    // The figure hops, leans round its feet, turns, then the view pitches.
+    V3 view(V3 p) {
+      final x0 = p.x * ct - (p.y + hy) * st;
+      final y0 = p.x * st + (p.y + hy) * ct;
+      final x1 = x0 * cyw + p.z * sy, z1 = -x0 * sy + p.z * cyw;
+      final y1 = y0 - focusY;
+      return V3(x1, y1 * cp - z1 * sp, y1 * sp + z1 * cp);
     }
 
-    Offset project(_V p) {
-      final f = _camera / (_camera - p.z);
-      return Offset(cx + p.x * f * scale, cy - p.y * f * scale);
-    }
+    // The same thing seen from the figure: a camera moving around it.
+    final o = view(const V3(0, 0, 0));
+    final ax = view(const V3(1, 0, 0)) - o;
+    final ay = view(const V3(0, 1, 0)) - o;
+    final az = view(const V3(0, 0, 1)) - o;
+    V3 back(V3 v) => V3(ax.dot(v), ay.dot(v), az.dot(v));
+    final camera = SolidCamera(
+      eye: back(const V3(0, 0, _camera) - o),
+      right: back(const V3(1, 0, 0)),
+      up: back(const V3(0, 1, 0)),
+      forward: back(const V3(0, 0, -1)),
+      focal: _camera * scale,
+      center: Offset(size.width / 2, size.height / 2),
+    );
 
-    Offset groundPoint(double x, double z) {
-      final w = world(_V(x, -hy, z));
-      return project(w);
-    }
-
-    // Soft shadow under the feet.
+    // Soft shadow under the feet. It stays on the ground when they hop.
     if (shadow && !crop) {
-      final c = groundPoint(0, 0);
-      final k = 1 - 0.3 * jump;
-      canvas.drawOval(
-        Rect.fromCenter(
-          center: c.translate(0, scale * 0.02),
-          width: scale * 3.0 * k,
-          height: scale * 0.55 * k,
-        ),
+      final c = camera.project(V3(0, -hy, 0));
+      final k = 1 - 0.45 * jump.clamp(0.0, 1.0);
+      canvas.save();
+      canvas.translate(c.dx, c.dy);
+      canvas.scale(1, 0.27);
+      canvas.drawCircle(
+        Offset.zero,
+        scale * 1.9 * k,
         Paint()
-          ..color = Colors.black.withValues(
-            alpha: AppPalette.current.dark ? 0.5 : 0.22,
-          )
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, scale * 0.12),
+          ..shader =
+              RadialGradient(
+                colors: [
+                  Colors.black.withValues(
+                    alpha: (AppPalette.current.dark ? 0.6 : 0.32) * k,
+                  ),
+                  Colors.black.withValues(alpha: 0),
+                ],
+                stops: const [0.35, 1],
+              ).createShader(
+                Rect.fromCircle(center: Offset.zero, radius: scale * 1.9 * k),
+              ),
+      );
+      canvas.restore();
+    }
+
+    final batch = SolidBatch(camera, light: back(const V3(-0.42, 0.72, 0.62)));
+    if (_atRest && !still) {
+      // Same pose as last frame: the tree is reused and only the view changes.
+      final key = (config, (blink * 3).round() * 3 + look.round() + 1);
+      final tree = _remember(
+        _treeCache,
+        24,
+        key,
+        () => SolidTree.build(faces()),
+      );
+      SolidTree.visit(tree, camera.eye, batch.add);
+    } else {
+      SolidTree.visit(
+        SolidTree.build(faces(eye: camera.eye)),
+        camera.eye,
+        batch.add,
       );
     }
-
-    // Where the camera sits in model space, for exact block ordering.
-    final cam3 = () {
-      // Undo the pitch, then the yaw, then the lean, for a camera at
-      // (0, 0, _camera) in world space.
-      final y = _camera * sp + focusY;
-      final z = _camera * cp;
-      final x = -z * sy;
-      final zr = z * cyw;
-      return _V(x * ct + y * st, -x * st + y * ct - hy, zr);
-    }();
-
-    // Transform every block, then draw far to near.
-    final drawn = <({_Part part, List<_V> v, double depth, _V lo, _V hi})>[];
-    for (final part in parts) {
-      final hx = part.s.x / 2, hyy = part.s.y / 2, hz = part.s.z / 2;
-      final v = <_V>[];
-      var lo = const _V(1e9, 1e9, 1e9), hi = const _V(-1e9, -1e9, -1e9);
-      for (var i = 0; i < 8; i++) {
-        var p = _V(
-          part.c.x + ((i & 1) != 0 ? hx : -hx),
-          part.c.y + ((i & 2) != 0 ? hyy : -hyy),
-          part.c.z + ((i & 4) != 0 ? hz : -hz),
-        );
-        if (part.pivot != null && (part.rz != 0 || part.rx != 0)) {
-          final o = p - part.pivot!;
-          final cz = math.cos(part.rz), szn = math.sin(part.rz);
-          final ox = o.x * cz - o.y * szn, oy = o.x * szn + o.y * cz;
-          final cx = math.cos(part.rx), sx = math.sin(part.rx);
-          p = _V(ox, oy * cx - o.z * sx, oy * sx + o.z * cx) + part.pivot!;
-        }
-        lo = _V(math.min(lo.x, p.x), math.min(lo.y, p.y), math.min(lo.z, p.z));
-        hi = _V(math.max(hi.x, p.x), math.max(hi.y, p.y), math.max(hi.z, p.z));
-        v.add(world(p));
-      }
-      final c = world(_pivoted(part));
-      drawn.add((part: part, v: v, depth: c.z + part.bias, lo: lo, hi: hi));
-    }
-    final order = _drawOrder(
-      [for (final d in drawn) d.lo],
-      [for (final d in drawn) d.hi],
-      [for (final d in drawn) d.depth],
-      cam3,
-    );
-
-    const light = _V(-0.45, 0.75, 0.5);
-    final ln = math.sqrt(
-      light.x * light.x + light.y * light.y + light.z * light.z,
-    );
-    const cam = _V(0, 0, _camera);
-
-    for (final di in order) {
-      final d = drawn[di];
-      final v = d.v;
-      final center = _V(
-        (v[0].x + v[7].x) / 2,
-        (v[0].y + v[7].y) / 2,
-        (v[0].z + v[7].z) / 2,
-      );
-      final faces = <({List<int> idx, double k, double z, int n})>[];
-      for (final f in _faces) {
-        final idx = f.$2;
-        // Outward normal from the transformed geometry.
-        final a = v[idx[0]], b = v[idx[1]], c = v[idx[2]];
-        var n = _cross(b - a, c - b);
-        final fc = _V((a.x + c.x) / 2, (a.y + c.y) / 2, (a.z + c.z) / 2);
-        // Make it point away from the block's centre.
-        final out = fc - center;
-        if (n.x * out.x + n.y * out.y + n.z * out.z < 0) {
-          n = _V(-n.x, -n.y, -n.z);
-        }
-        final nl = math.sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
-        if (nl == 0) continue;
-        final toCam = cam - fc;
-        if (n.x * toCam.x + n.y * toCam.y + n.z * toCam.z <= 0) continue;
-        final dot = (n.x * light.x + n.y * light.y + n.z * light.z) / (nl * ln);
-        final k = 0.66 + 0.4 * dot.clamp(-0.4, 1.0);
-        faces.add((idx: idx, k: k, z: fc.z, n: faces.length));
-      }
-      // Dart's sort is not stable; the index keeps equal depths from flipping.
-      faces.sort((a, b) {
-        final c = a.z.compareTo(b.z);
-        return c != 0 ? c : a.n.compareTo(b.n);
-      });
-      for (final f in faces) {
-        final path = Path();
-        for (var i = 0; i < 4; i++) {
-          final o = project(v[f.idx[i]]);
-          i == 0 ? path.moveTo(o.dx, o.dy) : path.lineTo(o.dx, o.dy);
-        }
-        path.close();
-        final col = _shade(d.part.color, f.k);
-        canvas.drawPath(
-          path,
-          Paint()
-            ..color = col
-            ..isAntiAlias = true,
-        );
-        // A hairline of the same colour hides anti-aliasing seams between
-        // flush faces without bleeding over neighbouring blocks. Clear parts
-        // (lenses) skip it, or their edges would look darker.
-        if (col.a >= 0.99) {
-          canvas.drawPath(
-            path,
-            Paint()
-              ..color = col
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = scale * 0.022
-              ..strokeJoin = StrokeJoin.round,
-          );
-        }
-      }
-      if (d.part.head) {
-        // Draw the features when the front face turns towards the camera.
-        if (_frontVisible(v[6], v[7], v[4])) {
-          _paintFace(
-            canvas,
-            project(v[6]),
-            project(v[7]),
-            project(v[4]),
-            project(v[5]),
-          );
-        }
-      }
-    }
+    batch.flush(canvas);
 
     // Soundwave rings from the mouth.
     if (rings.isNotEmpty && !crop) {
-      final m = project(world(const _V(0, 4.4, 0.6)));
+      final m = camera.project(const V3(0, 4.4, 0.6));
       final k = scale / 31;
       for (final p in rings) {
         if (p < 0 || p > 1) continue;
@@ -2563,287 +2824,6 @@ class BlockyCharacterPainter extends CustomPainter {
     }
   }
 
-  static bool _inside(_V alo, _V ahi, _V blo, _V bhi) =>
-      alo.x >= blo.x - 1e-6 &&
-      alo.y >= blo.y - 1e-6 &&
-      alo.z >= blo.z - 1e-6 &&
-      ahi.x <= bhi.x + 1e-6 &&
-      ahi.y <= bhi.y + 1e-6 &&
-      ahi.z <= bhi.z + 1e-6;
-
-  /// Draw order for the blocks, far to near.
-  ///
-  /// Blocks are axis aligned boxes, so for two blocks that do not overlap there
-  /// is a plane between them and whichever side the camera is on is in front.
-  /// That is exact, and it does not change when the figure turns, which is what
-  /// made the old centre-depth sort pop. Blocks that overlap (clothes on a
-  /// body, hair on a head) fall back to centre depth plus their bias. A
-  /// topological pass keeps the result consistent, with ties broken by index.
-  static List<int> _drawOrder(
-    List<_V> lo,
-    List<_V> hi,
-    List<double> depth,
-    _V cam,
-  ) {
-    final n = lo.length;
-    final after = List.generate(n, (_) => <int>[]);
-    final indeg = List<int>.filled(n, 0);
-    double get(_V v, int k) => k == 0 ? v.x : (k == 1 ? v.y : v.z);
-    for (var i = 0; i < n; i++) {
-      for (var j = i + 1; j < n; j++) {
-        var first = 0; // -1: i first, 1: j first
-        // A block wholly inside another is hidden by it: draw it first.
-        if (_inside(lo[j], hi[j], lo[i], hi[i])) {
-          first = 1;
-        } else if (_inside(lo[i], hi[i], lo[j], hi[j])) {
-          first = -1;
-        }
-        for (var k = 0; k < 3 && first == 0; k++) {
-          final ihi = get(hi[i], k), jlo = get(lo[j], k);
-          final jhi = get(hi[j], k), ilo = get(lo[i], k);
-          final c = get(cam, k);
-          if (ihi <= jlo) {
-            first = c > (ihi + jlo) / 2 ? -1 : 1;
-          } else if (jhi <= ilo) {
-            first = c > (jhi + ilo) / 2 ? 1 : -1;
-          }
-        }
-        if (first == 0) first = depth[i] <= depth[j] ? -1 : 1;
-        if (first < 0) {
-          after[i].add(j);
-          indeg[j]++;
-        } else {
-          after[j].add(i);
-          indeg[i]++;
-        }
-      }
-    }
-    final done = List<bool>.filled(n, false);
-    final out = <int>[];
-    for (var s = 0; s < n; s++) {
-      var pick = -1;
-      for (var i = 0; i < n; i++) {
-        if (done[i] || indeg[i] != 0) continue;
-        if (pick < 0 || depth[i] < depth[pick]) pick = i;
-      }
-      if (pick < 0) {
-        // A cycle (possible only between overlapping blocks): break it.
-        for (var i = 0; i < n; i++) {
-          if (done[i]) continue;
-          if (pick < 0 || depth[i] < depth[pick]) pick = i;
-        }
-      }
-      done[pick] = true;
-      out.add(pick);
-      for (final j in after[pick]) {
-        indeg[j]--;
-      }
-    }
-    return out;
-  }
-
-  _V _pivoted(_Part p) {
-    if (p.pivot == null || (p.rz == 0 && p.rx == 0)) return p.c;
-    final o = p.c - p.pivot!;
-    final cz = math.cos(p.rz), s = math.sin(p.rz);
-    final ox = o.x * cz - o.y * s, oy = o.x * s + o.y * cz;
-    final cx = math.cos(p.rx), sx = math.sin(p.rx);
-    return _V(ox, oy * cx - o.z * sx, oy * sx + o.z * cx) + p.pivot!;
-  }
-
-  static _V _cross(_V a, _V b) =>
-      _V(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
-
-  /// The face is visible when its outward normal has a positive z (towards
-  /// the camera) after the transform.
-  bool _frontVisible(_V tl, _V tr, _V bl) {
-    // Outward normal of the front face = (tr - tl) x (tl - bl) for this winding.
-    final n = _cross(tr - tl, tl - bl);
-    return n.z > 0;
-  }
-
-  void _paintFace(Canvas canvas, Offset tl, Offset tr, Offset bl, Offset br) {
-    Offset at(double u, double v) {
-      final top = Offset.lerp(tl, tr, u)!;
-      final bot = Offset.lerp(bl, br, u)!;
-      return Offset.lerp(top, bot, v)!;
-    }
-
-    final w = (tr - tl).distance;
-    final fem = config.body == 1;
-    final talk = mouth;
-    final ink = Paint()
-      ..color = _ink
-      ..isAntiAlias = true;
-    Path ellipse(double u, double v, double ru, double rv) {
-      final path = Path();
-      for (var i = 0; i < 20; i++) {
-        final t = i / 20 * math.pi * 2;
-        final o = at(u + math.cos(t) * ru, v + math.sin(t) * rv);
-        i == 0 ? path.moveTo(o.dx, o.dy) : path.lineTo(o.dx, o.dy);
-      }
-      return path..close();
-    }
-
-    Path curve(double u0, double v0, double u1, double v1, double bend) {
-      final c = at((u0 + u1) / 2, (v0 + v1) / 2 + bend);
-      return Path()
-        ..moveTo(at(u0, v0).dx, at(u0, v0).dy)
-        ..quadraticBezierTo(c.dx, c.dy, at(u1, v1).dx, at(u1, v1).dy);
-    }
-
-    final stroke = Paint()
-      ..color = _ink
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = w * 0.045;
-    final squint = 1 - 0.55 * talk;
-    final f = config.face;
-    // Eyes
-    final shiny = f == 4 || f == 5 || f == 7 || f == 12;
-    final eyeRu = f == 7 || f == 12 ? 0.075 : (shiny ? 0.062 : 0.05);
-    final eyeRv =
-        (f == 7 || f == 12
-            ? 0.135
-            : (shiny ? 0.115 : (f == 2 ? 0.065 : (f == 10 ? 0.07 : 0.095)))) *
-        squint;
-    void heart(double u, double v) {
-      final p = Paint()
-        ..color = const Color(0xFFFF4F7B)
-        ..isAntiAlias = true;
-      canvas.drawPath(ellipse(u - 0.035, v - 0.025, 0.04, 0.04), p);
-      canvas.drawPath(ellipse(u + 0.035, v - 0.025, 0.04, 0.04), p);
-      final l = at(u - 0.072, v), r = at(u + 0.072, v), tip = at(u, v + 0.075);
-      canvas.drawPath(
-        Path()
-          ..moveTo(l.dx, l.dy)
-          ..lineTo(r.dx, r.dy)
-          ..lineTo(tip.dx, tip.dy)
-          ..close(),
-        p,
-      );
-    }
-
-    if (f == 3) {
-      canvas.drawPath(ellipse(0.3, 0.42, eyeRu, eyeRv), ink);
-      canvas.drawPath(curve(0.62, 0.43, 0.78, 0.43, -0.07), stroke);
-    } else if (f == 6) {
-      // Sleepy: closed, drooping eyes.
-      canvas.drawPath(curve(0.2, 0.42, 0.4, 0.42, 0.1), stroke);
-      canvas.drawPath(curve(0.6, 0.42, 0.8, 0.42, 0.1), stroke);
-    } else if (f == 9) {
-      heart(0.3, 0.42);
-      heart(0.7, 0.42);
-    } else {
-      canvas.drawPath(ellipse(0.3, 0.42, eyeRu, eyeRv), ink);
-      canvas.drawPath(ellipse(0.7, 0.42, eyeRu, eyeRv), ink);
-    }
-    if (shiny) {
-      final hl = Paint()..color = Colors.white;
-      canvas.drawPath(ellipse(0.285, 0.39, 0.02, 0.035), hl);
-      canvas.drawPath(ellipse(0.685, 0.39, 0.02, 0.035), hl);
-      if (f == 7 || f == 12) {
-        canvas.drawPath(ellipse(0.32, 0.47, 0.014, 0.022), hl);
-        canvas.drawPath(ellipse(0.72, 0.47, 0.014, 0.022), hl);
-      }
-    }
-    if (f == 10) {
-      canvas.drawPath(curve(0.18, 0.26, 0.4, 0.34, 0), stroke);
-      canvas.drawPath(curve(0.6, 0.34, 0.82, 0.26, 0), stroke);
-    }
-    if (f == 8) {
-      final whisker = Paint()
-        ..color = _ink.withValues(alpha: 0.7)
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeWidth = w * 0.02;
-      for (final dv in [-0.04, 0.04]) {
-        canvas.drawPath(curve(0.16, 0.62 + dv, 0.03, 0.6 + dv * 2, 0), whisker);
-        canvas.drawPath(curve(0.84, 0.62 + dv, 0.97, 0.6 + dv * 2, 0), whisker);
-      }
-    }
-    if (f == 2) {
-      canvas.drawPath(curve(0.2, 0.29, 0.4, 0.26, 0), stroke);
-      canvas.drawPath(curve(0.6, 0.26, 0.8, 0.29, 0), stroke);
-    }
-    if ((fem || f == 11) && f != 3 && f != 6 && f != 9) {
-      final lash = Paint()
-        ..color = _ink
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeWidth = w * 0.03;
-      canvas.drawPath(curve(0.22, 0.34, 0.17, 0.28, 0), lash);
-      canvas.drawPath(curve(0.78, 0.34, 0.83, 0.28, 0), lash);
-    }
-    if (f == 5 || f == 7 || f == 12 || f == 13) {
-      final blush = Paint()
-        ..color = const Color(0xFFFF7B8F).withValues(alpha: 0.45);
-      canvas.drawPath(ellipse(0.17, 0.62, 0.075, 0.05), blush);
-      canvas.drawPath(ellipse(0.83, 0.62, 0.075, 0.05), blush);
-    }
-    // Mouth
-    if (talk > 0.05) {
-      final rv = 0.05 + 0.12 * talk;
-      canvas.drawPath(ellipse(0.5, 0.74, 0.14 + 0.05 * talk, rv), ink);
-      if (talk > 0.4) {
-        canvas.drawPath(
-          ellipse(0.5, 0.74 + rv * 0.5, 0.09, rv * 0.45),
-          Paint()..color = const Color(0xFFE5645F),
-        );
-      }
-      return;
-    }
-    switch (f) {
-      case 1: // grin
-        final m = Path()
-          ..moveTo(at(0.3, 0.66).dx, at(0.3, 0.66).dy)
-          ..lineTo(at(0.7, 0.66).dx, at(0.7, 0.66).dy)
-          ..quadraticBezierTo(
-            at(0.5, 0.98).dx,
-            at(0.5, 0.98).dy,
-            at(0.3, 0.66).dx,
-            at(0.3, 0.66).dy,
-          );
-        canvas.drawPath(m, ink);
-        canvas.drawPath(
-          Path()
-            ..moveTo(at(0.34, 0.67).dx, at(0.34, 0.67).dy)
-            ..lineTo(at(0.66, 0.67).dx, at(0.66, 0.67).dy)
-            ..lineTo(at(0.63, 0.72).dx, at(0.63, 0.72).dy)
-            ..lineTo(at(0.37, 0.72).dx, at(0.37, 0.72).dy)
-            ..close(),
-          Paint()..color = Colors.white,
-        );
-      case 2: // smirk
-        canvas.drawPath(curve(0.4, 0.74, 0.64, 0.7, 0.03), stroke);
-      case 4: // wow
-        canvas.drawPath(ellipse(0.5, 0.76, 0.06, 0.08), ink);
-      case 5: // sweet
-        canvas.drawPath(curve(0.42, 0.72, 0.58, 0.72, 0.06), stroke);
-      case 6: // sleepy: a tiny yawn
-        canvas.drawPath(ellipse(0.5, 0.75, 0.045, 0.055), ink);
-      case 8: // kitty :3
-        canvas.drawPath(curve(0.36, 0.71, 0.5, 0.71, 0.06), stroke);
-        canvas.drawPath(curve(0.5, 0.71, 0.64, 0.71, 0.06), stroke);
-      case 10: // grumpy
-        canvas.drawPath(curve(0.38, 0.76, 0.62, 0.76, -0.07), stroke);
-      case 11: // red lip
-        canvas.drawPath(
-          curve(0.34, 0.7, 0.66, 0.7, 0.14),
-          Paint()
-            ..color = const Color(0xFFD7263D)
-            ..style = PaintingStyle.stroke
-            ..strokeCap = StrokeCap.round
-            ..strokeWidth = w * 0.09,
-        );
-      case 13: // bashful: a tiny wobbly smile
-        canvas.drawPath(curve(0.42, 0.72, 0.5, 0.72, 0.05), stroke);
-        canvas.drawPath(curve(0.5, 0.72, 0.58, 0.72, 0.05), stroke);
-      default: // happy / wink
-        canvas.drawPath(curve(0.34, 0.7, 0.66, 0.7, 0.14), stroke);
-    }
-  }
-
   @override
   bool shouldRepaint(BlockyCharacterPainter old) =>
       old.jump != jump ||
@@ -2852,19 +2832,29 @@ class BlockyCharacterPainter extends CustomPainter {
       old.swing != swing ||
       old.armsForward != armsForward ||
       old.sit != sit ||
+      old.knee != knee ||
       old.footPop != footPop ||
       old.drop != drop ||
       old.tilt != tilt ||
       old.yaw != yaw ||
       old.pitch != pitch ||
+      old.blink != blink ||
+      old.look != look ||
+      old.leftArm != leftArm ||
+      old.rightArm != rightArm ||
+      old.bend != bend ||
+      old.wrap != wrap ||
+      old.roll != roll ||
+      old.nod != nod ||
+      old.turn != turn ||
       old.crop != crop ||
       old.wide != wide ||
       old.config != config ||
       old.rings != rings;
 }
 
-/// The character with a gentle idle bounce and a slow sway. Drag it to turn it
-/// all the way round when [interactive] is on.
+/// The character standing around: it breathes, sways, glances about and blinks.
+/// When [interactive] is on, drag it to spin it and tap it for a wave.
 class IdleBlockyCharacter extends StatefulWidget {
   const IdleBlockyCharacter({
     super.key,
@@ -2886,13 +2876,26 @@ class IdleBlockyCharacter extends StatefulWidget {
   State<IdleBlockyCharacter> createState() => _IdleBlockyCharacterState();
 }
 
+/// How closed the eyes are at [t] seconds: a quick blink every few seconds.
+/// [seed] keeps two characters from blinking together.
+double blinkAt(double t, [double seed = 0]) {
+  final s = (t + seed * 1.7) % 3.7;
+  if (s > 0.18) return 0;
+  return math.sin(s / 0.18 * math.pi);
+}
+
 class _IdleBlockyCharacterState extends State<IdleBlockyCharacter>
     with SingleTickerProviderStateMixin {
+  // One full loop holds a whole number of every movement, so it never jumps.
+  static const _loop = 44.4;
   late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 2400),
+    duration: const Duration(milliseconds: 44400),
   );
   double _drag = 0;
+  double _spin = 0;
+  double _last = 0;
+  double _waveFrom = -10;
 
   @override
   void didChangeDependencies() {
@@ -2928,14 +2931,28 @@ class _IdleBlockyCharacterState extends State<IdleBlockyCharacter>
       paint = AnimatedBuilder(
         animation: _c,
         builder: (context, _) {
-          final t = _c.value * 2 * math.pi;
-          final wave = (math.sin(t) + 1) / 2;
+          final s = _c.value * _loop;
+          final dt = (s - _last).clamp(0.0, 0.05);
+          _last = s;
+          // A flick keeps turning and slows down on its own.
+          _drag += _spin * dt;
+          _spin *= math.exp(-dt * 3.2);
+          final t = s / 2.4 * 2 * math.pi;
+          final breath = (math.sin(t) + 1) / 2;
+          final w = (s - _waveFrom) / 1.5;
+          final waving = w >= 0 && w < 1;
+          final up = waving ? math.sin(w * math.pi).clamp(0.0, 1.0) : 0.0;
           return CustomPaint(
             size: size,
             painter: BlockyCharacterPainter(
-              jump: wave * 0.12,
-              tilt: math.sin(t) * 0.015,
-              yaw: -0.3 + math.sin(t) * 0.14 + _drag,
+              jump: breath * 0.05 + (waving ? up * up * 0.35 : 0),
+              tilt: math.sin(t / 2) * 0.012,
+              yaw: -0.3 + math.sin(t / 2) * 0.1 + _drag,
+              blink: waving ? 0 : blinkAt(s),
+              look: math.sin(s * 2 * math.pi / 7.4) > 0.86 ? 1 : 0,
+              arms: up * (0.8 + 0.1 * math.sin(w * 26)),
+              leftArm: 0,
+              mouth: up * 0.7,
               config: widget.config,
             ),
           );
@@ -2944,8 +2961,18 @@ class _IdleBlockyCharacterState extends State<IdleBlockyCharacter>
     }
     if (widget.interactive) {
       paint = GestureDetector(
+        excludeFromSemantics: true,
+        onTap: still
+            ? null
+            : () {
+                HapticFeedback.lightImpact();
+                _waveFrom = _c.value * _loop;
+              },
+        onHorizontalDragDown: (_) => _spin = 0,
         onHorizontalDragUpdate: (d) =>
-            setState(() => _drag += d.delta.dx * 0.018),
+            setState(() => _drag += d.delta.dx * 0.014),
+        onHorizontalDragEnd: (d) =>
+            _spin = (d.velocity.pixelsPerSecond.dx * 0.01).clamp(-14.0, 14.0),
         child: paint,
       );
     }
@@ -2995,10 +3022,11 @@ class AvatarBadge extends StatelessWidget {
         height: size,
         padding: EdgeInsets.all(ring ? 2.5 : 0),
         decoration: BoxDecoration(
-          shape: BoxShape.circle,
+          borderRadius: BorderRadius.circular(size * 0.32),
           border: ring ? Border.all(color: AppColors.accent, width: 2.5) : null,
         ),
-        child: ClipOval(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(size * (ring ? 0.25 : 0.32)),
           child: ColoredBox(
             color: bg,
             child: RepaintBoundary(

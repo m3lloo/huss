@@ -45,25 +45,29 @@ class AppPalette {
 
   factory AppPalette.of({required bool dark, required int accentIndex}) {
     final a = accentOptions[accentIndex.clamp(0, accentOptions.length - 1)];
+    // Every surface carries a little of the theme colour, so the app is never
+    // plain black or plain white.
+    Color warm(int base, double t) =>
+        Color.lerp(Color(base), dark ? a.dark : a.light, t)!;
     return dark
         ? AppPalette(
             dark: true,
-            background: const Color(0xFF0B0D0D),
-            surface: const Color(0xFF151818),
-            surfaceHigh: const Color(0xFF1E2323),
-            border: const Color(0xFF2A302F),
+            background: warm(0xFF0F1214, 0.025),
+            surface: warm(0xFF1A1E21, 0.035),
+            surfaceHigh: warm(0xFF23292C, 0.04),
+            border: warm(0xFF343B3E, 0.05),
             text: const Color(0xFFF4F6F5),
-            textMuted: const Color(0xFFA2ABA8),
+            textMuted: const Color(0xFFADB6B4),
             accent: a.dark,
           )
         : AppPalette(
             dark: false,
-            background: const Color(0xFFF7F6F2),
-            surface: const Color(0xFFEEEDE7),
+            background: warm(0xFFF5F4F0, 0.05),
+            surface: warm(0xFFECEBE5, 0.06),
             surfaceHigh: const Color(0xFFFFFFFF),
-            border: const Color(0xFFDAD8D0),
+            border: warm(0xFFD6D4CC, 0.08),
             text: const Color(0xFF111413),
-            textMuted: const Color(0xFF59615E),
+            textMuted: const Color(0xFF515956),
             accent: a.light,
           );
   }
@@ -80,6 +84,9 @@ abstract final class AppColors {
   static Color get surface => _p.surface;
   static Color get surfaceHigh => _p.surfaceHigh;
   static Color get border => _p.border;
+
+  /// The face of a card: lifted off the background in both modes.
+  static Color get card => _p.dark ? _p.surface : _p.surfaceHigh;
   static Color get text => _p.text;
   static Color get textMuted => _p.textMuted;
   static Color get accent => _p.accent;

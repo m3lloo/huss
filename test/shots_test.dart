@@ -15,6 +15,7 @@ import 'package:huss/core/theme/theme_controller.dart';
 import 'package:huss/domain/models/auth_user.dart';
 import 'package:huss/domain/models/avatar_config.dart';
 import 'package:huss/domain/models/user_profile.dart';
+import 'package:huss/features/together/together_providers.dart';
 import 'package:huss/main.dart';
 import 'package:material_ui/material_ui.dart'
     show Scaffold, Scrollable, ThemeMode;
@@ -152,6 +153,17 @@ Future<void> _settle(WidgetTester t, [int n = 8]) async {
 
 void main() {
   setUpAll(() => BackgroundMusic.instance.disabledForTests = true);
+  // The splash plays a sound; there is no audio plugin in tests.
+  setUp(() {
+    for (final n in [
+      'xyz.luan/audioplayers',
+      'xyz.luan/audioplayers.global',
+      'xyz.luan/audioplayers.global/events',
+    ]) {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(MethodChannel(n), (_) async => null);
+    }
+  });
   _more();
 
   for (final dark in [true, false]) {
@@ -197,6 +209,7 @@ void main() {
             profileRepositoryProvider.overrideWithValue(profiles),
             connectionRepositoryProvider.overrideWithValue(conns),
             hussRepositoryProvider.overrideWithValue(huss),
+            spaceRepositoryProvider.overrideWithValue(FakeSpaceRepository()),
             sessionProvider.overrideWithValue(session),
             appSettingsProvider.overrideWithValue(AppSettings()),
             themeControllerProvider.overrideWithValue(theme),
@@ -221,6 +234,7 @@ void main() {
         '/account/my-qr',
         '/person/u2',
         '/received/u2',
+        '/together/u2',
       ];
       for (final r in routes) {
         GoRouter.of(tester.element(find.byType(Scaffold).first)).go(r);
@@ -234,6 +248,19 @@ void main() {
         );
       }
       if (dark) {
+        tester.view.physicalSize = const Size(844 * 2, 390 * 2);
+        for (final r in ['/home', '/connections']) {
+          GoRouter.of(tester.element(find.byType(Scaffold).first)).go(r);
+          await _settle(tester);
+          tester.takeException();
+          await expectLater(
+            find.byType(HussApp),
+            matchesGoldenFile(
+              'goldens/shots/wide${r.replaceAll('/', '_')}.png',
+            ),
+          );
+        }
+        tester.view.physicalSize = const Size(390 * 2, 844 * 2);
         GoRouter.of(tester.element(find.byType(Scaffold).first))
             .go('/settings');
         await _settle(tester);
@@ -316,6 +343,7 @@ void _more() {
         );
       }
       await tester.pumpWidget(const SizedBox());
+      tester.takeException(); // the splash sound has no player to stop
       session.dispose();
     }
 
@@ -350,6 +378,7 @@ void _more() {
       matchesGoldenFile('goldens/shots/splash.png'),
     );
     await tester.pumpWidget(const SizedBox());
+    tester.takeException();
     s0.dispose();
     tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
     await run(null, const ['/welcome', '/sign-in', '/register'], 'out_d');

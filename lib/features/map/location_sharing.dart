@@ -30,6 +30,8 @@ Future<bool> turnOnLocationSharing(BuildContext context, WidgetRef ref) async {
     }
     return false;
   }
+  // Sharing the exact spot needs Android's "Precise" choice as well.
+  if (settings.preciseLocation) await LocationService.requestPrecise();
   settings.setShareLocation(true);
   final here = await LocationService.current(precise: settings.preciseLocation);
   if (here != null && uid != null) {

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +12,7 @@ import '../../domain/models/auth_user.dart';
 import '../../domain/models/avatar_config.dart';
 import '../../core/motion/motion.dart';
 import '../../core/widgets/blocky_character.dart';
+import '../../core/widgets/scene.dart';
 import '../auth/auth_widgets.dart';
 import 'character_builder.dart';
 
@@ -283,7 +286,7 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
                         ),
                         child: KeyedSubtree(
                           key: ValueKey(_step),
-                          child: _stepBody(box.maxWidth - 48),
+                          child: _stepBody(box.maxWidth - 48, box.maxHeight),
                         ),
                       ),
                     ],
@@ -310,7 +313,7 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
     );
   }
 
-  Widget _stepBody(double width) {
+  Widget _stepBody(double width, double height) {
     switch (_step) {
       case 0:
         const labels = ['Boy', 'Girl', 'Neutral'];
@@ -321,7 +324,9 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
         ];
         final colW = (width - 20) / 3;
         final h = (colW / 0.72).clamp(120.0, 230.0);
-        return Row(
+        // The one you picked, large, whenever the screen has room for it.
+        final stage = math.min(340.0, height - h - 250);
+        final choices = Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             for (var i = 0; i < 3; i++) ...[
@@ -402,6 +407,34 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
                 ),
               ),
             ],
+          ],
+        );
+        if (stage < 160) return choices;
+        return Column(
+          children: [
+            SizedBox(
+              height: stage,
+              width: double.infinity,
+              child: Scene(
+                child: AnimatedSwitcher(
+                  transitionBuilder: fadeSwitch,
+                  duration: reducedMotion(context)
+                      ? Duration.zero
+                      : Motion.base,
+                  child: Align(
+                    key: ValueKey(_avatar.body),
+                    alignment: const Alignment(0, 0.7),
+                    child: IdleBlockyCharacter(
+                      height: stage * 0.86,
+                      config: _avatar,
+                      interactive: true,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            choices,
           ],
         );
       case 1:

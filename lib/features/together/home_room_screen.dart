@@ -8,11 +8,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/session.dart';
+import '../../core/motion/motion.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/blocky_character.dart';
 import '../../core/widgets/presence.dart';
 import '../../core/widgets/states.dart';
-import '../../core/widgets/ui.dart';
 import '../../domain/models/auth_user.dart';
 import '../../domain/models/avatar_config.dart';
 import '../../domain/models/connection.dart';
@@ -51,7 +52,14 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
   List<PlacedItem>? _draft;
   String? _dragging;
   bool _moved = false;
-  double _zoomBase = 14;
+  double _zoomBase = 11.5;
+
+  // Where the camera is heading. It glides there instead of jumping, and moves
+  // in close by itself while the two of you do something together.
+  double _yaw = 0.5;
+  double _pitch = 0.42;
+  double _dist = 11.5;
+  double _yawSpeed = 0;
   Size _size = Size.zero;
 
   Interaction? _active;
@@ -61,6 +69,9 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
   Offset _mePos = const Offset(-1.25, 1.0);
   double _meFace = 0.55;
   double _meStride = 0;
+  Offset _velocity = Offset.zero;
+  double _meWalked = 0;
+  double _partnerWalked = 0;
   Offset? _walkTarget;
   Offset _stick = Offset.zero;
   Offset _partnerPos = const Offset(1.25, 1.0);
@@ -106,6 +117,7 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
       final dt = (t - _lastTick).clamp(0.0, 0.1);
       _lastTick = t;
       _walk(dt, t);
+      _film(dt);
       _clock.value = t;
       final a = _active;
       if (a != null && t - _activeStart > a.seconds) {
@@ -201,6 +213,53 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
     return Offset(x.clamp(-3.4, 3.4), z.clamp(-3.4, 3.4));
   }
 
+  /// Glides the camera toward where it should be.
+  void _film(double dt) {
+    if (dt <= 0) return;
+    _yaw += _yawSpeed * dt;
+    _yawSpeed *= math.exp(-dt * 4);
+    var yaw = _yaw, pitch = _pitch, dist = _dist;
+    var look = Offset(
+      (_mePos.dx * 0.6 + _partnerPos.dx * 0.4) * 0.35,
+      (_mePos.dy * 0.6 + _partnerPos.dy * 0.4) * 0.35,
+    );
+    var height = 1.15;
+    var ease = 9.0;
+    final k = _active;
+    if (_decorating) {
+      look = Offset.zero;
+    } else if (k != null) {
+      final d = _fromPartner - _fromMe;
+      final seats = k == Interaction.cuddle ? _seats() : null;
+      look = (_fromMe + _fromPartner) / 2;
+      // Side on, from whichever side the camera is nearer to already.
+      var side = headingOf(Offset.zero, Offset(-d.dy, d.dx));
+      if (seats != null) {
+        look = Offset(
+          (seats.me.x + seats.partner.x) / 2,
+          (seats.me.z + seats.partner.z) / 2,
+        );
+        side = seats.me.facing;
+      } else if (math.cos(side - _yaw) < 0) {
+        side += math.pi;
+      }
+      yaw = turnToward(_yaw, side + 0.35, 1);
+      pitch = 0.24;
+      dist = math.max(6.2, math.min(d.distance * 1.5 + 3.6, 9));
+      height = 1.35;
+      ease = 2.6;
+    }
+    final still = reducedMotion(context);
+    final f = still ? 1.0 : 1 - math.exp(-dt * ease);
+    // Pans are slower than turns, so walking never makes the room lurch.
+    final p = still ? 1.0 : 1 - math.exp(-dt * 2.6);
+    _camera
+      ..yaw += (yaw - _camera.yaw) * f
+      ..pitch += (pitch - _camera.pitch) * f
+      ..dist += (dist - _camera.dist) * f
+      ..target += (V3(look.dx, height, look.dy) - _camera.target) * p;
+  }
+
   /// Moves my character from the stick or a tapped spot, and eases my
   /// partner's to where they last said they were.
   void _walk(double dt, double t) {
@@ -227,18 +286,32 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
           dir = d / d.distance;
         }
       }
+      // Speeding up and slowing down takes a moment, as it does for legs.
+      _velocity = Offset.lerp(
+        _velocity,
+        dir * speed,
+        1 - math.exp(-dt * (dir == Offset.zero ? 14 : 9)),
+      )!;
       var moved = false;
-      if (dir != Offset.zero) {
-        final next = _clamp(_mePos + dir * (speed * dt));
-        moved = (next - _mePos).distance > speed * dt * 0.25;
+      if (_velocity.distance > 0.08) {
+        final next = _clamp(_mePos + _velocity * dt);
+        final went = (next - _mePos).distance;
+        moved = went > _velocity.distance * dt * 0.25;
         if (moved) {
           _mePos = next;
-          _meFace = turnToward(_meFace, headingOf(Offset.zero, dir), dt * 12);
+          _meWalked += went;
+          _meFace = turnToward(
+            _meFace,
+            headingOf(Offset.zero, _velocity),
+            dt * 11,
+          );
         } else {
           _walkTarget = null;
         }
       }
-      _meStride = moved ? math.sin(t * 11) * 0.9 : 0;
+      _meStride = moved
+          ? strideAt(_meWalked) * math.min(1, _velocity.distance / 1.6)
+          : _meStride * math.exp(-dt * 16);
       if (moved && t - _lastSent > 0.9) {
         _lastSent = t;
         unawaited(_sendPosition());
@@ -252,15 +325,17 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
       final pd = _partnerGoal - _partnerPos;
       if (pd.distance > 0.04) {
         final step = math.min(pd.distance, 2.6 * dt);
+        _partnerWalked += step;
         _partnerPos += pd / pd.distance * step;
         _partnerFace = turnToward(
           _partnerFace,
           headingOf(Offset.zero, pd),
           dt * 12,
         );
-        _partnerStride = math.sin(t * 11 + 1) * 0.9;
+        _partnerStride = strideAt(_partnerWalked);
       } else {
-        _partnerStride = 0;
+        _partnerStride *= math.exp(-dt * 16);
+        if (_partnerStride.abs() < 0.01) _partnerStride = 0;
       }
     }
   }
@@ -351,8 +426,8 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
       final item = _scene.where((i) => i.placed.id == id).firstOrNull;
       if (item == null) continue;
       final sofa = id == 'sofa';
-      final lz = sofa ? 0.12 : 0.5;
-      final lx = sofa ? 0.5 : 0.42;
+      final lz = sofa ? 0.16 : 0.9;
+      final lx = sofa ? 0.66 : 0.62;
       final y = sofa ? 0.72 : 0.75;
       final angle = placeOf(item.placed, item.model).angle;
       V3 at(double sx) => pointOn(item.placed, item.model, sx, lz);
@@ -375,6 +450,9 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
     HapticFeedback.mediumImpact();
     _walkTarget = null;
     _stick = Offset.zero;
+    _velocity = Offset.zero;
+    _meStride = 0;
+    _partnerStride = 0;
     _fromMe = _mePos;
     _fromPartner = _partnerPos;
     _fromMeFace = _meFace;
@@ -508,8 +586,17 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
     return best;
   }
 
+  /// Whether a finger at [at] is on the person standing at [who].
+  bool _touches(Offset who, Offset at) {
+    final c = _camera.project(V3(who.dx, 1.35, who.dy), _size);
+    final unit = _camera.focal(_size) / math.max(0.2, c.depth);
+    final d = at - c.at;
+    return d.dx.abs() < unit * 0.8 && d.dy.abs() < unit * 1.4;
+  }
+
   void _scaleStart(ScaleStartDetails d, List<SceneItem> items) {
-    _zoomBase = _camera.dist;
+    _zoomBase = _dist;
+    _yawSpeed = 0;
     _moved = false;
     _dragging = null;
     if (_decorating) {
@@ -528,7 +615,7 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
 
   void _scaleUpdate(ScaleUpdateDetails d) {
     if (d.pointerCount >= 2) {
-      _camera.dist = (_zoomBase / d.scale).clamp(8.0, 22.0);
+      _dist = (_zoomBase / d.scale).clamp(6.5, 15.0);
       return;
     }
     final dragging = _dragging;
@@ -546,11 +633,8 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
       });
       return;
     }
-    _camera.yaw -= d.focalPointDelta.dx * 0.008;
-    _camera.pitch = (_camera.pitch + d.focalPointDelta.dy * 0.006).clamp(
-      0.25,
-      1.25,
-    );
+    _yaw -= d.focalPointDelta.dx * 0.007;
+    _pitch = (_pitch + d.focalPointDelta.dy * 0.005).clamp(0.16, 1.05);
   }
 
   void _scaleEnd(ScaleEndDetails d) {
@@ -562,6 +646,9 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
       } else {
         setState(() => _draft = null);
       }
+    } else if (d.pointerCount == 0 && !reducedMotion(context)) {
+      // A flick keeps the room turning for a moment.
+      _yawSpeed = (-d.velocity.pixelsPerSecond.dx * 0.004).clamp(-3.0, 3.0);
     }
   }
 
@@ -652,7 +739,7 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
     _scene = items;
     final s = watchPresence(ref, widget.uid);
     final partnerOnline = s.presence?.isOnline(s.now) ?? false;
-    final reduce = reducedMotionOf(context);
+    final reduce = reducedMotion(context);
     _maybeLiftCurtain(
       MediaQuery.orientationOf(context) == Orientation.landscape,
     );
@@ -669,6 +756,11 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
                 onScaleEnd: _scaleEnd,
                 onTapUp: (d) {
                   if (_decorating || _active != null) return;
+                  if (_touches(_partnerPos, d.localPosition)) {
+                    HapticFeedback.selectionClick();
+                    setState(() => _menuOpen = true);
+                    return;
+                  }
                   final f = _camera.floorAt(d.localPosition, _size);
                   if (f != null) {
                     _walkTarget = _clamp(Offset(f.x, f.z));
@@ -681,23 +773,50 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
                     final t = _clock.value;
                     final k = _active;
                     final local = t - _activeStart;
-                    final bob = reduce ? 0.0 : math.sin(t * 2.2) * 0.02 + 0.02;
+                    final asleep = !partnerOnline && _partnerStride == 0;
+                    Pose standing(
+                      Offset at,
+                      double face,
+                      double stride,
+                      Offset other,
+                      double seed, {
+                      bool asleep = false,
+                    }) {
+                      final near = (other - at).distance < 3.2;
+                      final breath = reduce
+                          ? 0.0
+                          : (math.sin(t * 2.1 + seed) + 1) * 0.02;
+                      return Pose(
+                        x: at.dx,
+                        z: at.dy,
+                        facing: face,
+                        swing: stride,
+                        jump: stride.abs() * 0.07 + breath,
+                        lean: stride.abs() * 0.04,
+                        turn: near && !asleep && stride.abs() < 0.1
+                            ? glanceAt(at, face, other)
+                            : 0,
+                        nod: asleep ? 0.22 + breath : 0,
+                        blink: reduce ? 0 : blinkAt(t, seed),
+                      );
+                    }
+
                     final poses = k == null
                         ? (
-                            me: Pose(
-                              x: _mePos.dx,
-                              z: _mePos.dy,
-                              facing: _meFace,
-                              swing: _meStride,
-                              jump: _meStride != 0 ? 0.03 : bob,
-                              arms: 0.0,
+                            me: standing(
+                              _mePos,
+                              _meFace,
+                              _meStride,
+                              _partnerPos,
+                              0,
                             ),
-                            partner: Pose(
-                              x: _partnerPos.dx,
-                              z: _partnerPos.dy,
-                              facing: _partnerFace,
-                              swing: _partnerStride,
-                              jump: _partnerStride != 0 ? 0.03 : bob,
+                            partner: standing(
+                              _partnerPos,
+                              _partnerFace,
+                              _partnerStride,
+                              _mePos,
+                              1,
+                              asleep: asleep,
                             ),
                           )
                         : _poses(k, local);
@@ -708,6 +827,10 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
                         camera: _camera,
                         items: items,
                         selectedId: _decorating ? _selected : null,
+                        grid: _decorating,
+                        goal: _walkTarget == null
+                            ? null
+                            : V3(_walkTarget!.dx, 0, _walkTarget!.dy),
                         accent: AppColors.accent,
                         dark: AppPalette.current.dark,
                         actors: [
@@ -715,10 +838,7 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
                           actorOf(
                             poses.partner,
                             c.other.avatar,
-                            asleep:
-                                !partnerOnline &&
-                                k == null &&
-                                _partnerStride == 0,
+                            asleep: asleep && k == null,
                           ),
                         ],
                         particles: k == null
@@ -749,7 +869,7 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
               child: Align(
                 alignment: Alignment.topCenter,
                 child: Padding(
-                  padding: const EdgeInsets.only(top: 56),
+                  padding: const EdgeInsets.only(top: 68),
                   child: Material(
                     color: AppColors.accent,
                     borderRadius: BorderRadius.circular(24),
@@ -776,7 +896,7 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
         else ...[
           Positioned.fill(
             child: SafeArea(
-              minimum: const EdgeInsets.all(10),
+              minimum: const EdgeInsets.all(16),
               child: Align(
                 alignment: Alignment.bottomLeft,
                 child: _Joystick(
@@ -792,9 +912,6 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
     );
   }
 
-  bool reducedMotionOf(BuildContext context) =>
-      MediaQuery.disableAnimationsOf(context);
-
   Widget _topBar(
     BuildContext context,
     Connection c,
@@ -806,61 +923,103 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
       left: 0,
       right: 0,
       child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
-          child: Row(
-            children: [
-              _RoundButton(
-                icon: Icons.arrow_back_rounded,
-                label: 'Back',
-                onTap: _exit,
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceHigh.withValues(alpha: 0.88),
-                    borderRadius: BorderRadius.circular(22),
-                  ),
-                  child: Text(
-                    partnerOnline
-                        ? 'Home with ${c.other.displayName}'
-                        : 'Home (${c.other.displayName} is away)',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w800),
+        minimum: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+        child: Row(
+          children: [
+            _RoundButton(
+              icon: Icons.arrow_back_rounded,
+              label: 'Back',
+              onTap: _exit,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: _Glass(
+                  radius: 24,
+                  padding: const EdgeInsets.fromLTRB(5, 5, 14, 5),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 38),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (MediaQuery.sizeOf(context).width >= 340)
+                          AvatarBadge(
+                            config: c.other.avatar,
+                            size: 38,
+                            ring: partnerOnline,
+                          ),
+                        const SizedBox(width: 10),
+                        Flexible(
+                          child: Text(
+                            partnerOnline
+                                ? '${c.other.displayName} is here'
+                                : '${c.other.displayName} is asleep',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-              const Spacer(),
-              Tag('${space.coins}', icon: Icons.toll_rounded),
-              const SizedBox(width: 8),
-              _RoundButton(
-                icon: _decorating ? Icons.check_rounded : Icons.chair_rounded,
-                label: _decorating ? 'Done decorating' : 'Decorate',
-                filled: _decorating,
-                onTap: () => setState(() {
-                  _decorating = !_decorating;
-                  _selected = null;
-                }),
+            ),
+            const SizedBox(width: 8),
+            _Glass(
+              radius: 24,
+              child: Container(
+                height: 48,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.toll_rounded,
+                      size: 20,
+                      color: AppColors.warning,
+                      semanticLabel: 'Coins',
+                    ),
+                    const SizedBox(width: 6),
+                    CountingText(
+                      value: space.coins,
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ],
+                ),
               ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 8),
+            _ActionChip(
+              icon: _decorating ? Icons.check_rounded : Icons.chair_rounded,
+              label: _decorating ? 'Done' : 'Decorate',
+              filled: _decorating,
+              compact: MediaQuery.sizeOf(context).width < 560,
+              onTap: () => setState(() {
+                _decorating = !_decorating;
+                _selected = null;
+                _menuOpen = false;
+              }),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  /// One round button in the corner. It opens a small grid of things to do
-  /// together and closes again after a pick, so the room stays in view.
+  static const _quick = [Interaction.hug, Interaction.kiss, Interaction.cuddle];
+
+  /// The moves you use most sit in a dock; "More" unfolds the rest above it.
   Widget _interactionMenu(BuildContext context) {
     final busy = _active != null;
-    final reduce = reducedMotionOf(context);
-    final dur = reduce ? Duration.zero : const Duration(milliseconds: 260);
+    final reduce = reducedMotion(context);
+    final dur = reduce ? Duration.zero : Motion.base;
+    final screen = MediaQuery.sizeOf(context);
+    // Leave the walking stick its corner on narrow screens.
+    final quick = _quick
+        .take(((screen.width - 160) / 72 - 1).floor().clamp(0, _quick.length))
+        .toList();
     return Positioned.fill(
       child: Stack(
         children: [
@@ -868,123 +1027,103 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
             Positioned.fill(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
+                excludeFromSemantics: true,
                 onTap: () => setState(() => _menuOpen = false),
               ),
             ),
           SafeArea(
-            minimum: const EdgeInsets.all(10),
+            minimum: const EdgeInsets.fromLTRB(12, 66, 12, 12),
             child: Align(
               alignment: Alignment.bottomRight,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  IgnorePointer(
-                    ignoring: !_menuOpen,
-                    child: AnimatedSlide(
-                      offset: _menuOpen ? Offset.zero : const Offset(0, 0.15),
-                      duration: dur,
-                      curve: Curves.easeOutBack,
-                      child: AnimatedScale(
-                        scale: _menuOpen ? 1 : 0.85,
-                        alignment: Alignment.bottomRight,
-                        duration: dur,
-                        curve: Curves.easeOutBack,
-                        child: AnimatedOpacity(
-                          opacity: _menuOpen ? 1 : 0,
-                          duration: dur,
-                          child: Container(
-                            margin: const EdgeInsets.only(bottom: 10),
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: AppColors.surfaceHigh.withValues(
-                                alpha: 0.94,
-                              ),
-                              borderRadius: BorderRadius.circular(22),
-                            ),
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxWidth: math.min(
-                                  5 * 76.0,
-                                  MediaQuery.sizeOf(context).width * 0.6,
-                                ),
-                                maxHeight: math.max(
-                                  120,
-                                  MediaQuery.sizeOf(context).height - 150,
-                                ),
-                              ),
-                              child: SingleChildScrollView(
-                                reverse: true,
-                                child: Wrap(
-                                  spacing: 6,
-                                  runSpacing: 6,
-                                  alignment: WrapAlignment.end,
-                                  children: [
-                                    for (final k in Interaction.values)
-                                      _ActionTile(
-                                        icon: k.icon,
-                                        label: k.label,
-                                        enabled: !busy,
-                                        onTap: () {
-                                          setState(() => _menuOpen = false);
-                                          _perform(k);
-                                        },
-                                      ),
-                                    _ActionTile(
-                                      icon: Icons.bolt_rounded,
-                                      label: 'Double HUSS',
-                                      enabled: true,
-                                      onTap: () {
-                                        setState(() => _menuOpen = false);
-                                        _pickDoubleHussMove();
-                                      },
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Opacity(
-                    opacity: busy ? 0.5 : 1,
-                    child: Semantics(
-                      button: true,
-                      label: _menuOpen
-                          ? 'Close actions'
-                          : 'Do something together',
-                      child: Material(
-                        color: AppColors.accent,
-                        shape: const CircleBorder(),
-                        elevation: 4,
-                        child: InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: busy
-                              ? null
-                              : () => setState(() => _menuOpen = !_menuOpen),
-                          child: SizedBox(
-                            width: 56,
-                            height: 56,
-                            child: AnimatedRotation(
-                              turns: _menuOpen ? 0.125 : 0,
+              child: AnimatedSlide(
+                // Out of the way while the two of you are busy.
+                offset: busy ? const Offset(0, 1.4) : Offset.zero,
+                duration: dur,
+                curve: Motion.curve,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Flexible(
+                      child: IgnorePointer(
+                        ignoring: !_menuOpen,
+                        child: ExcludeSemantics(
+                          excluding: !_menuOpen,
+                          child: AnimatedScale(
+                            scale: _menuOpen ? 1 : 0.9,
+                            alignment: Alignment.bottomRight,
+                            duration: dur,
+                            curve: Motion.curve,
+                            child: AnimatedOpacity(
+                              opacity: _menuOpen ? 1 : 0,
                               duration: dur,
-                              curve: Curves.easeOutBack,
-                              child: Icon(
-                                _menuOpen
-                                    ? Icons.add_rounded
-                                    : Icons.favorite_rounded,
-                                color: AppColors.onAccent,
-                                size: 28,
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: _Glass(
+                                  padding: const EdgeInsets.all(8),
+                                  child: ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      maxWidth: math.min(
+                                        4 * 72.0,
+                                        screen.width * 0.6,
+                                      ),
+                                    ),
+                                    child: SingleChildScrollView(
+                                      child: Wrap(
+                                        children: [
+                                          for (final k in Interaction.values)
+                                            if (!quick.contains(k))
+                                              _ActionTile(
+                                                icon: k.icon,
+                                                label: k.label,
+                                                enabled: !busy,
+                                                onTap: () => _choose(k),
+                                              ),
+                                          _ActionTile(
+                                            icon: Icons.bolt_rounded,
+                                            label: 'Double',
+                                            onTap: () {
+                                              setState(() => _menuOpen = false);
+                                              _pickDoubleHussMove();
+                                            },
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                    _Glass(
+                      padding: const EdgeInsets.all(6),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final k in quick)
+                            _ActionTile(
+                              icon: k.icon,
+                              label: k.label,
+                              enabled: !busy,
+                              onTap: () => _choose(k),
+                            ),
+                          _ActionTile(
+                            icon: _menuOpen
+                                ? Icons.close_rounded
+                                : Icons.more_horiz_rounded,
+                            label: _menuOpen ? 'Close' : 'More',
+                            filled: true,
+                            enabled: !busy,
+                            onTap: () => setState(() => _menuOpen = !_menuOpen),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -993,16 +1132,28 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
     );
   }
 
+  void _choose(Interaction k) {
+    setState(() => _menuOpen = false);
+    _perform(k);
+  }
+
+  RoomCategory _category = RoomCategory.values.first;
+
   Widget _decoratePanel(
     BuildContext context,
     Space space,
     List<PlacedItem> placed,
   ) {
     final w = MediaQuery.sizeOf(context).width;
-    final panelW = math.min(250.0, w * 0.36);
+    final panelW = math.min(312.0, w * 0.42);
     final sel = _selected == null
         ? null
         : placed.where((p) => p.id == _selected).firstOrNull;
+    final reduce = reducedMotion(context);
+    final shown = [
+      for (final i in roomItems)
+        if (i.category == _category) i,
+    ];
     return Stack(
       children: [
         Positioned(
@@ -1011,178 +1162,190 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
           right: 0,
           width: panelW,
           child: TweenAnimationBuilder<double>(
-            tween: Tween(begin: 1, end: 0),
-            duration: const Duration(milliseconds: 320),
-            curve: Curves.easeOutCubic,
+            tween: Tween(begin: reduce ? 0 : 1, end: 0),
+            duration: Motion.page,
+            curve: Motion.curve,
             builder: (context, v, child) =>
                 FractionalTranslation(translation: Offset(v, 0), child: child),
             child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(0, 52, 8, 8),
-                child: Material(
-                  color: AppColors.surfaceHigh.withValues(alpha: 0.94),
-                  borderRadius: BorderRadius.circular(22),
-                  clipBehavior: Clip.antiAlias,
-                  child: ListView(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                        child: Text('Furniture', style: displayStyle(20)),
-                      ),
-                      for (final cat in RoomCategory.values) ...[
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 2),
-                          child: Text(
-                            cat.label.toUpperCase(),
-                            style: TextStyle(
-                              color: AppColors.textMuted,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.8,
-                            ),
-                          ),
-                        ),
-                        for (final item in roomItems)
-                          if (item.category == cat)
-                            _shopRow(item, space, placed),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-        if (sel != null)
-          Positioned(
-            left: 0,
-            right: panelW,
-            bottom: 0,
-            child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+              minimum: const EdgeInsets.fromLTRB(0, 68, 12, 12),
+              child: _Glass(
+                child: Column(
                   children: [
-                    _ActionChip(
-                      icon: Icons.rotate_90_degrees_cw_rounded,
-                      label: 'Rotate',
-                      onTap: () => _save([
-                        for (final p in placed) p.id == sel.id ? p.turned() : p,
-                      ]),
+                    SizedBox(
+                      height: 56,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+                        children: [
+                          for (final cat in RoomCategory.values)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: ChoiceChip(
+                                label: Text(cat.label),
+                                showCheckmark: false,
+                                selected: cat == _category,
+                                onSelected: (_) =>
+                                    setState(() => _category = cat),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(width: 8),
-                    _ActionChip(
-                      icon: Icons.inventory_2_rounded,
-                      label: 'Put away',
-                      onTap: () {
-                        setState(() => _selected = null);
-                        _save([
-                          for (final p in placed)
-                            if (p.id != sel.id) p,
-                        ]);
-                      },
+                    Expanded(
+                      child: GridView.builder(
+                        key: ValueKey(_category),
+                        padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+                        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 150,
+                          mainAxisSpacing: 8,
+                          crossAxisSpacing: 8,
+                          mainAxisExtent:
+                              104 + MediaQuery.textScalerOf(context).scale(38),
+                        ),
+                        itemCount: shown.length,
+                        itemBuilder: (context, i) =>
+                            _shopTile(shown[i], space, placed),
+                      ),
                     ),
                   ],
                 ),
               ),
             ),
-          )
-        else
-          Positioned(
-            left: 0,
-            right: panelW,
-            bottom: 0,
-            child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceHigh.withValues(alpha: 0.88),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      'Tap a piece to move it. Drag empty space to turn the room.',
-                      style: TextStyle(
-                        color: AppColors.textMuted,
-                        fontSize: 12.5,
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: panelW,
+          bottom: 0,
+          child: SafeArea(
+            minimum: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            child: Center(
+              heightFactor: 1,
+              child: sel == null
+                  ? const _Glass(
+                      radius: 20,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
                       ),
+                      child: Text(
+                        'Drag a piece to move it. Drag the floor to look around.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 13),
+                      ),
+                    )
+                  : Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        _ActionChip(
+                          icon: Icons.rotate_90_degrees_cw_rounded,
+                          label: 'Rotate',
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            _save([
+                              for (final p in placed)
+                                p.id == sel.id ? p.turned() : p,
+                            ]);
+                          },
+                        ),
+                        _ActionChip(
+                          icon: Icons.inventory_2_rounded,
+                          label: 'Put away',
+                          onTap: () {
+                            setState(() => _selected = null);
+                            _save([
+                              for (final p in placed)
+                                if (p.id != sel.id) p,
+                            ]);
+                          },
+                        ),
+                      ],
                     ),
-                  ),
-                ),
-              ),
             ),
           ),
+        ),
       ],
     );
   }
 
-  Widget _shopRow(RoomItem item, Space space, List<PlacedItem> placed) {
+  Future<void> _buy(RoomItem item) async {
+    try {
+      await ref
+          .read(spaceRepositoryProvider)
+          .buyItem(_pair, itemId: item.id, price: item.price);
+      HapticFeedback.mediumImpact();
+      if (mounted) setState(() => _selected = item.id);
+    } catch (e) {
+      _fail(e);
+    }
+  }
+
+  Future<void> _place(RoomItem item, List<PlacedItem> placed) async {
+    final spot = suggestSpot(placed, furnitureFor(item.id));
+    HapticFeedback.lightImpact();
+    await _save([...placed, PlacedItem(id: item.id, x: spot.x, y: spot.y)]);
+    if (mounted) setState(() => _selected = item.id);
+  }
+
+  /// A piece as it really looks, with its price or what a tap will do.
+  Widget _shopTile(RoomItem item, Space space, List<PlacedItem> placed) {
     final owned = space.owned.contains(item.id);
     final inRoom = placed.any((p) => p.id == item.id);
     final canBuy = space.coins >= item.price;
-    Widget? trailing;
-    if (!owned) {
-      trailing = FilledButton(
-        style: FilledButton.styleFrom(
-          minimumSize: const Size(0, 40),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+    final chosen = _selected == item.id && inRoom;
+    final (String what, VoidCallback? tap) = owned
+        ? inRoom
+              ? ('In the room', () => setState(() => _selected = item.id))
+              : ('Place', () => _place(item, placed))
+        : ('${item.price} coins', canBuy ? () => _buy(item) : null);
+    return _Press(
+      label: owned ? '${item.name}, $what' : 'Buy ${item.name}, $what',
+      onTap: tap,
+      child: AnimatedContainer(
+        duration: Motion.quick,
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            width: 2,
+            color: chosen ? AppColors.accent : Colors.transparent,
+          ),
         ),
-        onPressed: canBuy
-            ? () async {
-                try {
-                  await ref
-                      .read(spaceRepositoryProvider)
-                      .buyItem(_pair, itemId: item.id, price: item.price);
-                  if (mounted) setState(() => _selected = item.id);
-                } catch (e) {
-                  _fail(e);
-                }
-              }
-            : null,
-        child: Text('${item.price}'),
-      );
-    } else if (!inRoom) {
-      trailing = OutlinedButton(
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size(0, 40),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-        ),
-        onPressed: () async {
-          final spot = suggestSpot(placed, furnitureFor(item.id));
-          await _save([
-            ...placed,
-            PlacedItem(id: item.id, x: spot.x, y: spot.y),
-          ]);
-          if (mounted) setState(() => _selected = item.id);
-        },
-        child: const Text('Place'),
-      );
-    }
-    return InkWell(
-      onTap: inRoom ? () => setState(() => _selected = item.id) : null,
-      child: Container(
-        color: _selected == item.id ? AppColors.accentSoft : null,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: Row(
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+        child: Column(
           children: [
-            IconBubble(item.icon, color: item.color, size: 38),
-            const SizedBox(width: 10),
             Expanded(
-              child: Text(
-                item.name,
-                style: const TextStyle(fontWeight: FontWeight.w700),
+              child: Opacity(
+                opacity: owned || canBuy ? 1 : 0.45,
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    size: Size.infinite,
+                    painter: FurniturePainter(furnitureFor(item.id)),
+                  ),
+                ),
               ),
             ),
-            ?trailing,
-            if (trailing == null)
-              Icon(Icons.check_rounded, color: AppColors.success),
+            Text(
+              item.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+            ),
+            Text(
+              what,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 12,
+                color: tap == null || inRoom
+                    ? AppColors.textMuted
+                    : AppColors.accent,
+              ),
+            ),
           ],
         ),
       ),
@@ -1190,44 +1353,103 @@ class _HomeRoomScreenState extends ConsumerState<HomeRoomScreen>
   }
 }
 
+/// A soft panel that floats over the room.
+class _Glass extends StatelessWidget {
+  const _Glass({
+    required this.child,
+    this.padding = EdgeInsets.zero,
+    this.radius = 26,
+  });
+
+  final Widget child;
+  final EdgeInsets padding;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(radius),
+      boxShadow: const [
+        BoxShadow(
+          color: Color(0x33000000),
+          blurRadius: 18,
+          offset: Offset(0, 6),
+        ),
+      ],
+    ),
+    child: Material(
+      color: AppColors.surfaceHigh.withValues(alpha: 0.94),
+      borderRadius: BorderRadius.circular(radius),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(padding: padding, child: child),
+    ),
+  );
+}
+
+/// Shrinks a little while a finger is on it, so a press can be felt.
+class _Press extends StatefulWidget {
+  const _Press({required this.child, required this.onTap, this.label});
+
+  final Widget child;
+  final VoidCallback? onTap;
+  final String? label;
+
+  @override
+  State<_Press> createState() => _PressState();
+}
+
+class _PressState extends State<_Press> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    enabled: widget.onTap != null,
+    label: widget.label,
+    excludeSemantics: widget.label != null,
+    onTap: widget.onTap,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: widget.onTap == null
+          ? null
+          : (_) => setState(() => _down = true),
+      onTapCancel: () => setState(() => _down = false),
+      onTapUp: (_) => setState(() => _down = false),
+      onTap: widget.onTap,
+      child: AnimatedScale(
+        scale: _down ? 0.92 : 1,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 110),
+        child: widget.child,
+      ),
+    ),
+  );
+}
+
 class _RoundButton extends StatelessWidget {
   const _RoundButton({
     required this.icon,
     required this.label,
     required this.onTap,
-    this.filled = false,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  final bool filled;
 
   @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: label,
-      child: Material(
-        color: filled
-            ? AppColors.accent
-            : AppColors.surfaceHigh.withValues(alpha: 0.88),
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: SizedBox(
-            width: 48,
-            height: 48,
-            child: Icon(
-              icon,
-              color: filled ? AppColors.onAccent : AppColors.text,
-            ),
-          ),
-        ),
+  Widget build(BuildContext context) => _Press(
+    label: label,
+    onTap: onTap,
+    child: _Glass(
+      radius: 24,
+      child: SizedBox.square(
+        dimension: 48,
+        child: Icon(icon, color: AppColors.text),
       ),
-    );
-  }
+    ),
+  );
 }
 
 class _ActionChip extends StatelessWidget {
@@ -1235,40 +1457,108 @@ class _ActionChip extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
+    this.filled = false,
+    this.compact = false,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
+  final bool filled;
+
+  /// Only the icon, where there is little room.
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    return Opacity(
-      opacity: 1,
-      child: Material(
-        color: AppColors.surfaceHigh.withValues(alpha: 0.92),
-        borderRadius: BorderRadius.circular(32),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(32),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, color: AppColors.accent, size: 22),
+    final fg = filled ? AppColors.onAccent : AppColors.text;
+    return _Press(
+      label: label,
+      onTap: onTap,
+      child: _Glass(
+        radius: 24,
+        child: Container(
+          height: 48,
+          color: filled ? AppColors.accent : null,
+          padding: EdgeInsets.symmetric(horizontal: compact ? 13 : 16),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: filled ? fg : AppColors.accent, size: 22),
+              if (!compact) ...[
                 const SizedBox(width: 8),
-                Text(
-                  label,
-                  style: const TextStyle(fontWeight: FontWeight.w800),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontWeight: FontWeight.w800, color: fg),
+                  ),
                 ),
               ],
-            ),
+            ],
           ),
         ),
       ),
     );
   }
+}
+
+/// One thing to do together: an icon with its name under it.
+class _ActionTile extends StatelessWidget {
+  const _ActionTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.enabled = true,
+    this.filled = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool enabled, filled;
+
+  @override
+  Widget build(BuildContext context) => _Press(
+    label: label,
+    onTap: enabled ? onTap : null,
+    child: AnimatedOpacity(
+      opacity: enabled ? 1 : 0.4,
+      duration: const Duration(milliseconds: 160),
+      child: Container(
+        width: 72,
+        height: 60,
+        decoration: BoxDecoration(
+          color: filled ? AppColors.accent : null,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              color: filled ? AppColors.onAccent : AppColors.accent,
+              size: 24,
+            ),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textScaler: MediaQuery.textScalerOf(context)
+                  .clamp(maxScaleFactor: 1.2),
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 11.5,
+                color: filled ? AppColors.onAccent : AppColors.text,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// An on-screen thumb stick for walking. Reports a vector with each axis from
@@ -1336,56 +1626,6 @@ class _JoystickState extends State<_Joystick> {
                   ],
                 ),
               ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A compact icon with a small label, for the actions grid.
-class _ActionTile extends StatelessWidget {
-  const _ActionTile({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.enabled = true,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool enabled;
-
-  @override
-  Widget build(BuildContext context) {
-    return Opacity(
-      opacity: enabled ? 1 : 0.45,
-      child: Material(
-        color: AppColors.accent.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: enabled ? onTap : null,
-          child: SizedBox(
-            width: 70,
-            height: 62,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, color: AppColors.accent, size: 24),
-                const SizedBox(height: 3),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 11.5,
-                  ),
-                ),
-              ],
             ),
           ),
         ),

@@ -140,12 +140,16 @@ class _SoloShellState extends ConsumerState<SoloShell> {
         };
         return AnimatedSwitcher(
           duration: reduce ? Duration.zero : const Duration(milliseconds: 380),
-          switchInCurve: Curves.easeOutBack,
-          switchOutCurve: Curves.easeIn,
+          // The bounce goes past 1, so only the size may use it.
           transitionBuilder: (w, a) => FadeTransition(
-            opacity: a,
+            opacity: a.drive(CurveTween(curve: Curves.easeOut)),
             child: ScaleTransition(
-              scale: Tween(begin: 0.92, end: 1.0).animate(a),
+              scale: a.drive(
+                Tween(
+                  begin: 0.92,
+                  end: 1.0,
+                ).chain(CurveTween(curve: Curves.easeOutBack)),
+              ),
               child: w,
             ),
           ),

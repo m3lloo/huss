@@ -9,7 +9,9 @@ import '../../app/session.dart';
 import '../../core/responsive/responsive.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/offline_banner.dart';
+import '../../core/widgets/block.dart';
 import '../../core/widgets/blocky_character.dart';
+import '../../core/widgets/scene.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/widgets/presence.dart';
 import '../../core/widgets/ui.dart';
@@ -89,7 +91,7 @@ class PersonScreen extends ConsumerWidget {
     final online = isOnline(ref);
     final conns = ref.watch(connectionsProvider);
     return conns.when(
-      loading: () => const Scaffold(body: LoadingState()),
+      loading: () => const Scaffold(body: LoadingState(hero: true)),
       error: (_, _) => Scaffold(
         appBar: AppBar(),
         body: ErrorState(
@@ -168,82 +170,52 @@ class PersonScreen extends ConsumerWidget {
                   ],
                 ),
               ),
-              SizedBox(
-                height: context.fluid(280),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Positioned.fill(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: RadialGradient(
-                            radius: 0.5,
-                            colors: [
-                              AppColors.accent.withValues(
-                                alpha: AppPalette.current.dark ? 0.26 : 0.2,
-                              ),
-                              AppColors.accent.withValues(alpha: 0),
-                            ],
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Scene(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                    child: Column(
+                      children: [
+                        Text(
+                          c.other.displayName,
+                          textAlign: TextAlign.center,
+                          style: displayStyle(36),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '@${c.other.username}',
+                          style: TextStyle(
+                            color: AppColors.accent,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                      ),
-                    ),
-                    IdleBlockyCharacter(
-                      height: context.fluid(260),
-                      config: c.other.avatar,
-                      interactive: true,
-                    ),
-                  ],
-                ),
-              ),
-              Center(child: Text(c.other.displayName, style: displayStyle(32))),
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: PresenceText(
-                    uid: c.other.uid,
-                    fontSize: 14,
-                    showDot: true,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 2),
-              Center(
-                child: Text(
-                  '@${c.other.username}',
-                  style: TextStyle(
-                    color: AppColors.accent,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              if (c.other.status.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Center(
-                    child: Text(
-                      c.other.status,
-                      style: TextStyle(color: AppColors.textMuted),
+                        const SizedBox(height: 2),
+                        PresenceText(
+                          uid: c.other.uid,
+                          fontSize: 14,
+                          showDot: true,
+                        ),
+                        if (c.other.status.isNotEmpty)
+                          Text(
+                            c.other.status,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: AppColors.textMuted),
+                          ),
+                        const SizedBox(height: 8),
+                        IdleBlockyCharacter(
+                          height: context.fluid(240),
+                          config: c.other.avatar,
+                          interactive: true,
+                        ),
+                        const SizedBox(height: 18),
+                      ],
                     ),
                   ),
-                ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
-                child: _ProfileStats(
-                  items: [
-                    (
-                      value: '${c.other.connectionCount}',
-                      label: c.other.connectionCount == 1
-                          ? 'connection'
-                          : 'connections',
-                    ),
-                    (value: '${streak.current}', label: 'day streak'),
-                    (value: '${events.length}', label: 'HUSSes'),
-                  ],
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
                 child: FilledButton.icon(
                   onPressed: () =>
                       context.go('${Routes.home}?to=${c.other.uid}'),
@@ -252,15 +224,28 @@ class PersonScreen extends ConsumerWidget {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(24, 10, 24, 0),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
                 child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(48),
-                  ),
                   onPressed: () =>
                       context.push('${Routes.together}/${c.other.uid}'),
                   icon: const Icon(Icons.favorite_rounded),
                   label: const Text('Our space'),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: _ProfileStats(
+                  items: [
+                    (value: '${streak.current}', label: 'day streak'),
+                    (value: '${streak.longest}', label: 'best streak'),
+                    (value: '${events.length}', label: 'HUSSes'),
+                    (
+                      value: '${c.other.connectionCount}',
+                      label: c.other.connectionCount == 1
+                          ? 'connection'
+                          : 'connections',
+                    ),
+                  ],
                 ),
               ),
               const SectionLabel('Badges'),
@@ -275,161 +260,106 @@ class PersonScreen extends ConsumerWidget {
                     : _joined(firstHussDay(events)!),
               ),
               const SectionLabel('About'),
-              InfoRow(
-                leading: const IconBubble(Icons.cake_rounded),
-                title: 'On HUSS since',
-                subtitle: c.other.joinedAt == null
-                    ? 'A while ago'
-                    : _joined(c.other.joinedAt!),
-              ),
-              InfoRow(
-                leading: IconBubble(
-                  Icons.checkroom_rounded,
-                  color: AppColors.warning,
-                ),
-                title: 'Wearing',
-                subtitle: _outfit(c.other.avatar),
-                divider: false,
+              RowGroup(
+                children: [
+                  InfoRow(
+                    leading: const IconBubble(Icons.cake_rounded),
+                    title: 'On HUSS since',
+                    subtitle: c.other.joinedAt == null
+                        ? 'A while ago'
+                        : _joined(c.other.joinedAt!),
+                  ),
+                  InfoRow(
+                    leading: IconBubble(
+                      Icons.checkroom_rounded,
+                      color: AppColors.warning,
+                    ),
+                    title: 'Wearing',
+                    subtitle: _outfit(c.other.avatar),
+                    divider: false,
+                  ),
+                ],
               ),
               const SectionLabel('Together'),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _Figure(
-                        icon: Icons.local_fire_department_rounded,
-                        value: '${streak.current}',
-                        label: 'day streak',
-                        hot: streak.current > 0,
-                      ),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: BlockCard(
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'You sent $sent, they sent $received (recent history)',
+                          style: TextStyle(color: AppColors.textMuted),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          streak.current > 0 && !streak.doneToday
+                              ? 'Both of you need to HUSS today to keep the streak.'
+                              : streak.total > 0 && streak.current == 0
+                              ? 'The streak ended after a missed day.'
+                              : 'A streak grows when you both HUSS each day.',
+                          style: TextStyle(color: AppColors.textMuted),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '$restoresLeft of $maxStreakRestores streak restores left',
+                          style: TextStyle(
+                            color: restoresLeft == 0
+                                ? AppColors.warning
+                                : AppColors.textMuted,
+                          ),
+                        ),
+                        if (last != null) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            'Last HUSS: ${last.sentByMe ? 'you' : c.other.displayName}, ${timeAgo(last.createdAt)}',
+                            style: TextStyle(color: AppColors.textMuted),
+                          ),
+                        ],
+                      ],
                     ),
-                    Expanded(
-                      child: _Figure(
-                        icon: Icons.emoji_events_rounded,
-                        value: '${streak.longest}',
-                        label: 'best streak',
-                      ),
-                    ),
-                    Expanded(
-                      child: _Figure(
-                        icon: Icons.calendar_month_rounded,
-                        value: '${streak.total}',
-                        label: 'days',
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'You sent $sent, they sent $received (recent history)',
-                      style: TextStyle(color: AppColors.textMuted),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      streak.current > 0 && !streak.doneToday
-                          ? 'Both of you need to HUSS today to keep the streak.'
-                          : streak.total > 0 && streak.current == 0
-                          ? 'The streak ended after a missed day.'
-                          : 'A streak grows when you both HUSS each day.',
-                      style: TextStyle(color: AppColors.textMuted),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '$restoresLeft of $maxStreakRestores streak restores left',
-                      style: TextStyle(
-                        color: restoresLeft == 0
-                            ? AppColors.warning
-                            : AppColors.textMuted,
-                      ),
-                    ),
-                    if (last != null) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        'Last HUSS: ${last.sentByMe ? 'you' : c.other.displayName}, ${timeAgo(last.createdAt)}',
-                        style: TextStyle(color: AppColors.textMuted),
-                      ),
-                    ],
-                  ],
+                  ),
                 ),
               ),
               const SectionLabel('Manage'),
-              InfoRow(
-                leading: IconBubble(
-                  Icons.person_remove_rounded,
-                  color: AppColors.textMuted,
-                ),
-                title: 'Remove connection',
-                subtitle: online
-                    ? 'You can add each other again later'
-                    : 'Needs a connection',
-                onTap: online
-                    ? () => _confirm(context, ref, c: c, block: false)
-                    : null,
-              ),
-              InfoRow(
-                leading: IconBubble(
-                  Icons.block_rounded,
-                  color: AppColors.error,
-                ),
-                title: 'Block',
-                titleColor: AppColors.error,
-                subtitle: online
-                    ? 'They can no longer HUSS you'
-                    : 'Needs a connection',
-                divider: false,
-                onTap: online
-                    ? () => _confirm(context, ref, c: c, block: true)
-                    : null,
+              RowGroup(
+                children: [
+                  InfoRow(
+                    leading: IconBubble(
+                      Icons.person_remove_rounded,
+                      color: AppColors.textMuted,
+                    ),
+                    title: 'Remove connection',
+                    subtitle: online
+                        ? 'You can add each other again later'
+                        : 'Needs a connection',
+                    onTap: online
+                        ? () => _confirm(context, ref, c: c, block: false)
+                        : null,
+                  ),
+                  InfoRow(
+                    leading: IconBubble(
+                      Icons.block_rounded,
+                      color: AppColors.error,
+                    ),
+                    title: 'Block',
+                    titleColor: AppColors.error,
+                    subtitle: online
+                        ? 'They can no longer HUSS you'
+                        : 'Needs a connection',
+                    divider: false,
+                    onTap: online
+                        ? () => _confirm(context, ref, c: c, block: true)
+                        : null,
+                  ),
+                ],
               ),
             ],
           ),
         );
       },
-    );
-  }
-}
-
-class _Figure extends StatelessWidget {
-  const _Figure({
-    required this.icon,
-    required this.value,
-    required this.label,
-    this.hot = false,
-  });
-
-  final IconData icon;
-  final String value;
-  final String label;
-  final bool hot;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: '$value $label',
-      excludeSemantics: true,
-      child: Column(
-        children: [
-          Icon(icon, color: hot ? AppColors.accent : AppColors.textMuted),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: displayStyle(
-              34,
-              color: hot ? AppColors.accent : AppColors.text,
-            ),
-          ),
-          Text(
-            label,
-            style: TextStyle(color: AppColors.textMuted, fontSize: 12.5),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -463,7 +393,7 @@ String _outfit(AvatarConfig a) {
   return worn.join(', ');
 }
 
-/// Big numbers in a row: connections, streak, HUSSes.
+/// Big numbers in a row: streaks, HUSSes, connections.
 class _ProfileStats extends StatelessWidget {
   const _ProfileStats({required this.items});
 
@@ -471,12 +401,8 @@ class _ProfileStats extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return BlockCard(
       padding: const EdgeInsets.symmetric(vertical: 14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(22),
-      ),
       child: Row(
         children: [
           for (var i = 0; i < items.length; i++) ...[
@@ -504,9 +430,11 @@ class _ProfileStats extends StatelessWidget {
                     ),
                     Text(
                       items[i].label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: AppColors.textMuted,
-                        fontSize: 12.5,
+                        fontSize: 12,
                       ),
                     ),
                   ],

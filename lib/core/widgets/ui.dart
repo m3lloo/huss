@@ -1,13 +1,24 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../motion/motion.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import 'block.dart';
 
 /// Space to leave under scrolling content so the floating nav bar never hides
-/// the last item.
-double navClearance(BuildContext context) =>
-    128 + MediaQuery.viewPaddingOf(context).bottom;
+/// the last item. Inside the tabs, the padding is the real height of the bar
+/// including the phone's own buttons; the view padding there is already zero.
+double navClearance(BuildContext context) {
+  final view = MediaQuery.viewPaddingOf(context).bottom;
+  if (usesRail(context)) return 24 + view;
+  return math.max(MediaQuery.paddingOf(context).bottom, 78 + view) + 20;
+}
+
+/// Wide screens (phones on their side, tablets) have the tabs down the left
+/// side instead of along the bottom, where height is precious.
+bool usesRail(BuildContext context) => MediaQuery.sizeOf(context).width >= 600;
 
 /// The big title at the top of a tab: a small line above, a display-size
 /// title, and actions on the right. No app bar, no box.
@@ -27,13 +38,12 @@ class TabHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        24,
+        20,
         MediaQuery.paddingOf(context).top + 12,
         16,
         8,
       ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Expanded(
             child: Column(
@@ -98,7 +108,10 @@ class SoftIconButton extends StatelessWidget {
             onPressed: onPressed,
             style: IconButton.styleFrom(
               minimumSize: const Size(48, 48),
-              backgroundColor: accent ? AppColors.accent : AppColors.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              backgroundColor: accent ? AppColors.accent : AppColors.card,
               foregroundColor: accent ? AppColors.onAccent : AppColors.text,
             ),
             icon: Icon(icon, size: 22),
@@ -137,7 +150,7 @@ class SoftIconButton extends StatelessWidget {
   }
 }
 
-/// Small spaced-out label above a group of rows.
+/// The heading above a group of rows.
 class SectionLabel extends StatelessWidget {
   const SectionLabel(this.text, {super.key, this.trailing, this.padding});
 
@@ -147,21 +160,13 @@ class SectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: padding ?? const EdgeInsets.fromLTRB(24, 24, 24, 6),
+    padding: padding ?? const EdgeInsets.fromLTRB(20, 26, 20, 8),
     child: Row(
       children: [
         Expanded(
           child: Semantics(
             header: true,
-            child: Text(
-              text.toUpperCase(),
-              style: TextStyle(
-                color: AppColors.textMuted,
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.4,
-              ),
-            ),
+            child: Text(text, style: displayStyle(20, weight: FontWeight.w700)),
           ),
         ),
         ?trailing,
@@ -170,7 +175,7 @@ class SectionLabel extends StatelessWidget {
   );
 }
 
-/// An icon on a soft tinted circle, the leading mark for rows.
+/// An icon on a soft tinted block, the leading mark for rows.
 class IconBubble extends StatelessWidget {
   const IconBubble(this.icon, {super.key, this.color, this.size = 44});
 
@@ -185,16 +190,42 @@ class IconBubble extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: c.withValues(alpha: AppPalette.current.dark ? 0.16 : 0.13),
+        borderRadius: BorderRadius.circular(size * 0.32),
+        color: c.withValues(alpha: AppPalette.current.dark ? 0.18 : 0.14),
       ),
       child: Icon(icon, size: size * 0.5, color: c),
     );
   }
 }
 
-/// A flat list row: leading mark, title, subtitle, trailing widget. Rows are
-/// separated by hairlines, never boxed.
+/// Rows that belong together, in one block with hairlines between them.
+class RowGroup extends StatelessWidget {
+  const RowGroup({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    child: BlockCard(
+      padding: EdgeInsets.zero,
+      child: _InGroup(
+        child: Column(mainAxisSize: MainAxisSize.min, children: children),
+      ),
+    ),
+  );
+}
+
+/// Tells an [InfoRow] that a block is already drawn around it.
+class _InGroup extends InheritedWidget {
+  const _InGroup({required super.child});
+
+  @override
+  bool updateShouldNotify(_InGroup old) => false;
+}
+
+/// A list row: leading mark, title, subtitle, trailing widget. Inside a
+/// [RowGroup] it is a plain row; on its own it is a block.
 class InfoRow extends StatelessWidget {
   const InfoRow({
     super.key,
@@ -207,7 +238,7 @@ class InfoRow extends StatelessWidget {
     this.titleColor,
     this.divider = true,
     this.dividerIndent,
-    this.padding = const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+    this.padding = const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
   });
 
   final Widget? leading;
@@ -267,6 +298,19 @@ class InfoRow extends StatelessWidget {
         ],
       ),
     );
+    if (context.dependOnInheritedWidgetOfExactType<_InGroup>() == null) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+        child: BlockCard(
+          onTap: onTap,
+          padding: EdgeInsets.zero,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: row,
+          ),
+        ),
+      );
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -280,8 +324,8 @@ class InfoRow extends StatelessWidget {
         if (divider)
           Padding(
             padding: EdgeInsets.only(
-              left: leading != null ? 84 : 24,
-              right: 24,
+              left: dividerIndent ?? (leading != null ? 76 : 16),
+              right: 16,
             ),
             child: Divider(
               height: 1,
@@ -354,70 +398,90 @@ class SegmentedPills<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dur = reducedMotion(context) ? Duration.zero : Motion.base;
+    final at = options.indexWhere((o) => o.$1 == value);
+    final n = options.length;
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(30),
+        borderRadius: BorderRadius.circular(20),
       ),
-      child: Row(
+      child: Stack(
         children: [
-          for (final o in options)
-            Expanded(
-              child: Semantics(
-                button: true,
-                selected: o.$1 == value,
-                label: o.$2,
-                excludeSemantics: true,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onChanged(o.$1),
-                  child: AnimatedContainer(
-                    duration: reducedMotion(context)
-                        ? Duration.zero
-                        : Motion.base,
-                    curve: Motion.curve,
-                    height: 48,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: o.$1 == value
-                          ? AppColors.accent
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(26),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (o.$3 != null) ...[
-                          Icon(
-                            o.$3,
-                            size: 18,
-                            color: o.$1 == value
-                                ? AppColors.onAccent
-                                : AppColors.textMuted,
-                          ),
-                          const SizedBox(width: 6),
-                        ],
-                        Flexible(
-                          child: Text(
-                            o.$2,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 14,
-                              color: o.$1 == value
-                                  ? AppColors.onAccent
-                                  : AppColors.textMuted,
-                            ),
-                          ),
-                        ),
-                      ],
+          // One marker that glides to the choice, rather than each lighting up.
+          if (at >= 0)
+            Positioned.fill(
+              child: AnimatedAlign(
+                duration: dur,
+                curve: Motion.curve,
+                alignment: Alignment(n < 2 ? 0 : at / (n - 1) * 2 - 1, 0),
+                child: FractionallySizedBox(
+                  widthFactor: 1 / n,
+                  heightFactor: 1,
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: AppColors.accent,
+                      shape: BlockBorder(
+                        edge: edgeOf(AppColors.accent),
+                        radius: 16,
+                        depth: 3,
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
+          Row(
+            children: [
+              for (final o in options)
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    selected: o.$1 == value,
+                    label: o.$2,
+                    excludeSemantics: true,
+                    onTap: () => onChanged(o.$1),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => onChanged(o.$1),
+                      child: SizedBox(
+                        height: 48,
+                        child: TweenAnimationBuilder<Color?>(
+                          duration: dur,
+                          tween: ColorTween(
+                            end: o.$1 == value
+                                ? AppColors.onAccent
+                                : AppColors.textMuted,
+                          ),
+                          builder: (context, color, _) => Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              if (o.$3 != null) ...[
+                                Icon(o.$3, size: 18, color: color),
+                                const SizedBox(width: 6),
+                              ],
+                              Flexible(
+                                child: Text(
+                                  o.$2,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 14,
+                                    color: color,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ],
       ),
     );

@@ -172,7 +172,7 @@ void main() {
     await tester.pump();
     await _tapText(tester, 'Bobby');
     expect(find.text('HUSS Bobby'), findsOneWidget);
-    expect(find.text('TOGETHER'), findsOneWidget);
+    expect(find.text('Together'), findsOneWidget);
   });
 
   testWidgets('offline: the HUSS button is off and says why', (tester) async {

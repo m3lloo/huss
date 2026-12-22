@@ -15,7 +15,9 @@ import '../../core/widgets/offline_banner.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/update/update_checker.dart';
 import '../../core/update/update_installer.dart';
+import '../../core/widgets/block.dart';
 import '../../core/widgets/blocky_character.dart';
+import '../../core/widgets/scene.dart';
 import '../../core/widgets/ui.dart';
 import '../../domain/models/auth_user.dart';
 import '../../domain/models/user_profile.dart';
@@ -43,63 +45,72 @@ class SettingsScreen extends ConsumerWidget {
             const SectionLabel('Appearance'),
             _Appearance(theme: theme),
             const SectionLabel('Preferences'),
-            InfoRow(
-              leading: const IconBubble(Icons.notifications_active_rounded),
-              title: 'Notifications and sound',
-              subtitle: 'Alerts, quiet hours, vibration',
-              trailing: chevron,
-              onTap: () => context.push(Routes.notifications),
-            ),
-            InfoRow(
-              leading: const IconBubble(Icons.lock_rounded),
-              title: 'Privacy',
-              subtitle: 'Blocked people, your data',
-              trailing: chevron,
-              onTap: () => context.push(Routes.privacy),
-            ),
-            ValueListenableBuilder<bool>(
-              valueListenable: BackgroundMusic.instance.muted,
-              builder: (context, muted, _) => InfoRow(
-                leading: const IconBubble(Icons.music_note_rounded),
-                title: 'Background music',
-                subtitle: 'The HUSS piano theme',
-                trailing: LabeledSwitch(
-                  label: 'Background music',
-                  value: !muted,
-                  onChanged: (_) => BackgroundMusic.instance.toggleMute(),
+            RowGroup(
+              children: [
+                InfoRow(
+                  leading: const IconBubble(Icons.notifications_active_rounded),
+                  title: 'Notifications and sound',
+                  subtitle: 'Alerts, quiet hours, vibration',
+                  trailing: chevron,
+                  onTap: () => context.push(Routes.notifications),
                 ),
-                onTap: BackgroundMusic.instance.toggleMute,
-              ),
+                InfoRow(
+                  leading: const IconBubble(Icons.lock_rounded),
+                  title: 'Privacy',
+                  subtitle: 'Blocked people, your data',
+                  trailing: chevron,
+                  onTap: () => context.push(Routes.privacy),
+                ),
+                ValueListenableBuilder<bool>(
+                  valueListenable: BackgroundMusic.instance.muted,
+                  builder: (context, muted, _) => InfoRow(
+                    leading: const IconBubble(Icons.music_note_rounded),
+                    title: 'Background music',
+                    subtitle: 'The HUSS piano theme',
+                    trailing: LabeledSwitch(
+                      label: 'Background music',
+                      value: !muted,
+                      onChanged: (_) => BackgroundMusic.instance.toggleMute(),
+                    ),
+                    onTap: BackgroundMusic.instance.toggleMute,
+                    divider: false,
+                  ),
+                ),
+              ],
             ),
             if (profile != null) ...[
               const SectionLabel('Account'),
               _AccountCard(session: session),
             ],
             const SectionLabel('About'),
-            const _UpdateRow(),
-            InfoRow(
-              leading: IconBubble(
-                Icons.info_rounded,
-                color: AppColors.textMuted,
-              ),
-              title: 'About HUSS',
-              trailing: chevron,
-              onTap: () => context.push(Routes.about),
-            ),
-            InfoRow(
-              leading: IconBubble(
-                firebase == FirebaseStatus.ready
-                    ? Icons.cloud_done_rounded
-                    : Icons.cloud_off_rounded,
-                color: firebase == FirebaseStatus.ready
-                    ? AppColors.success
-                    : AppColors.warning,
-              ),
-              title: 'Backend',
-              subtitle: firebase == FirebaseStatus.ready
-                  ? 'Connected to Firebase'
-                  : 'Not connected yet (Firebase setup pending)',
-              divider: false,
+            RowGroup(
+              children: [
+                const _UpdateRow(),
+                InfoRow(
+                  leading: IconBubble(
+                    Icons.info_rounded,
+                    color: AppColors.textMuted,
+                  ),
+                  title: 'About HUSS',
+                  trailing: chevron,
+                  onTap: () => context.push(Routes.about),
+                ),
+                InfoRow(
+                  leading: IconBubble(
+                    firebase == FirebaseStatus.ready
+                        ? Icons.cloud_done_rounded
+                        : Icons.cloud_off_rounded,
+                    color: firebase == FirebaseStatus.ready
+                        ? AppColors.success
+                        : AppColors.warning,
+                  ),
+                  title: 'Backend',
+                  subtitle: firebase == FirebaseStatus.ready
+                      ? 'Connected to Firebase'
+                      : 'Not connected yet (Firebase setup pending)',
+                  divider: false,
+                ),
+              ],
             ),
           ],
         );
@@ -108,7 +119,7 @@ class SettingsScreen extends ConsumerWidget {
   }
 }
 
-/// The user's character on a pool of light, with name and an edit button.
+/// You, at home in your scene, with your name and a way to change your look.
 class _ProfileHero extends StatelessWidget {
   const _ProfileHero({required this.profile});
 
@@ -116,104 +127,79 @@ class _ProfileHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final muted = TextStyle(
+      color: AppColors.textMuted,
+      fontWeight: FontWeight.w600,
+    );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
-      child: Row(
-        children: [
-          SizedBox(
-            width: context.fluid(150),
-            height: context.fluid(190),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Positioned.fill(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: RadialGradient(
-                        radius: 0.5,
-                        colors: [
-                          AppColors.accent.withValues(
-                            alpha: AppPalette.current.dark ? 0.25 : 0.2,
-                          ),
-                          AppColors.accent.withValues(alpha: 0),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                IdleBlockyCharacter(
-                  height: context.fluid(180),
-                  config: profile.avatar,
-                  interactive: true,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  profile.displayName,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: displayStyle(26),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '@${profile.username}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: AppColors.accent,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                if (profile.status.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    profile.status,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: AppColors.textMuted),
-                  ),
-                ],
-                const SizedBox(height: 6),
-                Row(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      child: Scene(
+        floor: 0.17,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 8, 18),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      Icons.people_alt_rounded,
-                      size: 16,
-                      color: AppColors.textMuted,
+                    Text(
+                      profile.displayName,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: displayStyle(30),
                     ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        profile.connectionCount == 1
-                            ? '1 connection'
-                            : '${profile.connectionCount} connections',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: AppColors.textMuted,
-                          fontWeight: FontWeight.w700,
-                        ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '@${profile.username}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.accent,
+                        fontWeight: FontWeight.w700,
                       ),
+                    ),
+                    if (profile.status.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        profile.status,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: muted,
+                      ),
+                    ],
+                    const SizedBox(height: 6),
+                    Text(
+                      profile.connectionCount == 1
+                          ? '1 connection'
+                          : '${profile.connectionCount} connections',
+                      style: muted,
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 50),
+                      ),
+                      onPressed: () => context.push(Routes.editProfile),
+                      icon: const Icon(Icons.checkroom_rounded, size: 18),
+                      label: const Text('Edit look'),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-                  onPressed: () => context.push(Routes.editProfile),
-                  icon: const Icon(Icons.edit_rounded, size: 18),
-                  label: const Text('Edit look'),
+              ),
+              SizedBox(
+                width: context.fluid(136),
+                height: context.fluid(210),
+                child: IdleBlockyCharacter(
+                  height: context.fluid(205),
+                  config: profile.avatar,
+                  interactive: true,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -228,7 +214,7 @@ class _Appearance extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -276,7 +262,9 @@ class _Appearance extends StatelessWidget {
                           width: theme.accent == i ? 42 : 34,
                           height: theme.accent == i ? 42 : 34,
                           decoration: BoxDecoration(
-                            shape: BoxShape.circle,
+                            borderRadius: BorderRadius.circular(
+                              theme.accent == i ? 15 : 12,
+                            ),
                             color: AppPalette.current.dark
                                 ? accentOptions[i].dark
                                 : accentOptions[i].light,
@@ -391,72 +379,88 @@ class _CodeCardState extends ConsumerState<_CodeCard> {
   Widget build(BuildContext context) {
     final code = widget.profile.hussCode;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'YOUR HUSS CODE',
-            style: TextStyle(
-              color: AppColors.textMuted,
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.4,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Semantics(
-            label: 'Your HUSS code is ${code.split('').join(' ')}',
-            excludeSemantics: true,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                code.length == 6
-                    ? '${code.substring(0, 3)} ${code.substring(3)}'
-                    : code,
-                style: displayStyle(
-                  56,
-                  color: AppColors.accent,
-                ).copyWith(letterSpacing: 5),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: BlockCard(
+        radius: 28,
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+        child: SizedBox(
+          width: double.infinity,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-                onPressed: _copy,
-                icon: const Icon(Icons.copy_rounded, size: 18),
-                label: const Text('Copy'),
+              Text(
+                'Your HUSS code',
+                style: TextStyle(
+                  color: AppColors.textMuted,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-                onPressed: _share,
-                icon: const Icon(Icons.ios_share_rounded, size: 18),
-                label: const Text('Share'),
+              const SizedBox(height: 4),
+              Semantics(
+                label: 'Your HUSS code is ${code.split('').join(' ')}',
+                excludeSemantics: true,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    code.length == 6
+                        ? '${code.substring(0, 3)} ${code.substring(3)}'
+                        : code,
+                    style: displayStyle(
+                      56,
+                      color: AppColors.accent,
+                    ).copyWith(letterSpacing: 5),
+                  ),
+                ),
               ),
-              TextButton.icon(
-                style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
-                onPressed: _busy || !isOnline(ref) ? null : _regenerate,
-                icon: _busy
-                    ? SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: AppColors.accent,
-                        ),
-                      )
-                    : const Icon(Icons.refresh_rounded, size: 18),
-                label: const Text('New code'),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                      padding: const EdgeInsets.fromLTRB(12, 0, 14, 4),
+                      backgroundColor: AppColors.background,
+                    ),
+                    onPressed: _copy,
+                    icon: const Icon(Icons.copy_rounded, size: 18),
+                    label: const Text('Copy'),
+                  ),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                      padding: const EdgeInsets.fromLTRB(12, 0, 14, 4),
+                      backgroundColor: AppColors.background,
+                    ),
+                    onPressed: _share,
+                    icon: const Icon(Icons.ios_share_rounded, size: 18),
+                    label: const Text('Share'),
+                  ),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    onPressed: _busy || !isOnline(ref) ? null : _regenerate,
+                    icon: _busy
+                        ? SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppColors.accent,
+                            ),
+                          )
+                        : const Icon(Icons.refresh_rounded, size: 18),
+                    label: const Text('New code'),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -509,7 +513,7 @@ class _AccountCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final user = session.user;
     final verified = user?.emailVerified ?? true;
-    return Column(
+    return RowGroup(
       children: [
         if (user?.email != null)
           InfoRow(

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/widgets/blocky_character.dart' show blinkAt;
 import '../../../domain/models/avatar_config.dart';
 import 'room3d.dart';
 
@@ -41,17 +42,37 @@ class Pose {
     this.arms = 0,
     this.jump = 0,
     this.tilt = 0,
+    this.lean = 0,
+    this.bend = 0,
     this.mouth = 0,
     this.swing = 0,
     this.reach = 0,
+    this.leftArm = 1,
+    this.rightArm = 1,
+    this.wrap = 0,
     this.sit = 0,
+    this.knee = 0,
     this.foot = 0,
+    this.roll = 0,
+    this.nod = 0,
+    this.turn = 0,
+    this.blink = 0,
+    this.look = 0,
   });
 
   final double x, z, y, facing, arms, jump, tilt, mouth;
 
+  /// Leaning forward from the feet, and bending at the waist (radians).
+  final double lean, bend;
+
   /// Walking stride, arms reaching forward, sitting, a raised foot.
   final double swing, reach, sit, foot;
+
+  /// How much each arm joins in, arms closing round someone, shins hanging.
+  final double leftArm, rightArm, wrap, knee;
+
+  /// Head tipped, nodded and turned; eyes closed; where they look.
+  final double roll, nod, turn, blink, look;
 }
 
 /// The painted character for [p].
@@ -62,11 +83,22 @@ Actor actorOf(Pose p, AvatarConfig config, {bool asleep = false}) => Actor(
   arms: p.arms,
   jump: p.jump,
   tilt: p.tilt,
+  lean: p.lean,
+  bend: p.bend,
   mouth: p.mouth,
   swing: p.swing,
   reach: p.reach,
+  leftArm: p.leftArm,
+  rightArm: p.rightArm,
+  wrap: p.wrap,
   sit: p.sit,
+  knee: p.knee,
   foot: p.foot,
+  roll: p.roll,
+  nod: p.nod,
+  turn: p.turn,
+  blink: p.blink,
+  look: p.look,
   asleep: asleep,
 );
 
@@ -83,6 +115,10 @@ double _smooth(double a, double b, double t) {
   return k * k * (3 - 2 * k);
 }
 
+/// Up and back down between [a] and [b].
+double _pulse(double a, double b, double t) =>
+    t <= a || t >= b ? 0 : math.sin((t - a) / (b - a) * _pi);
+
 /// The shortest way round from angle [a] to angle [b], [k] of the way there.
 double turnToward(double a, double b, double k) {
   var d = (b - a) % (2 * _pi);
@@ -94,14 +130,50 @@ double turnToward(double a, double b, double k) {
 /// Which way a step from [a] to [b] faces (0 looks toward +z).
 double headingOf(Offset a, Offset b) => math.atan2(b.dx - a.dx, b.dy - a.dy);
 
-/// Dreamy hold time at each end of a walk.
+/// How far to turn the head, facing [facing] at [from], to look at [at].
+double glanceAt(Offset from, double facing, Offset at) =>
+    turnToward(0, headingOf(from, at) - facing, 1).clamp(-0.8, 0.8);
+
+/// The legs' swing after walking [distance] room units: feet move with the
+/// ground instead of sliding over it.
+double strideAt(double distance) => math.sin(distance * 3.9) * 0.68;
+
 const _walkIn = 1.5;
 const _walkOut = 1.3;
+
+/// How one of the two moves during the hold, before position and walking.
+class _Act {
+  const _Act({
+    this.at,
+    this.face,
+    this.arms = 0,
+    this.jump = 0,
+    this.tilt = 0,
+    this.lean = 0,
+    this.bend = 0,
+    this.mouth = 0,
+    this.reach = 0,
+    this.leftArm = 1,
+    this.rightArm = 1,
+    this.wrap = 0,
+    this.sit = 0,
+    this.swing = 0,
+    this.foot = 0,
+    this.roll = 0,
+    this.nod = 0,
+    this.blink = 0,
+  });
+
+  final Offset? at;
+  final double? face;
+  final double arms, jump, tilt, lean, bend, mouth, reach, leftArm, rightArm;
+  final double wrap, sit, swing, foot, roll, nod, blink;
+}
 
 /// The poses of both characters [t] seconds into [k]. Both start from where
 /// they stand ([meFrom], [partnerFrom]; dx is x, dy is z), walk to each other,
 /// do the thing, then walk back. [meLeft] says whether I am on the left of the
-/// screen, so leaning goes the right way. [seats] are used for a cuddle.
+/// screen. [seats] are used for a cuddle.
 ({Pose me, Pose partner}) posesFor(
   Interaction k,
   double t, {
@@ -125,25 +197,23 @@ const _walkOut = 1.3;
   final tOut = stays ? 0.5 : _walkOut;
   final h = t - tIn; // time into the hold
   final hold = dur - tIn - tOut;
-  final lean = meLeft ? 1.0 : -1.0;
 
   var d = partnerFrom - meFrom;
   if (d.distance < 0.2) d = const Offset(1, 0);
   final dir = d / d.distance;
   var mid = (meFrom + partnerFrom) / 2;
-  mid = Offset(mid.dx.clamp(-2.9, 2.9), mid.dy.clamp(-2.9, 2.9));
+  mid = Offset(mid.dx.clamp(-2.6, 2.6), mid.dy.clamp(-2.6, 2.6));
   final faceMe = headingOf(Offset.zero, dir);
   final facePartner = faceMe + _pi;
 
-  // Spots and distance apart for each kind.
+  // How far apart they stand for each kind, so bodies touch but never cross.
   final gap = switch (k) {
-    Interaction.hug => 0.62,
-    Interaction.kiss => 0.5,
-    Interaction.cuddle => 0.7,
-    Interaction.dance => 1.1,
-    Interaction.highFive => 2.4,
-    Interaction.headPat => 0.9,
-    Interaction.spinRound => 1.3,
+    Interaction.hug => 0.64,
+    Interaction.kiss => 0.86,
+    Interaction.dance => 1.25,
+    Interaction.highFive => 1.55,
+    Interaction.headPat => 1.15,
+    Interaction.spinRound => 1.75,
     _ => 0.0,
   };
   Offset meTo = meFrom, partnerTo = partnerFrom;
@@ -162,177 +232,179 @@ const _walkOut = 1.3;
       seatMe = seats.me.y;
       seatP = seats.partner.y;
     } else {
-      // On the floor, side by side, looking the same way.
-      final side = Offset(-dir.dy, dir.dx);
-      meTo = mid - side * 0 - dir * 0.36;
-      partnerTo = mid + dir * 0.36;
+      // On the floor, side by side, both turned toward the viewer.
+      var side = Offset(-dir.dy, dir.dx);
+      if (side.dy < 0) side = -side;
+      meTo = mid - dir * 0.7;
+      partnerTo = mid + dir * 0.7;
       meFinal = headingOf(Offset.zero, side);
       partnerFinal = meFinal;
     }
   }
+  final onSeat = k == Interaction.cuddle && seats != null;
 
-  // Walking in, standing there, walking out.
-  Offset place(Offset from, Offset to) {
-    if (t < tIn) return Offset.lerp(from, to, _smooth(0, tIn, t))!;
-    if (t > dur - tOut) {
-      return Offset.lerp(to, from, _smooth(dur - tOut, dur, t))!;
-    }
-    return to;
+  final inK = _smooth(0, tIn, t);
+  final outK = _smooth(dur - tOut, dur - 0.1, t);
+  Offset place(Offset from, Offset to) =>
+      Offset.lerp(from, to, t < dur - tOut ? inK : 1 - outK)!;
+
+  /// The legs' swing on the way there and back, dying down at both ends.
+  double strideFor(Offset from, Offset to) {
+    if (stays) return 0;
+    final way = (to - from).distance;
+    final gone = t < dur - tOut ? inK : outK;
+    final settle = (4 * gone * (1 - gone) * 2.2).clamp(0.0, 1.0);
+    return strideAt(way * gone) * settle;
   }
 
-  final walkingIn = t < tIn - 0.2;
-  final walkingOut = t > dur - tOut && t < dur - 0.15;
-  final stride = (walkingIn || walkingOut) && !stays
-      ? math.sin(t * 11) * 0.9
-      : 0.0;
-
-  double facingFor(
-    Offset from,
-    Offset to,
-    double fin,
-    double start,
-    double hold2,
-  ) {
+  double facingFor(Offset from, Offset to, double fin, double start) {
     if (stays) return turnToward(start, fin, _smooth(0, tIn, t));
-    final go = (to - from).distance < 0.05 ? fin : headingOf(from, to);
+    final far = (to - from).distance > 0.05;
+    final go = far ? headingOf(from, to) : fin;
     if (t < tIn - 0.4) return turnToward(start, go, _smooth(0, 0.35, t));
     if (t < tIn) return turnToward(go, fin, _smooth(tIn - 0.4, tIn, t));
     if (t < dur - tOut) return fin;
-    final back = (to - from).distance < 0.05 ? fin : headingOf(to, from);
+    final back = far ? headingOf(to, from) : fin;
     return turnToward(fin, back, _smooth(dur - tOut, dur - tOut + 0.35, t));
   }
 
-  final mePos = place(meFrom, meTo);
-  final pPos = place(partnerFrom, partnerTo);
-  final meFace = facingFor(meFrom, meTo, meFinal, meFacing, h);
-  final pFace = facingFor(
-    partnerFrom,
-    partnerTo,
-    partnerFinal,
-    partnerFacing,
-    h,
-  );
+  final meAt = place(meFrom, meTo), pAt = place(partnerFrom, partnerTo);
+  final meFace = facingFor(meFrom, meTo, meFinal, meFacing);
+  final pFace = facingFor(partnerFrom, partnerTo, partnerFinal, partnerFacing);
 
   // 0 -> 1 -> 0 over the hold, for the main moment.
   final inHold = h >= 0 && h <= hold;
   double ease(double a, double b) =>
       inHold ? _smooth(a, b, h) * (1 - _smooth(hold - b + a, hold, h)) : 0.0;
+  final whole = _pulse(0, dur, t);
+  // In-place moves fade in and out as a whole.
+  final on = _smooth(0, 0.45, t) * (1 - _smooth(dur - 0.45, dur - 0.02, t));
 
-  Pose me({
-    double arms = 0,
-    double jump = 0,
-    double tilt = 0,
-    double mouth = 0,
-    double reach = 0,
-    double sit = 0,
-    double foot = 0,
-    Offset? at,
-    double? face,
-  }) {
-    final p = at ?? mePos;
+  Pose pose(
+    _Act a,
+    Offset at,
+    double face,
+    double stride,
+    double seat,
+    double blinkSeed,
+  ) {
+    final p = a.at ?? at;
     return Pose(
       x: p.dx,
       z: p.dy,
-      y: seatMe * sit,
-      facing: face ?? meFace,
-      arms: arms,
-      jump: jump + (stride.abs() > 0.05 ? stride.abs() * 0.03 : 0),
-      tilt: tilt,
-      mouth: mouth,
-      swing: stride,
-      reach: reach,
-      sit: sit,
-      foot: foot,
+      y: seat * a.sit,
+      facing: a.face ?? face,
+      arms: a.arms,
+      jump: a.jump + stride.abs() * 0.05,
+      tilt: a.tilt,
+      lean: a.lean + stride.abs() * 0.03,
+      bend: a.bend,
+      mouth: a.mouth,
+      swing: stride + a.swing,
+      reach: a.reach,
+      leftArm: a.leftArm,
+      rightArm: a.rightArm,
+      wrap: a.wrap,
+      sit: a.sit,
+      knee: onSeat ? a.sit : 0,
+      foot: a.foot,
+      roll: a.roll,
+      nod: a.nod,
+      blink: math.max(a.blink, blinkAt(t, blinkSeed)),
     );
   }
 
-  Pose partner({
-    double arms = 0,
-    double jump = 0,
-    double tilt = 0,
-    double mouth = 0,
-    double reach = 0,
-    double sit = 0,
-    double foot = 0,
-    Offset? at,
-    double? face,
-  }) {
-    final p = at ?? pPos;
-    return Pose(
-      x: p.dx,
-      z: p.dy,
-      y: seatP * sit,
-      facing: face ?? pFace,
-      arms: arms,
-      jump: jump + (stride.abs() > 0.05 ? stride.abs() * 0.03 : 0),
-      tilt: tilt,
-      mouth: mouth,
-      swing: -stride,
-      reach: reach,
-      sit: sit,
-      foot: foot,
-    );
-  }
-
-  switch (k) {
-    case Interaction.hug:
-      final wrap = ease(0.0, 0.9);
-      final squeeze = math.sin(h * 4.2) * 0.5 + 0.5;
-      final rock = math.sin(h * 1.9) * 0.05 * wrap;
+  final (_Act a, _Act b) = switch (k) {
+    Interaction.hug => () {
+      final wrap = ease(0.0, 0.8);
+      final close = ease(0.5, 1.2);
+      final squeeze = _pulse(1.0, 1.7, h) + _pulse(2.0, 2.7, h);
+      // They rock together: facing each other, opposite tilts go the same way.
+      final rock = math.sin(h * 1.9) * 0.045 * close;
       return (
-        me: me(
-          reach: 0.82 * wrap + 0.06 * squeeze * wrap,
-          arms: 0.12 * wrap,
-          tilt: lean * (0.06 * wrap + rock),
-          jump: 0.04 * wrap,
+        _Act(
+          reach: 1.04 * wrap,
+          wrap: close * 0.95 + 0.05 * squeeze,
+          tilt: rock,
+          lean: 0.02 * close + 0.012 * squeeze,
+          roll: 0.24 * close,
+          nod: 0.1 * close,
+          blink: close,
         ),
-        partner: partner(
-          reach: 0.82 * wrap + 0.06 * squeeze * wrap,
-          arms: 0.12 * wrap,
-          tilt: -lean * (0.06 * wrap + rock),
-          jump: 0.04 * wrap,
+        _Act(
+          // One pair of arms over, the other under.
+          reach: 0.66 * wrap,
+          wrap: close * 0.95 + 0.05 * squeeze,
+          tilt: -rock,
+          lean: 0.02 * close + 0.012 * squeeze,
+          roll: 0.24 * close,
+          nod: 0.12 * close,
+          blink: close,
+          foot: 0.7 * _pulse(1.1, 2.6, h),
         ),
       );
-    case Interaction.kiss:
-      final lift = ease(0.0, 0.8);
-      final smooch = ease(0.9, 1.5);
+    }(),
+    Interaction.kiss => () {
+      final hold = ease(0.0, 0.7);
+      final near = ease(0.7, 1.35);
       return (
-        me: me(
-          reach: 0.34 * lift,
-          arms: 0.08 * lift,
-          tilt: lean * 0.17 * smooch,
-          jump: 0.05 * smooch,
-          mouth: smooch,
+        _Act(
+          reach: 0.62 * hold,
+          wrap: 0.75 * hold,
+          lean: 0.062 * near,
+          roll: 0.2 * near,
+          nod: 0.06 * near,
+          blink: _smooth(0.5, 0.9, near),
         ),
-        partner: partner(
-          reach: 0.34 * lift,
-          arms: 0.08 * lift,
-          tilt: -lean * 0.17 * smooch,
-          jump: 0.05 * smooch,
-          foot: smooch,
-          mouth: smooch,
+        _Act(
+          reach: 0.92 * hold,
+          wrap: 0.75 * hold,
+          lean: 0.062 * near,
+          roll: 0.2 * near,
+          nod: -0.04 * near,
+          jump: 0.06 * near,
+          foot: near,
+          blink: _smooth(0.5, 0.9, near),
         ),
       );
-    case Interaction.cuddle:
-      final down = ease(0.0, 0.9);
-      final nuzzle = math.sin(h * 1.7) * 0.03 * down;
+    }(),
+    Interaction.cuddle => () {
+      final down = ease(0.0, 0.8);
+      final snug = ease(0.8, 1.8);
+      final breath = math.sin(h * 1.7) * 0.012 * snug;
+      // Which side the other one is on, seen from me.
+      final to = partnerTo - meTo;
+      final side = (to.dx * math.cos(meFinal) - to.dy * math.sin(meFinal)) >= 0
+          ? 1.0
+          : -1.0;
       return (
-        me: me(
+        _Act(
           sit: down,
-          reach: 0.22 * down,
-          tilt: lean * (0.13 * down + nuzzle),
+          reach: 0.34 * down,
+          wrap: 0.5 * down,
+          tilt: -side * (0.05 * snug + breath),
+          roll: -side * 0.26 * snug,
+          blink: ease(2.2, 2.9),
         ),
-        partner: partner(
+        _Act(
           sit: down,
-          reach: 0.22 * down,
-          tilt: -lean * (0.13 * down + nuzzle),
+          reach: 0.34 * down,
+          wrap: 0.5 * down,
+          tilt: side * (0.05 * snug - breath),
+          roll: side * 0.3 * snug,
+          nod: 0.08 * snug,
+          blink: ease(1.7, 2.3),
         ),
       );
-    case Interaction.dance || Interaction.spinRound:
+    }(),
+    Interaction.dance || Interaction.spinRound => () {
       final spinning = k == Interaction.spinRound;
-      final on = ease(0.0, 0.7);
-      final a = inHold ? h * (spinning ? 2.6 : 1.5) : 0.0;
-      final r = gap / 2;
+      final hands = ease(0.0, 0.55);
+      final u = _smooth(0.2, hold - 0.2, h);
+      final a = (spinning ? 3 : 1) * 2 * _pi * u;
+      // Spinning fast pulls them apart a little.
+      final pull = spinning ? math.sin(u * _pi) : 0.0;
+      final r = gap / 2 + 0.06 * pull;
       Offset at(double sgn) =>
           mid +
           Offset(
@@ -340,131 +412,216 @@ const _walkOut = 1.3;
                 dir.dx * math.sin(a) + dir.dy * math.cos(a),
               ) *
               (sgn * r);
-      final meAt = inHold ? Offset.lerp(mePos, at(-1), on)! : mePos;
-      final pAt = inHold ? Offset.lerp(pPos, at(1), on)! : pPos;
-      final beat = math.sin(h * (spinning ? 9 : 7));
-      final dirNow = pAt - meAt;
-      final fm = inHold ? headingOf(Offset.zero, dirNow) : meFace;
+      final facing = faceMe - a;
+      final beat = math.sin(h * 5.2);
+      final step = 0.32 * beat * hands;
+      if (spinning) {
+        final run = math.sin(h * 13) * 0.45 * pull;
+        return (
+          _Act(
+            at: inHold ? at(-1) : null,
+            face: inHold ? facing : null,
+            reach: 0.98 * hands,
+            wrap: 0.35 * hands,
+            lean: -0.13 * pull,
+            swing: run,
+            mouth: 0.75 * pull,
+            nod: -0.12 * pull,
+          ),
+          _Act(
+            at: inHold ? at(1) : null,
+            face: inHold ? facing + _pi : null,
+            reach: 0.98 * hands,
+            wrap: 0.35 * hands,
+            lean: -0.13 * pull,
+            swing: -run,
+            mouth: 0.75 * pull,
+            nod: -0.12 * pull,
+          ),
+        );
+      }
+      // Half way through, one lifts a hand and the other twirls under it.
+      final lift = _smooth(1.5, 1.9, h) * (1 - _smooth(2.9, 3.3, h));
+      final twirl = _smooth(1.75, 3.05, h) * 2 * _pi;
       return (
-        me: me(
-          at: meAt,
-          face: fm,
-          reach: (spinning ? 0.6 : 0.32) * on,
-          arms: 0.28 * on * (0.5 + 0.5 * beat),
-          jump: beat.abs() * (spinning ? 0.12 : 0.26) * on,
-          tilt: lean * beat * (spinning ? 0.16 : 0.09) * on,
+        _Act(
+          at: inHold ? at(-1) : null,
+          face: inHold ? facing : null,
+          reach: (0.72 * (1 - lift) + 1.55 * lift) * hands,
+          leftArm: 1 - lift,
+          wrap: 0.4 * hands * (1 - lift),
+          tilt: 0.05 * beat * hands,
+          jump: 0.07 * beat.abs() * hands,
+          swing: step,
+          roll: 0.08 * beat * hands,
         ),
-        partner: partner(
-          at: pAt,
-          face: inHold ? fm + _pi : pFace,
-          reach: (spinning ? 0.6 : 0.32) * on,
-          arms: 0.28 * on * (0.5 - 0.5 * beat),
-          jump:
-              (math.sin(h * (spinning ? 9 : 7) + _pi / 2)).abs() *
-              (spinning ? 0.12 : 0.26) *
-              on,
-          tilt: -lean * beat * (spinning ? 0.16 : 0.09) * on,
+        _Act(
+          at: inHold ? at(1) : null,
+          face: inHold ? facing + _pi + twirl : null,
+          reach: 0.66 * hands * (1 - lift),
+          arms: 0.92 * lift,
+          leftArm: 1 - lift,
+          wrap: 0.4 * hands * (1 - lift),
+          tilt: -0.05 * beat * hands,
+          jump: 0.07 * beat.abs() * hands,
+          swing: -step,
+          roll: -0.08 * beat * hands,
+          mouth: 0.5 * lift,
         ),
       );
-    case Interaction.highFive:
-      final up = ease(0.0, 0.5);
-      final smack = inHold
-          ? _smooth(1.0, 1.15, h) * (1 - _smooth(1.35, 1.7, h))
-          : 0.0;
-      return (
-        me: me(
-          arms: 0.25 + 0.6 * up * (0.6 + 0.4 * smack),
-          reach: 0.5 * up,
-          jump: 0.3 * smack,
-        ),
-        partner: partner(
-          arms: 0.25 + 0.6 * up * (0.6 + 0.4 * smack),
-          reach: 0.5 * up,
-          jump: 0.3 * smack,
-        ),
+    }(),
+    Interaction.highFive => () {
+      final raise = ease(0.0, 0.35);
+      // Wind up, smack at 0.9 s, bounce off.
+      final wind = _pulse(0.35, 0.9, h);
+      final smack = _pulse(0.75, 1.15, h);
+      _Act one(bool right) => _Act(
+        reach: (1.28 + 0.35 * wind) * raise,
+        leftArm: right ? 0 : 1,
+        rightArm: right ? 1 : 0,
+        lean: 0.05 * smack - 0.05 * wind * (1 - smack),
+        jump: 0.32 * smack,
+        mouth: 0.9 * _smooth(0.7, 0.9, h) * raise,
+        nod: -0.1 * raise,
       );
-    case Interaction.twirl:
-      final spin = _smooth(0.3, dur - 0.3, t) * _pi * 4;
-      final up = math.sin(_smooth(0.3, dur - 0.3, t) * _pi) * 0.34;
-      final on = math.sin(_smooth(0.0, dur, t) * _pi).clamp(0.0, 1.0);
-      return (
-        me: me(face: meFace + spin, arms: 0.55 * on, jump: up),
-        partner: partner(face: pFace - spin, arms: 0.55 * on, jump: up),
+      return (one(true), one(false));
+    }(),
+    Interaction.twirl => () {
+      final spin = _smooth(0.35, dur - 0.35, t) * _pi * 4;
+      final up = _pulse(0.35, dur - 0.35, t);
+      _Act one(double s) => _Act(
+        face: (s > 0 ? meFace : pFace) + s * spin,
+        arms: 0.5 * on + 0.35 * up,
+        jump: 0.22 * up + 0.05 * math.sin(t * 9).abs() * up,
+        foot: 0.6 * up,
+        nod: -0.1 * up,
+        mouth: 0.4 * up,
       );
-    case Interaction.wave:
-      final w = math.sin(t * 9) * 0.5 + 0.5;
-      final on = math.sin(_smooth(0.0, dur, t) * _pi).clamp(0.0, 1.0);
-      return (
-        me: me(arms: (0.45 + 0.3 * w) * on, jump: 0.03),
-        partner: partner(arms: (0.45 + 0.3 * (1 - w)) * on, jump: 0.03),
-      );
-    case Interaction.jump:
-      final hop = math.sin(t * 8).abs();
-      final on = math.sin(_smooth(0.0, dur, t) * _pi).clamp(0.0, 1.0);
-      return (
-        me: me(jump: hop * 0.5 * on, arms: 0.4 * on, mouth: on),
-        partner: partner(
-          jump: math.sin(t * 8 + 0.6).abs() * 0.5 * on,
-          arms: 0.4 * on,
-          mouth: on,
-        ),
-      );
-    case Interaction.cheer:
-      final pump = math.sin(t * 7) * 0.5 + 0.5;
-      final on = math.sin(_smooth(0.0, dur, t) * _pi).clamp(0.0, 1.0);
-      return (
-        me: me(
-          arms: (0.75 + 0.25 * pump) * on,
-          jump: pump * 0.22 * on,
-          mouth: on,
-        ),
-        partner: partner(
-          arms: (0.75 + 0.25 * (1 - pump)) * on,
-          jump: (1 - pump) * 0.22 * on,
-          mouth: on,
-        ),
-      );
-    case Interaction.blowKiss:
-      final on = math.sin(_smooth(0.0, dur, t) * _pi).clamp(0.0, 1.0);
-      final blow = (math.sin(t * 3.2) * 0.5 + 0.5) * on;
-      return (
-        me: me(
-          arms: 0.5 * on,
-          reach: 0.25 * blow,
-          mouth: blow,
-          tilt: lean * 0.06 * blow,
-        ),
-        partner: partner(
-          arms: 0.5 * on,
-          reach: 0.25 * (1 - blow) * on,
-          mouth: 1 - blow,
-          tilt: -lean * 0.06 * (1 - blow),
-          jump: 0.05 * on,
-        ),
-      );
-    case Interaction.headPat:
+      return (one(1), one(-1));
+    }(),
+    Interaction.wave => () {
+      _Act one(double s, double late) {
+        final o =
+            _smooth(late, late + 0.4, t) *
+            (1 - _smooth(dur - 0.45, dur - .02, t));
+        return _Act(
+          arms: (0.86 + 0.09 * math.sin((t - late) * 13)) * o,
+          leftArm: s > 0 ? 0 : 1,
+          rightArm: s > 0 ? 1 : 0,
+          roll: s * 0.12 * o,
+          tilt: s * 0.02 * math.sin(t * 6.5) * o,
+          jump: 0.05 * math.sin(t * 6.5).abs() * o,
+          mouth: 0.45 * o,
+        );
+      }
+
+      return (one(1, 0), one(-1, 0.45));
+    }(),
+    Interaction.jump => () {
+      _Act one(double late) {
+        final p = (t - 0.45 - late) * 5.4;
+        final going = t > 0.45 + late && t < dur - 0.35;
+        final hop = going ? math.max(0.0, math.sin(p)) : 0.0;
+        final dip = going ? math.max(0.0, -math.sin(p)) : 0.0;
+        return _Act(
+          jump: 0.75 * hop * on,
+          arms: 0.72 * hop * on,
+          sit: 0.0,
+          bend: 0.22 * dip * on,
+          foot: 0.5 * hop * on,
+          mouth: 0.8 * on,
+          nod: -0.12 * hop * on,
+        );
+      }
+
+      return (one(0), one(0.18));
+    }(),
+    Interaction.cheer => () {
+      _Act one(double phase) {
+        final p = math.sin(t * 8 + phase);
+        return _Act(
+          arms: (0.86 + 0.12 * p) * on,
+          jump: 0.3 * math.max(0, p) * on,
+          tilt: 0.04 * math.sin(t * 4 + phase) * on,
+          nod: -0.14 * on,
+          mouth: (0.75 + 0.2 * p) * on,
+        );
+      }
+
+      return (one(0), one(1.3));
+    }(),
+    Interaction.blowKiss => () {
+      // Hand to the lips, then an open arm: first one of them, then the other.
+      _Act blow(double from, double caught) {
+        final toLips = _smooth(from, from + 0.4, t);
+        final send = _smooth(from + 0.55, from + 0.95, t);
+        final rest = 1 - _smooth(from + 1.35, from + 1.7, t);
+        final o = toLips * rest;
+        final glad = _pulse(caught, caught + 1.3, t);
+        return _Act(
+          reach: (1.32 - 0.42 * send) * o + 0.75 * glad,
+          leftArm: glad > 0 ? 1 : 0,
+          wrap: 1.5 * (1 - send) * o + 0.9 * glad,
+          lean: 0.05 * send * o,
+          blink: math.max(_pulse(from + 0.3, from + 0.75, t), glad),
+          mouth: 0.25 * _pulse(from + 0.45, from + 1.0, t),
+          roll: 0.16 * glad + 0.1 * o,
+          jump: 0.12 * glad,
+          foot: 0.8 * glad,
+        );
+      }
+
+      return (blow(0.35, 2.3), blow(1.85, 0.85));
+    }(),
+    Interaction.headPat => () {
       final up = ease(0.0, 0.6);
-      final pat = math.sin(h * 7).abs() * up;
+      final pat = math.sin(h * 8);
       return (
-        me: me(arms: 0.6 * up + 0.12 * pat, reach: 0.55 * up, mouth: up),
-        partner: partner(
-          tilt: -lean * 0.07 * up,
-          jump: 0.03 * up + 0.015 * pat,
-          mouth: up,
-          foot: up,
+        _Act(
+          reach: (1.42 + 0.07 * pat) * up,
+          leftArm: 0,
+          wrap: 0.75 * up,
+          roll: 0.1 * up,
+          jump: 0.1 * up,
+          mouth: 0.25 * up,
+        ),
+        _Act(
+          nod: (0.2 + 0.04 * pat) * up,
+          roll: 0.07 * math.sin(h * 4) * up,
+          bend: 0.06 * up,
+          tilt: 0.02 * math.sin(h * 4) * up,
+          blink: up,
+          foot: 0.5 * ease(1.0, 1.5),
         ),
       );
-    case Interaction.bow:
-      final dip = math.sin(_smooth(0.3, dur - 0.3, t) * _pi);
+    }(),
+    Interaction.bow => () {
+      final dip = _smooth(0.4, 1.1, t) * (1 - _smooth(dur - 1.0, dur - 0.3, t));
       return (
-        me: me(tilt: lean * 0.32 * dip, arms: 0.1 * dip, jump: -0.04 * dip),
-        partner: partner(
-          tilt: -lean * 0.32 * dip,
-          arms: 0.1 * dip,
-          jump: -0.04 * dip,
+        _Act(
+          bend: 0.75 * dip,
+          reach: 0.55 * dip,
+          leftArm: 0,
+          wrap: 1.4 * dip,
+          nod: 0.2 * dip,
+          blink: dip,
+          arms: 0.06 * whole,
+        ),
+        _Act(
+          // A curtsey back: arms out, knees giving a little.
+          arms: 0.24 * dip,
+          bend: 0.25 * dip,
+          foot: 0.45 * dip,
+          nod: 0.28 * dip,
+          blink: dip,
         ),
       );
-  }
+    }(),
+  };
+  return (
+    me: pose(a, meAt, meFace, strideFor(meFrom, meTo), seatMe, 0),
+    partner: pose(b, pAt, pFace, -strideFor(partnerFrom, partnerTo), seatP, 1),
+  );
 }
 
 /// Floating hearts, stars or notes for [k] at [t] seconds.
@@ -512,7 +669,7 @@ List<Particle> particlesFor(
         kind,
         V3(
           center.dx + (f - 0.5) * 1.6,
-          2.6 + (f * 7 % 1) * 0.6,
+          2.5 + (f * 7 % 1) * 0.6,
           center.dy + (f * 3 % 1 - 0.5) * 0.5,
         ),
         age,

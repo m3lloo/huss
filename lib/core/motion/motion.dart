@@ -16,7 +16,14 @@ abstract final class Motion {
 bool reducedMotion(BuildContext context) =>
     MediaQuery.disableAnimationsOf(context);
 
-/// A pushed screen fades in while rising a little. Instant with reduced motion.
+/// The fade for every [AnimatedSwitcher]. Flutter's own one gives the fade the
+/// key of its child, so going there and back again before it has finished puts
+/// two children with the same key on screen, which crashes.
+Widget fadeSwitch(Widget child, Animation<double> a) =>
+    FadeTransition(opacity: a, child: child);
+
+/// A pushed screen slides in from the side over the one below, which moves
+/// back a little. Going back plays it in reverse. Instant with reduced motion.
 CustomTransitionPage<T> hussPage<T>({
   required LocalKey key,
   required Widget child,
@@ -28,18 +35,44 @@ CustomTransitionPage<T> hussPage<T>({
     reverseTransitionDuration: Motion.base,
     transitionsBuilder: (context, animation, secondary, child) {
       if (reducedMotion(context)) return child;
-      final curved = CurvedAnimation(parent: animation, curve: Motion.curve);
-      return FadeTransition(
-        opacity: curved,
-        child: SlideTransition(
-          position: Tween(
-            begin: const Offset(0, 0.04),
-            end: Offset.zero,
-          ).animate(curved),
-          child: child,
+      return _Receding(
+        secondary: secondary,
+        child: FadeTransition(
+          opacity: CurvedAnimation(
+            parent: animation,
+            curve: const Interval(0, 0.6, curve: Curves.easeOut),
+          ),
+          child: SlideTransition(
+            position: Tween(begin: const Offset(0.18, 0), end: Offset.zero)
+                .animate(
+                  CurvedAnimation(
+                    parent: animation,
+                    curve: Motion.curve,
+                    reverseCurve: Curves.easeInCubic,
+                  ),
+                ),
+            child: child,
+          ),
         ),
       );
     },
+  );
+}
+
+/// The screen underneath stepping back while another covers it.
+class _Receding extends StatelessWidget {
+  const _Receding({required this.secondary, required this.child});
+
+  final Animation<double> secondary;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => SlideTransition(
+    position: Tween(
+      begin: Offset.zero,
+      end: const Offset(-0.08, 0),
+    ).animate(CurvedAnimation(parent: secondary, curve: Motion.curve)),
+    child: child,
   );
 }
 
@@ -176,9 +209,10 @@ class FadeSlideIn extends StatelessWidget {
   }
 }
 
-/// Keeps every tab alive but cross-fades between them, instead of cutting.
-/// A tab that has faded out is taken off screen completely (kept alive, but
-/// not laid out, painted or hit-tested), so hidden tabs cost nothing.
+/// Keeps every tab alive and slides between them in the direction of the tab
+/// that was tapped. A tab that has left is taken off screen completely (kept
+/// alive, but not laid out, painted or hit-tested), so hidden tabs cost
+/// nothing.
 class FadingBranches extends StatefulWidget {
   const FadingBranches({
     super.key,
@@ -193,40 +227,70 @@ class FadingBranches extends StatefulWidget {
   State<FadingBranches> createState() => _FadingBranchesState();
 }
 
-class _FadingBranchesState extends State<FadingBranches> {
+class _FadingBranchesState extends State<FadingBranches>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: Motion.base, value: 1)
+        ..addStatusListener((s) {
+          if (s == AnimationStatus.completed && mounted) {
+            setState(() => _leaving = null);
+          }
+        });
   int? _leaving;
+  double _side = 1;
 
   @override
   void didUpdateWidget(FadingBranches old) {
     super.didUpdateWidget(old);
-    if (old.currentIndex != widget.currentIndex) _leaving = old.currentIndex;
+    if (old.currentIndex == widget.currentIndex) return;
+    if (reducedMotion(context)) {
+      _leaving = null;
+      _c.value = 1;
+      return;
+    }
+    _leaving = old.currentIndex;
+    _side = widget.currentIndex > old.currentIndex ? 1 : -1;
+    _c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final reduce = reducedMotion(context);
     return Stack(
       fit: StackFit.expand,
       children: [
         for (var i = 0; i < widget.children.length; i++)
           Offstage(
-            offstage: i != widget.currentIndex && (reduce || i != _leaving),
+            offstage: i != widget.currentIndex && i != _leaving,
             child: IgnorePointer(
               ignoring: i != widget.currentIndex,
-              child: AnimatedOpacity(
-                opacity: i == widget.currentIndex ? 1 : 0,
-                duration: reduce ? Duration.zero : Motion.base,
-                curve: Motion.curve,
-                onEnd: () {
-                  if (_leaving != null && mounted) {
-                    setState(() => _leaving = null);
-                  }
+              child: AnimatedBuilder(
+                animation: _c,
+                builder: (context, child) {
+                  final here = i == widget.currentIndex;
+                  final t = Motion.curve.transform(_c.value);
+                  // The old tab is gone by halfway, so they never blur
+                  // together.
+                  return Opacity(
+                    opacity: here
+                        ? ((t - 0.15) / 0.85).clamp(0.0, 1.0)
+                        : (1 - t * 2).clamp(0.0, 1.0),
+                    child: Transform.translate(
+                      offset: Offset(_side * 36 * (here ? 1 - t : -t), 0),
+                      child: child,
+                    ),
+                  );
                 },
                 child: TickerMode(
                   enabled: i == widget.currentIndex,
                   child: ExcludeSemantics(
                     excluding: i != widget.currentIndex,
-                    child: widget.children[i],
+                    child: RepaintBoundary(child: widget.children[i]),
                   ),
                 ),
               ),

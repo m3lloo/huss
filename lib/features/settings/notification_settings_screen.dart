@@ -109,7 +109,7 @@ class NotificationSettingsScreen extends ConsumerWidget {
                 divider: false,
                 onTap: _preview,
               ),
-              const SectionLabel('Quiet hours'),
+              const SectionLabel('Schedule'),
               InfoRow(
                 leading: const IconBubble(Icons.bedtime_rounded),
                 title: 'Quiet hours',
