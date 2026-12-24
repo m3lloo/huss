@@ -455,45 +455,48 @@ class _PopHeartsGameState extends State<PopHeartsGame>
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 400, maxHeight: 400),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: ListenableBuilder(
-                  listenable: _clock,
-                  builder: (context, _) {
-                    final t = _clock.value;
-                    final sh = (1 - (t - _shake) / 0.3).clamp(0.0, 1.0);
-                    return Transform.translate(
-                      offset: Offset(math.sin(t * 60) * 7 * sh, 0),
-                      child: LayoutBuilder(
-                        builder: (context, box) {
-                          final cell = box.maxWidth / 3;
-                          return Stack(
-                            children: [
-                              for (var i = 0; i < 9; i++)
-                                Positioned(
-                                  left: (i % 3) * cell,
-                                  top: (i ~/ 3) * cell,
-                                  width: cell,
-                                  height: cell,
-                                  child: _HoleView(
-                                    hole: _holes[i],
-                                    now: t,
-                                    onTap: () => _tap(
-                                      i,
-                                      Offset(
-                                        (i % 3) * cell + cell / 2,
-                                        (i ~/ 3) * cell + cell / 3,
+              child: AspectRatio(
+                aspectRatio: 1,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: ListenableBuilder(
+                    listenable: _clock,
+                    builder: (context, _) {
+                      final t = _clock.value;
+                      final sh = (1 - (t - _shake) / 0.3).clamp(0.0, 1.0);
+                      return Transform.translate(
+                        offset: Offset(math.sin(t * 60) * 7 * sh, 0),
+                        child: LayoutBuilder(
+                          builder: (context, box) {
+                            final cell = box.maxWidth / 3;
+                            return Stack(
+                              children: [
+                                for (var i = 0; i < 9; i++)
+                                  Positioned(
+                                    left: (i % 3) * cell,
+                                    top: (i ~/ 3) * cell,
+                                    width: cell,
+                                    height: cell,
+                                    child: _HoleView(
+                                      hole: _holes[i],
+                                      now: t,
+                                      onTap: () => _tap(
+                                        i,
+                                        Offset(
+                                          (i % 3) * cell + cell / 2,
+                                          (i ~/ 3) * cell + cell / 3,
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
-                              _floatLayer(_floats, t),
-                            ],
-                          );
-                        },
-                      ),
-                    );
-                  },
+                                _floatLayer(_floats, t),
+                              ],
+                            );
+                          },
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
             ),
@@ -676,28 +679,37 @@ class _MemoryRushGameState extends State<MemoryRushGame> {
           ),
         ),
         Expanded(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 380),
-              child: GridView.count(
-                crossAxisCount: 3,
-                shrinkWrap: true,
-                padding: const EdgeInsets.all(20),
-                mainAxisSpacing: 10,
-                crossAxisSpacing: 10,
-                childAspectRatio: 0.85,
-                physics: const NeverScrollableScrollPhysics(),
-                children: [
-                  for (var i = 0; i < _deck.length; i++)
-                    _FlipCard(
-                      kind: _deck[i],
-                      up: _up.contains(i) || _matched.contains(i),
-                      matched: _matched.contains(i),
-                      onTap: () => _flip(i),
-                    ),
-                ],
-              ),
-            ),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              // As wide as all the rows still fit on the screen.
+              final rows = (_deck.length / 3).ceil();
+              final card = (box.maxHeight - 40 - (rows - 1) * 10) / rows * .85;
+              return Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: (card * 3 + 60).clamp(120.0, 380.0),
+                  ),
+                  child: GridView.count(
+                    crossAxisCount: 3,
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.all(20),
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 10,
+                    childAspectRatio: 0.85,
+                    physics: const NeverScrollableScrollPhysics(),
+                    children: [
+                      for (var i = 0; i < _deck.length; i++)
+                        _FlipCard(
+                          kind: _deck[i],
+                          up: _up.contains(i) || _matched.contains(i),
+                          matched: _matched.contains(i),
+                          onTap: () => _flip(i),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
           ),
         ),
       ],
@@ -848,7 +860,13 @@ class _Love2048GameState extends State<Love2048Game> {
           child: Center(
             child: LayoutBuilder(
               builder: (context, box) {
-                final side = math.min(box.maxWidth - 32, 380.0);
+                final side = math.max(
+                  120.0,
+                  math.min(
+                    math.min(box.maxWidth - 32, box.maxHeight - 16),
+                    380.0,
+                  ),
+                );
                 const gap = 8.0;
                 final cell = (side - gap * 5) / 4;
                 Widget tile(Tile2048 t, {bool ghost = false}) {

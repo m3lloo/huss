@@ -16,6 +16,18 @@ class SharedLocation {
   final double lng;
   final DateTime updatedAt;
 
+  /// Older than this, it is where someone was, not where they are. Phones take
+  /// their location down when the app closes; this covers the ones that died.
+  static const staleAfter = Duration(minutes: 15);
+
+  bool isFresh(DateTime now) => now.difference(updatedAt) < staleAfter;
+
+  /// Whether [next] is worth sending after this one: they moved, or it is
+  /// about to look old.
+  bool worthReplacing(SharedLocation next) =>
+      kmTo(next.lat, next.lng) > 0.025 ||
+      next.updatedAt.difference(updatedAt) > const Duration(minutes: 5);
+
   /// Rounds to about 1 km (two decimals), so "approximate" sharing never gives
   /// away a street or a house.
   SharedLocation approximate() => SharedLocation(
@@ -40,7 +52,9 @@ class SharedLocation {
 
 /// "350 m", "4.2 km", "120 km".
 String distanceText(double km) {
-  if (km < 1) return '${(km * 10).round() * 100 ~/ 10} m';
+  // Rounded to 10 m; what rounds to a whole kilometre is said in kilometres.
+  final m = (km * 100).round() * 10;
+  if (m < 1000) return '$m m';
   if (km < 10) return '${km.toStringAsFixed(1)} km';
   return '${km.round()} km';
 }

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/utils/shared_clock.dart';
 import '../../domain/models/auth_user.dart';
 import '../../domain/models/connection.dart';
 import '../../domain/models/user_profile.dart';
@@ -212,7 +213,7 @@ class FirestoreConnectionRepository implements ConnectionRepository {
       28,
       (_) => chars[rng.nextInt(chars.length)],
     ).join();
-    final expiresAt = DateTime.now().add(inviteLifetime);
+    final expiresAt = SharedClock.now().add(inviteLifetime);
     try {
       await _db.collection('invites').doc(token).set({
         'uid': myUid,

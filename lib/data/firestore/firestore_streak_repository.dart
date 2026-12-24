@@ -44,6 +44,48 @@ class FirestoreStreakRepository implements StreakRepository {
     }
   }
 
+  DocumentReference<Map<String, dynamic>> _streak(String pairId) =>
+      _db.collection('pairStreaks').doc(pairId);
+
+  static PairStreak? _toStreak(Map<String, dynamic>? d) {
+    if (d == null) return null;
+    int n(String k) => (d[k] as num?)?.toInt() ?? 0;
+    return PairStreak(
+      last: n('last'),
+      run: n('run'),
+      best: n('best'),
+      total: n('total'),
+    );
+  }
+
+  @override
+  Stream<PairStreak?> watchStreak(String pairId) =>
+      _streak(pairId)
+          .snapshots()
+          .map((s) => _toStreak(s.data()))
+          .handleError(_rethrow);
+
+  @override
+  Future<void> saveStreak(String pairId, PairStreak streak) async {
+    try {
+      await _db.runTransaction((tx) async {
+        final ref = _streak(pairId);
+        final cur = _toStreak((await tx.get(ref)).data());
+        // The other phone may have been quicker.
+        if (cur != null && cur.last >= streak.last) return;
+        tx.set(ref, {
+          'last': streak.last,
+          'run': streak.run,
+          'best': streak.best,
+          'total': streak.total,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      });
+    } on FirebaseException catch (e) {
+      throw AppFailure(_message(e));
+    }
+  }
+
   static Never _rethrow(Object e) {
     if (e is FirebaseException) throw AppFailure(_message(e));
     throw e;

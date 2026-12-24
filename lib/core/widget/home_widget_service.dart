@@ -12,17 +12,18 @@ const _channel = MethodChannel('huss/widget');
 /// Keeps the home-screen widget in step with the person chosen in the app. The
 /// widget's HUSS button runs [sendFromWidget] in a headless engine.
 abstract final class HussWidget {
-  static String? _lastUid;
+  static (String, String)? _last;
 
   /// Called when the person selected on Home changes (and on sign-out with null).
   static Future<void> setTarget({String? uid, String? name}) async {
-    if (_lastUid == (uid ?? '')) return;
+    final now = (uid ?? '', name ?? '');
+    if (_last == now) return;
     try {
       await _channel.invokeMethod<void>('setTarget', {
-        'uid': uid ?? '',
-        'name': name ?? '',
+        'uid': now.$1,
+        'name': now.$2,
       });
-      _lastUid = uid ?? '';
+      _last = now;
     } catch (e) {
       debugPrint('HUSS widget: update failed ($e)');
     }
@@ -54,11 +55,15 @@ Future<void> sendFromWidget() async {
     await _status('Sending...');
     final key =
         '${DateTime.now().microsecondsSinceEpoch}_w${me.uid.hashCode.abs()}';
-    await FirestoreHussRepository(FirestoreProfileRepository())
-        .send(myUid: me.uid, toUid: uid, key: key);
+    final repo = FirestoreHussRepository(FirestoreProfileRepository());
+    await repo.send(myUid: me.uid, toUid: uid, key: key);
     await _status('Sent!');
-    // Give the push request a moment to leave before the engine is stopped.
-    await Future<void>.delayed(const Duration(milliseconds: 1500));
+    // The engine is stopped after this: let the push get out first. The
+    // message stays long enough to read either way.
+    await Future.wait([
+      repo.lastPush.timeout(const Duration(seconds: 4), onTimeout: () {}),
+      Future<void>.delayed(const Duration(milliseconds: 1500)),
+    ]);
     await _status('');
   } on AppFailure catch (e) {
     await _status(

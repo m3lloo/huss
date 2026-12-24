@@ -49,14 +49,35 @@ class _SyncTapScreenState extends ConsumerState<SyncTapScreen>
   late final Ticker _ticker;
   int _lastBuzz = -1;
   TapJudge? _judge;
+
+  /// The last one, still to be read while its word fades out.
+  TapJudge _said = TapJudge.miss;
   Timer? _judgeTimer;
   SyncResult? _mine;
   bool _submitted = false;
+  bool _teamSaved = false;
   bool _busy = false;
+
+  /// Takes my "ready" back, while I am waiting.
+  VoidCallback? _unready;
+  late final AppLifecycleListener _lifecycle;
+
+  /// Whoever leaves is not ready any more, or the other one would start alone.
+  void _giveUp() {
+    if (_awaiting == null || _phase != _Phase.lobby) return;
+    _awaiting = null;
+    _unready?.call();
+    _unready = null;
+  }
 
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(
+      onPause: () {
+        if (mounted) setState(_giveUp);
+      },
+    );
     _ticker = createTicker((_) {
       final t = _clock.elapsedMicroseconds / 1000;
       _t.value = t;
@@ -74,6 +95,8 @@ class _SyncTapScreenState extends ConsumerState<SyncTapScreen>
 
   @override
   void dispose() {
+    _giveUp();
+    _lifecycle.dispose();
     _ticker.dispose();
     _judgeTimer?.cancel();
     _t.dispose();
@@ -91,17 +114,26 @@ class _SyncTapScreenState extends ConsumerState<SyncTapScreen>
     );
   }
 
-  Future<void> _ready(SyncSession session) async {
-    setState(() {
-      _busy = true;
-      _awaiting = session.round + 1;
-    });
+  Future<void> _ready() async {
+    setState(() => _busy = true);
+    final repo = ref.read(spaceRepositoryProvider), pair = _pair, me = _me;
     try {
-      await ref
-          .read(spaceRepositoryProvider)
-          .syncReady(_pair, myUid: _me, partnerUid: widget.uid);
+      // The server says which round it is: what this phone last heard may be
+      // an old one, and that would start right away and alone.
+      final round = await repo.syncReady(
+        pair,
+        myUid: me,
+        partnerUid: widget.uid,
+      );
+      void unready() => unawaited(
+        repo
+            .syncUnready(pair, myUid: me, round: round)
+            .catchError((Object e) => debugPrint('HUSS sync: $e')),
+      );
+      if (!mounted || _phase != _Phase.lobby) return unready();
+      _unready = unready;
+      setState(() => _awaiting = round);
     } catch (e) {
-      if (mounted) setState(() => _awaiting = null);
       _fail(e);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -115,7 +147,9 @@ class _SyncTapScreenState extends ConsumerState<SyncTapScreen>
     _judge = null;
     _mine = null;
     _submitted = false;
+    _teamSaved = false;
     _awaiting = null;
+    _unready = null;
     _clock
       ..reset()
       ..start();
@@ -131,7 +165,7 @@ class _SyncTapScreenState extends ConsumerState<SyncTapScreen>
     final j = _rules.tap(_clock.elapsedMicroseconds / 1000);
     HapticFeedback.lightImpact();
     _judgeTimer?.cancel();
-    setState(() => _judge = j);
+    setState(() => _judge = _said = j);
     _judgeTimer = Timer(const Duration(milliseconds: 450), () {
       if (mounted) setState(() => _judge = null);
     });
@@ -160,9 +194,25 @@ class _SyncTapScreenState extends ConsumerState<SyncTapScreen>
     }
   }
 
-  /// Once, after my round: save my score and coins, and the team score if my
-  /// partner already finished the same round.
-  Future<void> _submit(SyncResult mine, SyncResult? theirs) async {
+  /// Once both results of the round are in, whichever phone was quicker: the
+  /// team score. Saving it from both phones is harmless.
+  Future<void> _saveTeam(SyncResult mine, SyncResult theirs) async {
+    if (_teamSaved) return;
+    _teamSaved = true;
+    try {
+      await ref
+          .read(spaceRepositoryProvider)
+          .saveTeamScore(
+            _pair,
+            SyncRound.teamPercent(mine.percent, theirs.percent),
+          );
+    } catch (_) {
+      _teamSaved = false; // tried again when anything changes
+    }
+  }
+
+  /// Once, after my round: save my score and coins.
+  Future<void> _submit(SyncResult mine) async {
     if (_submitted) return;
     _submitted = true;
     try {
@@ -173,9 +223,6 @@ class _SyncTapScreenState extends ConsumerState<SyncTapScreen>
             myUid: _me,
             score: mine.percent,
             coins: SyncRound.coinsFor(mine.hits),
-            teamScore: theirs == null
-                ? null
-                : SyncRound.teamPercent(mine.percent, theirs.percent),
           );
     } catch (e) {
       _submitted = false;
@@ -203,8 +250,15 @@ class _SyncTapScreenState extends ConsumerState<SyncTapScreen>
         : null;
     if (_phase == _Phase.done && _mine != null && !_submitted) {
       final mine = _mine!;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _submit(mine));
+    }
+    if (_phase == _Phase.done &&
+        _mine != null &&
+        theirsThisRound != null &&
+        !_teamSaved) {
+      final mine = _mine!;
       WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _submit(mine, theirsThisRound),
+        (_) => _saveTeam(mine, theirsThisRound),
       );
     }
     return PartnerGate(
@@ -303,7 +357,7 @@ class _SyncTapScreenState extends ConsumerState<SyncTapScreen>
         ],
         const SizedBox(height: 24),
         FilledButton.icon(
-          onPressed: (iAmReady || _busy) ? null : () => _ready(session),
+          onPressed: (iAmReady || _busy) ? null : _ready,
           icon: Icon(
             iAmReady ? Icons.hourglass_top_rounded : Icons.play_arrow_rounded,
           ),
@@ -367,14 +421,14 @@ class _SyncTapScreenState extends ConsumerState<SyncTapScreen>
                 opacity: _judge == null ? 0 : 1,
                 duration: const Duration(milliseconds: 120),
                 child: Text(
-                  switch (_judge) {
+                  switch (_said) {
                     TapJudge.perfect => 'Perfect!',
                     TapJudge.good => 'Good',
                     _ => 'Miss',
                   },
                   style: displayStyle(
                     30,
-                    color: switch (_judge) {
+                    color: switch (_said) {
                       TapJudge.perfect => AppColors.accent,
                       TapJudge.good => AppColors.success,
                       _ => AppColors.textMuted,

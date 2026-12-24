@@ -209,10 +209,21 @@ class ScanQrScreen extends ConsumerStatefulWidget {
 class _ScanQrScreenState extends ConsumerState<ScanQrScreen> {
   final _controller = MobileScannerController(
     formats: const [BarcodeFormat.qrCode],
-    detectionSpeed: DetectionSpeed.noDuplicates,
+    // Not [DetectionSpeed.noDuplicates]: a code seen while offline would never
+    // be read again. [_refused] keeps the same one from being asked for twice.
+    detectionSpeed: DetectionSpeed.normal,
   );
   bool _handling = false;
   String? _message;
+
+  /// The code that did not work, still in view, and from when it may be tried
+  /// again. Never, if it is no good at all.
+  ({String code, DateTime? again})? _refused;
+
+  void _refuse(String code, {bool forGood = false}) => _refused = (
+    code: code,
+    again: forGood ? null : DateTime.now().add(const Duration(seconds: 4)),
+  );
 
   @override
   void dispose() {
@@ -237,15 +248,20 @@ class _ScanQrScreenState extends ConsumerState<ScanQrScreen> {
         .whereType<String>()
         .firstOrNull;
     if (raw == null) return;
+    if (_refused case final r? when r.code == raw) {
+      if (r.again?.isAfter(DateTime.now()) ?? true) return;
+    }
     final uri = Uri.tryParse(raw.trim());
     if (uri == null ||
         uri.scheme != _scheme ||
         uri.host != 'invite' ||
         uri.pathSegments.isEmpty) {
+      _refuse(raw, forGood: true);
       setState(() => _message = 'That is not a HUSS code.');
       return;
     }
     if (!isOnline(ref)) {
+      _refuse(raw);
       setState(() => _message = 'You are offline. Connect and try again.');
       return;
     }
@@ -258,15 +274,18 @@ class _ScanQrScreenState extends ConsumerState<ScanQrScreen> {
           .resolveInvite(uri.pathSegments.first);
       if (!mounted) return;
       if (p == null) {
+        _refuse(raw, forGood: true);
         await _fail('That code expired or is not valid. Ask for a new one.');
         return;
       }
       if (p.uid == ref.read(sessionProvider).user?.uid) {
+        _refuse(raw, forGood: true);
         await _fail('That is your own QR code.');
         return;
       }
       context.pop(p.hussCode);
     } catch (e) {
+      _refuse(raw);
       await _fail(e is AppFailure ? e.message : 'Could not read that code.');
     }
   }

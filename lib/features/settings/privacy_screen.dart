@@ -17,62 +17,25 @@ import '../../core/widgets/ui.dart';
 import 'data_export.dart';
 import 'sub_screen.dart';
 
-class PrivacyScreen extends ConsumerWidget {
+class PrivacyScreen extends ConsumerStatefulWidget {
   const PrivacyScreen({super.key});
+
+  @override
+  ConsumerState<PrivacyScreen> createState() => _PrivacyScreenState();
+}
+
+class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
+  /// The account is being deleted, which takes a moment.
+  bool _deleting = false;
 
   Future<void> _delete(BuildContext context, WidgetRef ref) async {
     final user = ref.read(sessionProvider).user;
-    final password = TextEditingController();
-    final ok = await showDialog<bool>(
+    final pw = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete your account?'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'This permanently removes your profile, username, HUSS code, connections, blocks '
-              'and settings. HUSSes you already sent stay in the other person\'s history without '
-              'your name. This cannot be undone.',
-            ),
-            if (user?.hasPassword ?? true) ...[
-              const SizedBox(height: 16),
-              TextField(
-                controller: password,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Confirm your password',
-                ),
-              ),
-            ] else ...[
-              const SizedBox(height: 16),
-              const Text(
-                'You will be asked to sign in with Google again to confirm.',
-              ),
-            ],
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep my account'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 48),
-              backgroundColor: AppColors.error,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete forever'),
-          ),
-        ],
-      ),
+      builder: (_) => _DeleteDialog(hasPassword: user?.hasPassword ?? true),
     );
-    final pw = password.text;
-    password.dispose();
-    if (ok != true || !context.mounted) return;
+    if (pw == null || !context.mounted) return;
+    setState(() => _deleting = true);
     try {
       await ref.read(authRepositoryProvider).deleteAccount(password: pw);
       // The session notices the sign-out and the router returns to Welcome.
@@ -82,6 +45,8 @@ class PrivacyScreen extends ConsumerWidget {
       if (context.mounted) {
         showSnack(context, 'Something went wrong. Please try again.');
       }
+    } finally {
+      if (mounted) setState(() => _deleting = false);
     }
   }
 
@@ -127,7 +92,7 @@ class PrivacyScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return SubScreen(
       title: 'Privacy',
       children: [
@@ -146,7 +111,8 @@ class PrivacyScreen extends ConsumerWidget {
               title: 'Show when I am online',
               subtitle: settings.showOnline
                   ? 'Friends see a green dot while the app is open, and how long ago you were last here.'
-                  : 'Friends cannot tell if you are online. You will not see theirs either.',
+                  : 'Friends cannot tell if you are online, or when you were last here. '
+                        'You do not meet in Our little world either.',
               trailing: LabeledSwitch(
                 label: 'Show when I am online',
                 value: settings.showOnline,
@@ -229,13 +195,90 @@ class PrivacyScreen extends ConsumerWidget {
           ),
           title: 'Delete my account',
           titleColor: AppColors.error,
-          subtitle: isOnline(ref)
+          subtitle: _deleting
+              ? 'Deleting your account...'
+              : isOnline(ref)
               ? 'Removes your profile, connections and settings for good'
               : 'Needs a connection',
+          trailing: _deleting
+              ? const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2.5),
+                )
+              : null,
           divider: false,
-          onTap: isOnline(ref) ? () => _delete(context, ref) : null,
+          onTap: isOnline(ref) && !_deleting
+              ? () => _delete(context, ref)
+              : null,
         ),
       ],
     );
   }
+}
+
+/// Asks for the password too when there is one; closes with it, or with an
+/// empty text, to go ahead.
+class _DeleteDialog extends StatefulWidget {
+  const _DeleteDialog({required this.hasPassword});
+
+  final bool hasPassword;
+
+  @override
+  State<_DeleteDialog> createState() => _DeleteDialogState();
+}
+
+class _DeleteDialogState extends State<_DeleteDialog> {
+  final _password = TextEditingController();
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    title: const Text('Delete your account?'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'This permanently removes your profile, username, HUSS code, connections, blocks, '
+          'settings, location and the photos you added. HUSSes you already sent stay in the other person\'s history without '
+          'your name. This cannot be undone.',
+        ),
+        const SizedBox(height: 16),
+        if (widget.hasPassword)
+          TextField(
+            controller: _password,
+            obscureText: true,
+            decoration: const InputDecoration(
+              labelText: 'Confirm your password',
+            ),
+          )
+        else
+          const Text(
+            'You will be asked to sign in with Google again to confirm.',
+          ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Keep my account'),
+      ),
+      FilledButton(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, 48),
+          backgroundColor: AppColors.error,
+          foregroundColor: Colors.white,
+        ),
+        onPressed: () => Navigator.pop(context, _password.text),
+        child: const Text('Delete forever'),
+      ),
+    ],
+  );
 }

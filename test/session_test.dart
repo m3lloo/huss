@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:huss/app/router.dart';
 import 'package:huss/app/session.dart';
@@ -15,6 +17,19 @@ const _profile = UserProfile(
 );
 
 Future<void> settle() => Future<void>.delayed(Duration.zero);
+
+/// Says who is signed in again, as happens every hour.
+class _Renewing extends FakeAuthRepository {
+  _Renewing(this.user) : super(signedIn: user);
+  final AuthUser user;
+  final again = StreamController<AuthUser?>();
+
+  @override
+  Stream<AuthUser?> authChanges() async* {
+    yield user;
+    yield* again.stream;
+  }
+}
 
 void main() {
   test('starts loading, then signed out when nobody is signed in', () async {
@@ -39,6 +54,24 @@ void main() {
     await settle();
     expect(s.status, SessionStatus.ready);
     expect(s.profile?.hussCode, '482917');
+    s.dispose();
+  });
+
+  test('a renewed sign-in keeps the profile on the screen', () async {
+    const user = AuthUser(uid: 'u1', email: 'm@x.co');
+    final auth = _Renewing(user);
+    final s = SessionController(
+      auth: auth,
+      profiles: FakeProfileRepository(existing: [_profile]),
+    );
+    await settle();
+    await settle();
+    final seen = <SessionStatus>[];
+    s.addListener(() => seen.add(s.status));
+    auth.again.add(user);
+    await settle();
+    expect(seen, isNot(contains(SessionStatus.loading)));
+    expect(s.profile, isNotNull);
     s.dispose();
   });
 

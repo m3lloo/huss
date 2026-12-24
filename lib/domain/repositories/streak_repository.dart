@@ -9,6 +9,12 @@ abstract class StreakRepository {
 
   /// Fills [day]. Fails once the pair has used all [maxStreakRestores].
   Future<void> restore(String pairId, int day);
+
+  /// What is remembered about the pair's streak, or null if nothing is yet.
+  Stream<PairStreak?> watchStreak(String pairId);
+
+  /// Remembers [streak] unless something newer is already saved.
+  Future<void> saveStreak(String pairId, PairStreak streak);
 }
 
 /// Used until a real repository is provided, and in tests: nothing restored.
@@ -18,4 +24,10 @@ class NoStreakRepository implements StreakRepository {
 
   @override
   Future<void> restore(String pairId, int day) async {}
+
+  @override
+  Stream<PairStreak?> watchStreak(String pairId) => Stream.value(null);
+
+  @override
+  Future<void> saveStreak(String pairId, PairStreak streak) async {}
 }

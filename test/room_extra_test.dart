@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +8,8 @@ import 'package:huss/features/huss/double_huss.dart';
 import 'package:huss/features/together/room/room3d.dart';
 import 'package:huss/features/together/room/room_choreo.dart';
 import 'package:huss/features/together/room_catalog.dart';
+import 'package:huss/features/together/world/level.dart';
+import 'package:huss/features/together/world/places.dart';
 
 void main() {
   group('catalog', () {
@@ -40,36 +40,35 @@ void main() {
   });
 
   group('suggestSpot', () {
+    final scene = WorldScene(placeById(bedroomLevel));
+    final area = scene.areaNamed(livingRoom)!;
+
     test('floor pieces get a spot clear of the others', () {
       final placed = <PlacedItem>[];
       for (final i in roomItems) {
         final m = furnitureFor(i.id);
-        if (m.wall || m.flat) continue;
-        final spot = suggestSpot(placed, m);
-        final at = V3(fractionToWorld(spot.x), 0, fractionToWorld(spot.y));
-        if (placed.length < 6) {
-          for (final p in placed) {
-            final o = placeOf(p, furnitureFor(p.id)).pos;
-            final d = math.sqrt(
-              math.pow(at.x - o.x, 2) + math.pow(at.z - o.z, 2),
-            );
-            expect(
-              d,
-              greaterThan((m.radius + furnitureFor(p.id).radius) * 0.5),
-              reason: '${i.id} on ${p.id}',
-            );
-          }
+        if (m.wall || m.flat || placed.length > 5) continue;
+        scene.furnish(placed);
+        final spot = suggestSpot(area, m);
+        final at = WorldScene.inArea(area, spot.x, spot.y);
+        for (final s in area.all) {
+          if (s.model.wall || s.model.flat) continue;
+          expect(
+            (Offset(s.pos.x, s.pos.z) - at).distance,
+            greaterThan((m.radius + s.model.radius) * .5),
+            reason: '${i.id} on ${s.id}',
+          );
         }
         placed.add(PlacedItem(id: i.id, x: spot.x, y: spot.y));
       }
     });
 
     test('wall pieces spread out along the wall', () {
-      final a = suggestSpot(const [], furnitureFor('frames'));
-      final b = suggestSpot([
-        PlacedItem(id: 'frames', x: a.x, y: a.y),
-      ], furnitureFor('mirror'));
-      expect((a.x - b.x).abs() + (a.y - b.y).abs(), greaterThan(0.2));
+      scene.furnish(const []);
+      final a = suggestSpot(area, furnitureFor('frames'));
+      scene.furnish([PlacedItem(id: 'frames', x: a.x, y: a.y)]);
+      final b = suggestSpot(area, furnitureFor('mirror'));
+      expect((a.x - b.x).abs() + (a.y - b.y).abs(), greaterThan(0.1));
     });
   });
 

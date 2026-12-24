@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/utils/text_limit.dart';
 import '../../domain/repositories/huss_repository.dart';
 
 /// Asks for a short note to send with the next HUSS. Returns the text, an
@@ -32,11 +33,13 @@ class _NoteDialogState extends State<_NoteDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       title: const Text('Add a note'),
       content: TextField(
         controller: _text,
         autofocus: true,
         maxLength: maxHussNote,
+        inputFormatters: const [TextLimit(maxHussNote)],
         textCapitalization: TextCapitalization.sentences,
         textInputAction: TextInputAction.done,
         onSubmitted: (v) => Navigator.pop(context, v.trim()),
@@ -56,6 +59,7 @@ class _NoteDialogState extends State<_NoteDialog> {
           child: const Text('Cancel'),
         ),
         FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
           onPressed: () => Navigator.pop(context, _text.text.trim()),
           child: const Text('Save'),
         ),

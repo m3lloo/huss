@@ -107,22 +107,23 @@ Future<void> openInstallSettings() async {
 /// browser download if anything goes wrong.
 Future<void> runUpdate(BuildContext context, UpdateInfo info) async {
   final progress = ValueNotifier<double?>(null);
-  var open = true;
-  showDialog<void>(
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final dialog = DialogRoute<void>(
     context: context,
     barrierDismissible: false,
     builder: (context) =>
         UpdateProgressDialog(version: info.version, progress: progress),
-  ).whenComplete(() => open = false);
+  );
+  unawaited(navigator.push(dialog));
 
   final outcome = await installUpdate(
     info,
     onProgress: (v) => progress.value = v,
   );
-  if (context.mounted && open) {
-    Navigator.of(context, rootNavigator: true).pop();
-  }
-  progress.dispose();
+  // Exactly this one: something else may have opened on top meanwhile.
+  if (navigator.mounted && dialog.isActive) navigator.removeRoute(dialog);
+  // It goes with the next frame.
+  WidgetsBinding.instance.addPostFrameCallback((_) => progress.dispose());
   if (!context.mounted) return;
 
   switch (outcome) {

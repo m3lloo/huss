@@ -72,8 +72,8 @@ class Countdown {
   /// (today counts), otherwise the date itself.
   DateTime nextDate(DateTime now) {
     final d = date;
-    if (!yearly) return d;
     final today = DateTime(now.year, now.month, now.day);
+    if (!yearly || !d.isBefore(today)) return d;
     var next = DateTime(today.year, d.month, d.day);
     if (next.isBefore(today)) next = DateTime(today.year + 1, d.month, d.day);
     return next;

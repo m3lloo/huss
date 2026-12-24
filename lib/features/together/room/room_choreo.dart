@@ -50,6 +50,8 @@ class Pose {
     this.leftArm = 1,
     this.rightArm = 1,
     this.wrap = 0,
+    this.tuckLeft = 0,
+    this.tuckRight = 0,
     this.sit = 0,
     this.knee = 0,
     this.foot = 0,
@@ -71,6 +73,9 @@ class Pose {
   /// How much each arm joins in, arms closing round someone, shins hanging.
   final double leftArm, rightArm, wrap, knee;
 
+  /// Each arm folded in front, to make room for somebody beside it.
+  final double tuckLeft, tuckRight;
+
   /// Head tipped, nodded and turned; eyes closed; where they look.
   final double roll, nod, turn, blink, look;
 }
@@ -91,6 +96,8 @@ Actor actorOf(Pose p, AvatarConfig config, {bool asleep = false}) => Actor(
   leftArm: p.leftArm,
   rightArm: p.rightArm,
   wrap: p.wrap,
+  tuckLeft: p.tuckLeft,
+  tuckRight: p.tuckRight,
   sit: p.sit,
   knee: p.knee,
   foot: p.foot,
@@ -173,7 +180,7 @@ class _Act {
 /// The poses of both characters [t] seconds into [k]. Both start from where
 /// they stand ([meFrom], [partnerFrom]; dx is x, dy is z), walk to each other,
 /// do the thing, then walk back. [meLeft] says whether I am on the left of the
-/// screen. [seats] are used for a cuddle.
+/// screen. [seats] are used for a cuddle. They meet half way, or at [meetAt].
 ({Pose me, Pose partner}) posesFor(
   Interaction k,
   double t, {
@@ -183,6 +190,7 @@ class _Act {
   ({Seat me, Seat partner})? seats,
   double meFacing = 0.55,
   double partnerFacing = -0.55,
+  Offset? meetAt,
 }) {
   final dur = k.seconds;
   final stays = const {
@@ -201,8 +209,8 @@ class _Act {
   var d = partnerFrom - meFrom;
   if (d.distance < 0.2) d = const Offset(1, 0);
   final dir = d / d.distance;
-  var mid = (meFrom + partnerFrom) / 2;
-  mid = Offset(mid.dx.clamp(-2.6, 2.6), mid.dy.clamp(-2.6, 2.6));
+  // Everything happens round this point.
+  final mid = meetAt ?? (meFrom + partnerFrom) / 2;
   final faceMe = headingOf(Offset.zero, dir);
   final facePartner = faceMe + _pi;
 

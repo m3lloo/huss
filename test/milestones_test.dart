@@ -72,10 +72,7 @@ void main() {
         home: Scaffold(
           body: MilestoneBadges(
             reached: [Milestone(MilestoneKind.streak, 3)],
-            next: (
-              milestone: Milestone(MilestoneKind.streak, 7),
-              remaining: 4,
-            ),
+            next: (milestone: Milestone(MilestoneKind.streak, 7), remaining: 4),
           ),
         ),
       ),

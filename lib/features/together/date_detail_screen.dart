@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart' show ImageSource;
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/widgets/offline_banner.dart';
+import '../../core/utils/text_limit.dart';
 import '../../app/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/states.dart';
@@ -41,6 +43,9 @@ class _DateDetailScreenState extends ConsumerState<DateDetailScreen> {
   final _notes = TextEditingController();
   int _mood = 0;
   bool _filled = false;
+
+  /// What was last read from the server: what I did not touch follows it.
+  DatePlan? _loaded;
   bool _busy = false;
 
   @override
@@ -55,6 +60,11 @@ class _DateDetailScreenState extends ConsumerState<DateDetailScreen> {
   String get _pair => pairIdFor(ref.read(sessionProvider), widget.uid);
 
   Future<void> _run(Future<void> Function() action, {String? done}) async {
+    if (!(ref.read(onlineProvider).value ?? true)) {
+      // It would wait for a connection without ever saying so.
+      showSnack(context, 'No connection. Reconnect and try again.');
+      return;
+    }
     setState(() => _busy = true);
     try {
       await action();
@@ -87,8 +97,26 @@ class _DateDetailScreenState extends ConsumerState<DateDetailScreen> {
             mood: _mood,
           ),
           myUid: ref.read(sessionProvider).user?.uid ?? '',
+          from: _loaded,
         );
   }, done: 'Saved');
+
+  /// Takes over what is on the server, except for the parts I am changing.
+  void _follow(DatePlan now) {
+    final was = _loaded ?? DatePlan(day: widget.day);
+    if (identical(now, was)) return;
+    void field(TextEditingController c, String before, String after) {
+      final text = c.text.trim();
+      if (text == before.trim() && text != after.trim()) c.text = after;
+    }
+
+    field(_title, was.title, now.title);
+    field(_place, was.place, now.place);
+    field(_time, was.time, now.time);
+    field(_notes, was.notes, now.notes);
+    if (_mood == was.mood) _mood = now.mood;
+    _loaded = now;
+  }
 
   Future<void> _delete() async {
     final ok = await showDialog<bool>(
@@ -191,16 +219,11 @@ class _DateDetailScreenState extends ConsumerState<DateDetailScreen> {
         final existing = dates.where((d) => d.day == widget.day).firstOrNull;
         if (!_filled && (existing != null || async.hasValue)) {
           _filled = true;
-          if (existing != null) {
-            _title.text = existing.title;
-            _place.text = existing.place;
-            _time.text = existing.time;
-            _notes.text = existing.notes;
-            _mood = existing.mood;
-          } else if (widget.idea != null) {
+          if (existing == null && widget.idea != null) {
             _title.text = widget.idea!;
           }
         }
+        if (existing != null) _follow(existing);
         final photos =
             ref
                 .watch(
@@ -364,6 +387,7 @@ class _DateDetailScreenState extends ConsumerState<DateDetailScreen> {
       child: TextField(
         controller: c,
         maxLength: max,
+        inputFormatters: [TextLimit(max)],
         maxLines: lines,
         minLines: lines,
         textCapitalization: TextCapitalization.sentences,

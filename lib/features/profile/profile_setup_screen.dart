@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/utils/text_limit.dart';
 import '../../app/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/validators.dart';
@@ -463,6 +464,7 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
                     textInputAction: TextInputAction.next,
                     textCapitalization: TextCapitalization.words,
                     maxLength: 30,
+                    inputFormatters: const [TextLimit(30)],
                     validator: Validators.displayName,
                     decoration: const InputDecoration(
                       labelText: 'Display name',
@@ -491,6 +493,7 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
                     controller: _status,
                     textInputAction: TextInputAction.done,
                     maxLength: 60,
+                    inputFormatters: const [TextLimit(60)],
                     validator: Validators.status,
                     decoration: const InputDecoration(
                       labelText: 'Status (optional)',

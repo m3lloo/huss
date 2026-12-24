@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/models/auth_user.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../domain/couple_games.dart';
 import '../../settings/sub_screen.dart' show showSnack;
@@ -35,6 +37,10 @@ class _DoodleScreenState extends ConsumerState<DoodleScreen> {
   int _ink = 1;
   int _width = 1;
   final List<int> _current = [];
+
+  /// Drawn, but not on the shared page yet.
+  final List<Stroke> _pending = [];
+  Future<void> _saving = Future.value();
   final ValueNotifier<int> _repaint = ValueNotifier(0);
 
   @override
@@ -68,16 +74,48 @@ class _DoodleScreenState extends ConsumerState<DoodleScreen> {
       points: pts,
     );
     _current.clear();
+    setState(() => _pending.add(stroke));
     _repaint.value++;
+    // One after the other: strokes drawn quickly would only get in each
+    // other's way. They are saved even if the page is closed meanwhile.
+    final repo = ref.read(spaceRepositoryProvider), pair = live.pair;
+    final before = _saving;
     var full = false;
-    await live.edit(context, 'doodle', (cur) {
-      final next = DoodleState.decode(cur).withStroke(stroke);
-      full = next == null;
-      return next ?? (cur ?? '');
-    });
-    if (full && mounted) {
-      showSnack(context, 'The page is full. Clear it to keep drawing.');
+    String? wrong;
+    final mine = () async {
+      await before;
+      try {
+        await repo.editLive(pair, 'doodle', (cur) {
+          final next = DoodleState.decode(cur).withStroke(stroke);
+          full = next == null;
+          return next ?? (cur ?? '');
+        });
+      } catch (e) {
+        wrong = e is AppFailure
+            ? e.message
+            : 'Something went wrong. Please try again.';
+      }
+    }();
+    _saving = mine;
+    await mine;
+    if (full) wrong = 'The page is full. Clear it to keep drawing.';
+    if (wrong == null) {
+      await untilArrived(
+        () =>
+            !mounted ||
+            DoodleState.decode(
+              ref
+                  .read(liveProvider((otherUid: widget.uid, game: 'doodle')))
+                  .value
+                  ?.data,
+            ).strokes.any(
+              (s) => s.by == stroke.by && listEquals(s.points, stroke.points),
+            ),
+      );
     }
+    if (!mounted) return;
+    setState(() => _pending.remove(stroke));
+    if (wrong != null) showSnack(context, wrong!);
   }
 
   @override
@@ -118,7 +156,7 @@ class _DoodleScreenState extends ConsumerState<DoodleScreen> {
                             child: CustomPaint(
                               size: size,
                               painter: _PagePainter(
-                                state.strokes,
+                                [...state.strokes, ..._pending],
                                 _current,
                                 _ink,
                                 _widths[_width],
@@ -196,11 +234,16 @@ class _DoodleScreenState extends ConsumerState<DoodleScreen> {
                   const SizedBox(width: 12, height: 48),
                   IconButton.filledTonal(
                     tooltip: 'Undo my last stroke',
-                    onPressed: () => live.edit(context, 'doodle', (cur) {
-                      final st = DoodleState.decode(cur);
-                      final n = st.undoBy(live.me);
-                      return identical(n, st) ? (cur ?? '') : n.encode();
-                    }),
+                    onPressed: () async {
+                      // What was just drawn has to be there to be undone.
+                      await _saving;
+                      if (!context.mounted) return;
+                      await live.edit(context, 'doodle', (cur) {
+                        final st = DoodleState.decode(cur);
+                        final n = st.undoBy(live.me);
+                        return identical(n, st) ? (cur ?? '') : n.encode();
+                      });
+                    },
                     icon: const Icon(Icons.undo_rounded),
                   ),
                   IconButton.filledTonal(
@@ -228,6 +271,7 @@ class _DoodleScreenState extends ConsumerState<DoodleScreen> {
                           ],
                         ),
                       );
+                      if (ok == true) await _saving;
                       if (ok == true && context.mounted) {
                         await live.edit(
                           context,

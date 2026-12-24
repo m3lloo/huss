@@ -12,6 +12,8 @@ import '../../core/responsive/responsive.dart';
 import '../../core/audio/background_music.dart';
 import '../../core/widget/home_widget_service.dart';
 import '../huss/double_huss.dart';
+import '../huss/missed_huss_dialog.dart';
+import '../together/world/whereabouts.dart';
 import '../../domain/milestones.dart';
 import 'milestone_ui.dart';
 import 'huss_note_dialog.dart';
@@ -28,7 +30,6 @@ import '../../core/widgets/presence.dart';
 import '../../core/widgets/ui.dart';
 import '../../domain/huss_logic.dart';
 import '../../domain/models/auth_user.dart';
-import '../../domain/models/huss_event.dart';
 import '../../domain/models/avatar_config.dart';
 import '../../domain/models/connection.dart';
 import '../../domain/models/user_profile.dart';
@@ -65,7 +66,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   bool _sending = false;
-  String _note = '';
+
+  /// What goes with the next HUSS, for each person: a note for one must not
+  /// reach another.
+  final _notes = <String, String>{};
   String? _message;
   bool _messageIsError = false;
   final _cooldownEnds = <String, DateTime>{};
@@ -99,9 +103,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   String _newKey() =>
       '${DateTime.now().microsecondsSinceEpoch}_${_random.nextInt(1 << 30)}';
 
-  Future<void> _editNote() async {
-    final text = await showHussNoteDialog(context, _note);
-    if (text != null && mounted) setState(() => _note = text);
+  Future<void> _editNote(String uid) async {
+    final text = await showHussNoteDialog(context, _notes[uid] ?? '');
+    if (text != null && mounted) setState(() => _notes[uid] = text);
   }
 
   Future<void> _send(UserProfile to) async {
@@ -115,9 +119,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     try {
       await ref
           .read(hussRepositoryProvider)
-          .send(myUid: me, toUid: to.uid, key: _newKey(), note: _note);
+          .send(
+            myUid: me,
+            toUid: to.uid,
+            key: _newKey(),
+            note: _notes[to.uid] ?? '',
+          );
       if (!mounted) return;
-      _note = '';
+      _notes.remove(to.uid);
       _cooldownEnds[to.uid] = DateTime.now().add(hussCooldown);
       _burst++;
       final isDouble = ref
@@ -155,6 +164,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final key = '${c.id}:${brk.day}';
     if (!_offeredRestore.add(key)) return;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await missedHussesTold();
       if (!mounted) return;
       final restored = await showStreakRestore(
         context,
@@ -185,7 +195,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final m = milestoneToCelebrate(reached, done);
     if (m == null) return;
     settings.markCelebrated([for (final r in reached) '${c.id}:${r.id}']);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await missedHussesTold();
       if (!mounted) return;
       showMilestoneCelebration(
         context,
@@ -232,31 +243,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         // Keep the home-screen widget pointed at the person shown here.
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (BackgroundMusic.instance.disabledForTests) return;
+          // Signing out has just taken the name off the widget.
+          if (!mounted || ref.read(sessionProvider).user == null) return;
           HussWidget.setTarget(
             uid: selected?.other.uid,
             name: selected?.other.displayName,
           );
         });
         var streak = const StreakStats();
-        var restoresLeft = maxStreakRestores;
         if (selected != null) {
-          final restoresAsync = ref.watch(streakRestoresProvider(selected.id));
-          final restored = restoresAsync.value ?? const <int>{};
-          restoresLeft = math.max(0, maxStreakRestores - restored.length);
-          final events =
-              (ref.watch(recentEventsProvider).value ?? const <HussEvent>[])
-                  .where((e) => e.other.uid == selected!.other.uid)
-                  .toList();
-          final now = DateTime.now();
-          streak = computeStreak(events, now, restored: restored);
-          final brk = restoresAsync.hasValue
-              ? restorableBreak(events, now, restored: restored)
-              : null;
-          if (brk != null) _offerRestore(selected, brk, restoresLeft);
-          if (brk == null && events.isNotEmpty) {
+          final stats = ref.watch(
+            pairStatsProvider((
+              pairId: selected.id,
+              otherUid: selected.other.uid,
+            )),
+          );
+          streak = stats.streak;
+          final brk = stats.brk;
+          if (brk != null) {
+            _offerRestore(selected, brk, stats.restoresLeft);
+          } else if (stats.ready && stats.hussCount > 0) {
             _celebrate(
               selected,
-              reachedMilestones(streak: streak, hussCount: events.length),
+              reachedMilestones(streak: streak, hussCount: stats.hussCount),
             );
           }
         }
@@ -285,6 +294,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
               ],
             ),
+            InTheWorld(people: connected),
             Expanded(
               child: loading && connected.isEmpty
                   ? const LoadingState(hero: true)
@@ -294,10 +304,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       connected: connected,
                       selected: selected,
                       favorites: settings,
-                      onSelect: (c) => setState(() {
-                        _selectedUid = c.other.uid;
-                        _message = null;
-                      }),
+                      onSelect: (c) {
+                        setState(() {
+                          _selectedUid = c.other.uid;
+                          _message = null;
+                        });
+                        // Keep the address in step, or "HUSS them" for the
+                        // person who was in it before would change nothing.
+                        GoRouter.maybeOf(context)
+                            ?.go('${Routes.home}?to=${c.other.uid}');
+                      },
                       sending: _sending,
                       offline: !isOnline(ref),
                       secondsLeft: selected == null
@@ -308,8 +324,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       onSend: selected == null
                           ? null
                           : () => _send(selected!.other),
-                      note: _note,
-                      onNote: _editNote,
+                      note: _notes[selected?.other.uid] ?? '',
+                      onNote: () {
+                        final to = selected?.other.uid;
+                        if (to != null) unawaited(_editNote(to));
+                      },
                       burst: _burst,
                       streak: streak,
                     ),

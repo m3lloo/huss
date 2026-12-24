@@ -119,6 +119,8 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
           var ended = false;
           var coins = 0;
           await live.edit(context, 'quiz', (cur) {
+            // This runs again when the other phone was first.
+            ended = false;
             final st = QuizState.decode(cur);
             if (st == null) return cur ?? '';
             final n = st.next(me, them);

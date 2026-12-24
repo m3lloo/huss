@@ -16,6 +16,9 @@ class AppSettings extends ChangeNotifier {
   final SharedPreferences? _prefs;
   String? _uid;
 
+  /// Whoever was signed in on this phone last.
+  String? _account;
+
   bool soundEnabled = true;
   bool vibrationEnabled = true;
   bool quietEnabled = false;
@@ -36,6 +39,9 @@ class AppSettings extends ChangeNotifier {
   /// `Interaction` name from the room). Local to this phone.
   String doubleHussMove = 'hug';
 
+  /// Cutscenes already shown on this phone, by name.
+  Set<String> seenScenes = {};
+
   /// Milestone badges already celebrated, as `connectionId:milestoneId`.
   Set<String> celebrated = {};
 
@@ -49,6 +55,7 @@ class AppSettings extends ChangeNotifier {
   static Future<AppSettings> load() async {
     final prefs = await SharedPreferences.getInstance();
     final s = AppSettings(prefs);
+    s._account = prefs.getString('account');
     s.soundEnabled = prefs.getBool('soundEnabled') ?? true;
     s.vibrationEnabled = prefs.getBool('vibrationEnabled') ?? true;
     s.quietEnabled = prefs.getBool('quietEnabled') ?? false;
@@ -58,6 +65,7 @@ class AppSettings extends ChangeNotifier {
     s.dismissedUpdate = prefs.getString('dismissedUpdate') ?? '';
     s.doubleHussMove = prefs.getString('doubleHussMove') ?? 'hug';
     s.celebrated = (prefs.getStringList('celebrated') ?? const []).toSet();
+    s.seenScenes = (prefs.getStringList('seenScenes') ?? const []).toSet();
     s.favorites = (prefs.getStringList('favorites') ?? const []).toSet();
     s.quietStart = prefs.getInt('quietStart') ?? s.quietStart;
     s.quietEnd = prefs.getInt('quietEnd') ?? s.quietEnd;
@@ -134,10 +142,38 @@ class AppSettings extends ChangeNotifier {
     unawaited(_prefs?.setStringList('celebrated', celebrated.toList()));
   }
 
+  void markSeen(String scene) {
+    if (!seenScenes.add(scene)) return;
+    unawaited(_prefs?.setStringList('seenScenes', seenScenes.toList()));
+  }
+
+  final _lastHuss = <String, DateTime>{};
+
+  /// When the newest HUSS to [uid] that this phone has told about was sent. Null
+  /// when it never told about any.
+  DateTime? lastHuss(String uid) {
+    final saved = _prefs?.getInt('lastHuss_$uid');
+    return _lastHuss[uid] ??
+        (saved == null ? null : DateTime.fromMicrosecondsSinceEpoch(saved));
+  }
+
+  void toldHuss(String uid, DateTime upTo) {
+    _lastHuss[uid] = upTo;
+    unawaited(_prefs?.setInt('lastHuss_$uid', upTo.microsecondsSinceEpoch));
+  }
+
   /// Called when someone signs in or out, so settings reach the right account.
   void bindAccount(String? uid) {
     _uid = uid;
-    if (uid != null) unawaited(_sync());
+    if (uid == null) return;
+    // What the last person on this phone chose to show is not this one's choice.
+    if (_account != null && _account != uid) {
+      setShareLocation(false);
+      setShowOnline(true);
+    }
+    _account = uid;
+    unawaited(_prefs?.setString('account', uid));
+    unawaited(_sync());
   }
 
   Future<void> _save() async {

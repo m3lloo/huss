@@ -8,11 +8,12 @@ import '../../core/widgets/ui.dart';
 /// Returns null when cancelled.
 Future<({String name, bool alert})?> askPlace(BuildContext context) {
   final name = TextEditingController();
-  var alert = true;
+  var alert = true, nameless = false;
   return showDialog<({String name, bool alert})>(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) => AlertDialog(
+        scrollable: true,
         title: const Text('Save this place'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -22,10 +23,14 @@ Future<({String name, bool alert})?> askPlace(BuildContext context) {
               autofocus: true,
               maxLength: 24,
               textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Name',
                 hintText: 'Home, Work, Cafe...',
+                errorText: nameless ? 'Give it a name first' : null,
               ),
+              onChanged: (_) {
+                if (nameless) setState(() => nameless = false);
+              },
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -46,7 +51,7 @@ Future<({String name, bool alert})?> askPlace(BuildContext context) {
           FilledButton(
             onPressed: () {
               final n = name.text.trim();
-              if (n.isEmpty) return;
+              if (n.isEmpty) return setState(() => nameless = true);
               Navigator.pop(context, (name: n, alert: alert));
             },
             child: const Text('Save'),

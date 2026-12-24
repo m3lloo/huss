@@ -3,18 +3,42 @@ package com.huss.huss
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.ContentResolver
+import android.content.Intent
 import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var film: FilmBridge? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         WidgetBridge.register(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         UpdaterBridge.register(this, flutterEngine.dartExecutor.binaryMessenger)
+        film = FilmBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+        // A film is watched without touching the phone, so it must not dim.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "huss/screen")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "keepOn") {
+                    val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                    if (call.arguments == true) window.addFlags(flag) else window.clearFlags(flag)
+                    result.success(null)
+                } else {
+                    result.notImplemented()
+                }
+            }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (film?.onResult(requestCode, resultCode, data) == true) return
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

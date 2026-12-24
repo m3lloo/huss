@@ -1,14 +1,18 @@
 import 'dart:async';
 
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app/firebase_bootstrap.dart';
+import 'core/audio/background_music.dart';
 import 'app/router.dart';
 import 'app/session.dart';
 import 'features/together/together_providers.dart';
+import 'features/together/world/music_transfer.dart';
 import 'core/settings/app_settings.dart';
 import 'core/widget/home_widget_service.dart';
 import 'core/theme/app_colors.dart';
@@ -20,6 +24,7 @@ import 'data/firestore/firestore_profile_repository.dart';
 import 'data/unconfigured_repositories.dart';
 import 'data/firestore/firestore_connection_repository.dart';
 import 'domain/repositories/auth_repository.dart';
+import 'data/firestore/firestore_film_music_repository.dart';
 import 'data/firestore/firestore_huss_repository.dart';
 import 'data/firestore/firestore_location_repository.dart';
 import 'data/firestore/firestore_presence_repository.dart';
@@ -39,6 +44,28 @@ Future<void> widgetMain() async {
   await sendFromWidget();
 }
 
+/// Sends crashes of released builds to Firebase, so a bug on someone's phone is
+/// heard about. Nothing about people or their HUSSes is attached.
+Future<void> _reportCrashes() async {
+  final crash = FirebaseCrashlytics.instance;
+  try {
+    await crash.setCrashlyticsCollectionEnabled(kReleaseMode);
+  } catch (e) {
+    debugPrint('HUSS crash reports are off: $e');
+    return;
+  }
+  if (!kReleaseMode) return;
+  final show = FlutterError.onError;
+  FlutterError.onError = (details) {
+    show?.call(details);
+    unawaited(crash.recordFlutterError(details));
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    unawaited(crash.recordError(error, stack, fatal: true));
+    return true;
+  };
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setSystemUIOverlayStyle(
@@ -46,7 +73,9 @@ Future<void> main() async {
   );
   unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
   final firebase = await initFirebase();
+  if (firebase == FirebaseStatus.ready) await _reportCrashes();
   final settings = await AppSettings.load();
+  await BackgroundMusic.instance.load();
   final themeController = await ThemeController.load();
   final configured = firebase == FirebaseStatus.ready;
   final AuthRepository auth = configured
@@ -74,6 +103,10 @@ Future<void> main() async {
         connectionRepositoryProvider.overrideWithValue(connections),
         hussRepositoryProvider.overrideWithValue(huss),
         spaceRepositoryProvider.overrideWithValue(spaces),
+        if (configured)
+          filmMusicRepositoryProvider.overrideWithValue(
+            FirestoreFilmMusicRepository(),
+          ),
         if (configured)
           momentsRepositoryProvider.overrideWithValue(
             FirestoreMomentsRepository(),

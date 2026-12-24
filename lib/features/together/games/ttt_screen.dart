@@ -81,6 +81,8 @@ class _TttScreenState extends ConsumerState<TttScreen> {
       var won = false;
       var drew = false;
       await live.edit(context, 'ttt', (cur) {
+        // This runs again when the other phone was first.
+        won = drew = false;
         final st = TttState.decode(cur);
         if (st == null) return cur ?? '';
         final n = st.play(cell, me);

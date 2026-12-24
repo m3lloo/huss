@@ -82,6 +82,14 @@ class LegalScreen extends StatelessWidget {
       'Your username, display name, status, character, HUSS code, who you are connected to, the HUSSes you send and receive, who you blocked, your notification preferences, and your phone\'s notification address (a push token).',
     ),
     (
+      'Our little world',
+      'For each pair we store the coins, furniture, game scores and progress you share, and where each of you is in the little world while you are in it. Only the two of you can read it. Photo strips stay on your phone unless you share them.',
+    ),
+    (
+      'Crash reports',
+      'When the app crashes, a report with the error, the phone model and the app version goes to Google\'s Firebase Crashlytics so it can be fixed.',
+    ),
+    (
       'What we never show',
       'Your email address and push token are never shown to other people. Other people see your character, display name, username and status only if you connect.',
     ),
@@ -91,7 +99,7 @@ class LegalScreen extends StatelessWidget {
     ),
     (
       'Deleting your data',
-      'Settings > Privacy > Delete my account removes your profile, username, code, connections, blocks, settings and devices. HUSSes you sent remain in the other person\'s history without your name.',
+      'Settings > Privacy > Delete my account removes your profile, username, code, connections, blocks, settings, devices, location and the photos you added. HUSSes you sent remain in the other person\'s history without your name.',
     ),
   ];
 

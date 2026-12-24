@@ -9,25 +9,38 @@ class PlacedItem {
     required this.x,
     required this.y,
     this.r = 0,
+    this.room = '',
   });
 
   final String id;
   final double x;
   final double y;
 
+  /// Which room of the house it stands in. Empty is the living room, which is
+  /// where everything stood before the house had more rooms.
+  final String room;
+
   /// Quarter turns, 0 to 3.
   final int r;
 
-  PlacedItem moved(double nx, double ny) => PlacedItem(
+  PlacedItem moved(double nx, double ny, {String? room}) => PlacedItem(
     id: id,
     x: nx.clamp(0.04, 0.96).toDouble(),
     y: ny.clamp(0.04, 0.96).toDouble(),
     r: r,
+    room: room ?? this.room,
   );
 
-  PlacedItem turned() => PlacedItem(id: id, x: x, y: y, r: (r + 1) % 4);
+  PlacedItem turned() =>
+      PlacedItem(id: id, x: x, y: y, r: (r + 1) % 4, room: room);
 
-  Map<String, dynamic> toMap() => {'id': id, 'x': x, 'y': y, 'r': r};
+  Map<String, dynamic> toMap() => {
+    'id': id,
+    'x': x,
+    'y': y,
+    'r': r,
+    if (room.isNotEmpty) 'room': room,
+  };
 
   static PlacedItem? fromMap(Object? raw) {
     if (raw is! Map) return null;
@@ -40,6 +53,7 @@ class PlacedItem {
       x: x.toDouble().clamp(0.0, 1.0),
       y: y.toDouble().clamp(0.0, 1.0),
       r: ((raw['r'] as num?)?.toInt() ?? 0).clamp(0, 3),
+      room: raw['room'] is String ? raw['room'] as String : '',
     );
   }
 }

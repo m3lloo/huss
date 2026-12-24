@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui'
-    show BlendMode, Canvas, Color, Offset, Paint, VertexMode, Vertices;
+    show BlendMode, Canvas, Color, Offset, Paint, Size, VertexMode, Vertices;
 
 /// A point or direction in 3D. y is up.
 class V3 {
@@ -65,6 +65,14 @@ class Poly {
   /// A piece of a larger face.
   final bool cut;
 
+  /// The thing it is part of, for things that can fade out of the way.
+  Object? of;
+
+  /// The colour at each corner under the light it was last drawn in. Kept for
+  /// things that stand still, which look the same from everywhere.
+  Int32List? _lit;
+  int _litBy = 0;
+
   bool facing(V3 eye) => n.dot(eye) > d;
 }
 
@@ -114,10 +122,31 @@ void _split(
       }
     }
     Poly piece(List<double> v) =>
-        Poly._(Float64List.fromList(v), q.n, q.d, q.argb, q.finish, true);
+        Poly._(Float64List.fromList(v), q.n, q.d, q.argb, q.finish, true)
+          ..of = q.of;
     if (f.length >= 9) front.add(piece(f));
     if (b.length >= 9) back.add(piece(b));
   }
+}
+
+/// [polys] cut at the upright plane z = [at] ([alongX]) or x = [at]: what lies
+/// below it, and above.
+(List<Poly>, List<Poly>) splitAt(List<Poly> polys, bool alongX, double at) {
+  final n = alongX ? const V3(0, 0, 1) : const V3(1, 0, 0);
+  final lo = <Poly>[], hi = <Poly>[];
+  for (final q in polys) {
+    _split(q, n, at, lo, hi, lo);
+  }
+  return (lo, hi);
+}
+
+/// What of [polys] is above [y].
+List<Poly> splitLevel(List<Poly> polys, double y) {
+  final above = <Poly>[];
+  for (final q in polys) {
+    _split(q, const V3(0, 1, 0), y, <Poly>[], above, <Poly>[]);
+  }
+  return above;
 }
 
 /// A binary space partition of a set of faces.
@@ -193,9 +222,10 @@ class SolidTree {
     V3 eye,
     void Function(Poly) draw, [
     List<Poly> moving = const [],
+    void Function(Poly)? drawMoving,
   ]) {
     if (node == null) {
-      if (moving.isNotEmpty) visit(build(moving), eye, draw);
+      if (moving.isNotEmpty) visit(build(moving), eye, drawMoving ?? draw);
       return;
     }
     var mf = const <Poly>[], mb = const <Poly>[];
@@ -209,12 +239,97 @@ class SolidTree {
       }
       (near ? mf : mb).addAll(same);
     }
-    visit(near ? node._back : node._front, eye, draw, near ? mb : mf);
+    final other = drawMoving;
+    visit(near ? node._back : node._front, eye, draw, near ? mb : mf, other);
     for (final q in node._same) {
       if (q.facing(eye)) draw(q);
     }
-    visit(near ? node._front : node._back, eye, draw, near ? mf : mb);
+    visit(near ? node._front : node._back, eye, draw, near ? mf : mb, other);
   }
+}
+
+/// Faces that move together, and the ball they fit in. Sorted through a tree as
+/// one for as long as they are all on the same side.
+class Clump {
+  Clump(this.faces) {
+    var x0 = double.infinity, x1 = -x0, y0 = x0, y1 = -x0, z0 = x0, z1 = -x0;
+    for (final q in faces) {
+      final p = q.pts;
+      for (var i = 0; i < p.length; i += 3) {
+        if (p[i] < x0) x0 = p[i];
+        if (p[i] > x1) x1 = p[i];
+        if (p[i + 1] < y0) y0 = p[i + 1];
+        if (p[i + 1] > y1) y1 = p[i + 1];
+        if (p[i + 2] < z0) z0 = p[i + 2];
+        if (p[i + 2] > z1) z1 = p[i + 2];
+      }
+    }
+    center = V3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    final x = x1 - x0, y = y1 - y0, z = z1 - z0;
+    radius = math.sqrt(x * x + y * y + z * z) / 2 + 2 * _eps;
+  }
+
+  Clump._(this.faces, this.center, this.radius);
+
+  final List<Poly> faces;
+  late final V3 center;
+  late final double radius;
+}
+
+/// [SolidTree.visit] with the moving faces in [clumps]: the same picture, for
+/// much less work when there are many of them.
+void visitClumps(
+  SolidTree? node,
+  V3 eye,
+  void Function(Poly) draw,
+  List<Clump> clumps,
+  void Function(Poly) drawMoving,
+) {
+  if (clumps.isEmpty) {
+    SolidTree.visit(node, eye, draw);
+    return;
+  }
+  if (node == null) {
+    SolidTree.visit(null, eye, drawMoving, [
+      for (final c in clumps) ...c.faces,
+    ]);
+    return;
+  }
+  final n = node._n, d = node._d;
+  final near = n.dot(eye) > d;
+  final front = <Clump>[], back = <Clump>[];
+  for (final c in clumps) {
+    final s = n.dot(c.center) - d;
+    if (s > c.radius) {
+      front.add(c);
+    } else if (s < -c.radius) {
+      back.add(c);
+    } else {
+      final f = <Poly>[], b = <Poly>[], same = near ? f : b;
+      for (final q in c.faces) {
+        _split(q, n, d, same, f, b);
+      }
+      if (f.isNotEmpty) front.add(Clump._(f, c.center, c.radius));
+      if (b.isNotEmpty) back.add(Clump._(b, c.center, c.radius));
+    }
+  }
+  visitClumps(
+    near ? node._back : node._front,
+    eye,
+    draw,
+    near ? back : front,
+    drawMoving,
+  );
+  for (final q in node._same) {
+    if (q.facing(eye)) draw(q);
+  }
+  visitClumps(
+    near ? node._front : node._back,
+    eye,
+    draw,
+    near ? front : back,
+    drawMoving,
+  );
 }
 
 /// A perspective camera.
@@ -250,7 +365,13 @@ class SolidBatch {
     this.diffuse = 0.32,
     this.groundShade = 0.16,
     this.groundHeight = 2.6,
-  }) : light = light.unit;
+    this.size,
+  }) : light = light.unit,
+       _key = Object.hash(ambient, diffuse, groundShade, groundHeight) | 1;
+
+  /// The picture's size, when known: what falls outside it is left out.
+  final Size? size;
+  final int _key;
 
   final SolidCamera camera;
   final V3 light;
@@ -295,13 +416,48 @@ class SolidBatch {
     return false;
   }
 
-  void add(Poly q) {
+  /// Adds a face of something that never moves, so its light is worked out once.
+  void still(Poly q) => add(q, true);
+
+  /// Adds a still face that is only partly there, [alpha] from 0 to 1.
+  void ghost(Poly q, double alpha) {
+    final from = _n;
+    add(q, true);
+    final a = (alpha.clamp(0.0, 1.0) * 255).round() << 24;
+    for (var i = from; i < _n; i++) {
+      _col[i] = a | (_col[i] & 0xFFFFFF);
+    }
+  }
+
+  void add(Poly q, [bool still = false]) {
     final p = q.pts;
     final count = p.length ~/ 3;
     if (count > 64) return;
     final cam = camera, e = cam.eye, r = cam.right, u = cam.up;
     final w = cam.forward;
-    if (_crossesEye(p)) {
+    var mx = 0.0, my = 0.0;
+    var x0 = double.infinity, x1 = -x0, y0 = x0, y1 = -x0;
+    var behind = false;
+    for (var i = 0; i < count; i++) {
+      final a = p[i * 3] - e.x, b = p[i * 3 + 1] - e.y, c = p[i * 3 + 2] - e.z;
+      final depth = a * w.x + b * w.y + c * w.z;
+      if (depth < _near - 2 * _eps) {
+        behind = true;
+        break;
+      }
+      final f = cam.focal / depth;
+      final sx = cam.center.dx + (a * r.x + b * r.y + c * r.z) * f;
+      final sy = cam.center.dy - (a * u.x + b * u.y + c * u.z) * f;
+      _sx[i] = sx;
+      _sy[i] = sy;
+      mx += sx;
+      my += sy;
+      if (sx < x0) x0 = sx;
+      if (sx > x1) x1 = sx;
+      if (sy < y0) y0 = sy;
+      if (sy > y1) y1 = sy;
+    }
+    if (behind) {
       final front = <Poly>[];
       _split(q, w, w.dot(e) + _near, front, front, <Poly>[]);
       for (final piece in front) {
@@ -309,27 +465,32 @@ class SolidBatch {
       }
       return;
     }
-    final dot = q.n.dot(light);
-    final k = switch (q.finish) {
-      Finish.lit => ambient + diffuse * (dot < -0.35 ? -0.35 : dot),
-      Finish.glow => 1.0 + 0.06 * dot,
-      Finish.flat => 1.0,
-    };
-    var mx = 0.0, my = 0.0;
-    for (var i = 0; i < count; i++) {
-      final y = p[i * 3 + 1];
-      final x0 = p[i * 3] - e.x, y0 = y - e.y, z0 = p[i * 3 + 2] - e.z;
-      final depth = x0 * w.x + y0 * w.y + z0 * w.z;
-      final f = cam.focal / depth;
-      _sx[i] = cam.center.dx + (x0 * r.x + y0 * r.y + z0 * r.z) * f;
-      _sy[i] = cam.center.dy - (x0 * u.x + y0 * u.y + z0 * u.z) * f;
-      mx += _sx[i];
-      my += _sy[i];
-      if (q.finish == Finish.lit) {
-        final h = (y / groundHeight).clamp(0.0, 1.0);
-        _sc[i] = _scale(q.argb, k * (1 - groundShade * (1 - h)));
-      } else {
-        _sc[i] = _scale(q.argb, k);
+    final s = size;
+    if (s != null && (x1 < 0 || y1 < 0 || x0 > s.width || y0 > s.height)) {
+      return;
+    }
+    final lit = q._litBy == _key ? q._lit : null;
+    if (lit != null) {
+      _sc.setRange(0, count, lit);
+    } else {
+      final dot = q.n.dot(light);
+      final k = switch (q.finish) {
+        Finish.lit => ambient + diffuse * (dot < -0.35 ? -0.35 : dot),
+        Finish.glow => 1.0 + 0.06 * dot,
+        Finish.flat => 1.0,
+      };
+      for (var i = 0; i < count; i++) {
+        if (q.finish == Finish.lit) {
+          final h = (p[i * 3 + 1] / groundHeight).clamp(0.0, 1.0);
+          _sc[i] = _scale(q.argb, k * (1 - groundShade * (1 - h)));
+        } else {
+          _sc[i] = _scale(q.argb, k);
+        }
+      }
+      if (still) {
+        q
+          .._lit = Int32List.fromList(Int32List.sublistView(_sc, 0, count))
+          .._litBy = _key;
       }
     }
     // Neighbouring faces overlap by a hair, so no background shows between.
@@ -358,6 +519,62 @@ class SolidBatch {
     _pos[_n * 2 + 1] = _sy[i];
     _col[_n] = _sc[i];
     _n++;
+  }
+
+  /// Level rectangles at height [y]: [at] holds x0, z0, x1, z1 for each and
+  /// [colors] one colour each. For floors, which have many.
+  void tiles(Float32List at, Int32List colors, double y) {
+    final cam = camera, e = cam.eye, r = cam.right, u = cam.up, w = cam.forward;
+    final cx = cam.center.dx, cy = cam.center.dy;
+    final right = size?.width ?? double.infinity;
+    final bottom = size?.height ?? double.infinity;
+    _room(colors.length * 6);
+    final b = y - e.y;
+    for (var t = 0; t < colors.length; t++) {
+      final o = t * 4;
+      var l = double.infinity, rr = -l, tp = l, bt = -l;
+      var behind = false;
+      for (var i = 0; i < 4; i++) {
+        final a = at[o + (i == 1 || i == 2 ? 2 : 0)] - e.x;
+        final c = at[o + (i >= 2 ? 3 : 1)] - e.z;
+        final depth = a * w.x + b * w.y + c * w.z;
+        if (depth < _near) {
+          behind = true;
+          break;
+        }
+        final f = cam.focal / depth;
+        final sx = cx + (a * r.x + b * r.y + c * r.z) * f;
+        final sy = cy - (a * u.x + b * u.y + c * u.z) * f;
+        _sx[i] = sx;
+        _sy[i] = sy;
+        if (sx < l) l = sx;
+        if (sx > rr) rr = sx;
+        if (sy < tp) tp = sy;
+        if (sy > bt) bt = sy;
+      }
+      final col = colors[t];
+      if (behind) {
+        patch(
+          [
+            V3(at[o], y, at[o + 1]),
+            V3(at[o + 2], y, at[o + 1]),
+            V3(at[o + 2], y, at[o + 3]),
+            V3(at[o], y, at[o + 3]),
+          ],
+          [col, col, col, col],
+        );
+        _room((colors.length - t) * 6);
+        continue;
+      }
+      if (rr < 0 || bt < 0 || l > right || tp > bottom) continue;
+      _sc[0] = _sc[1] = _sc[2] = _sc[3] = col;
+      _put(0);
+      _put(1);
+      _put(2);
+      _put(0);
+      _put(2);
+      _put(3);
+    }
   }
 
   /// A flat convex patch with its own colour at each corner, drawn as given (no

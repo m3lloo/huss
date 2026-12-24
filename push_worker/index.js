@@ -15,11 +15,17 @@ const JWKS_URL =
   'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (request.method !== 'POST' || !['/huss', '/connection', '/reaction'].includes(url.pathname)) {
       return json({ error: 'not found' }, 404);
     }
+    // The phone may be gone before the answer (the home-screen widget stops
+    // right away): finish the push anyway.
+    const finish = (work) => {
+      if (ctx && ctx.waitUntil) ctx.waitUntil(work.catch(() => {}));
+      return work;
+    };
     try {
       const uid = await verifyIdToken(request.headers.get('authorization'), env);
       const body = await request.json().catch(() => ({}));
@@ -28,20 +34,20 @@ export default {
         if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(id)) {
           return json({ error: 'bad request' }, 400);
         }
-        return json(await deliverReaction(env, uid, id));
+        return json(await finish(deliverReaction(env, uid, id)));
       }
       if (url.pathname === '/connection') {
         const id = body.connectionId;
         if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{3,140}$/.test(id) || !['request', 'accepted'].includes(body.kind)) {
           return json({ error: 'bad request' }, 400);
         }
-        return json(await deliverConnection(env, uid, id, body.kind));
+        return json(await finish(deliverConnection(env, uid, id, body.kind)));
       }
       const eventId = body.eventId;
       if (typeof eventId !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(eventId)) {
         return json({ error: 'bad event' }, 400);
       }
-      return json(await deliver(env, uid, eventId));
+      return json(await finish(deliver(env, uid, eventId)));
     } catch (e) {
       if (e instanceof HttpError) return json({ error: e.message }, e.status);
       console.log('push error', e && e.message);
@@ -178,6 +184,29 @@ async function claim(env, collection, id) {
   return true;
 }
 
+// Pushes behind a marker. If nothing got through because a server had trouble,
+// the marker is taken back so the app can ask again.
+async function pushOnce(env, collection, id, push) {
+  if (!(await claim(env, collection, id))) return { sent: 0, duplicate: true };
+  try {
+    return { sent: await push() };
+  } catch (e) {
+    await fs(env, 'DELETE', `${collection}/${id}`).catch(() => {});
+    console.log('push failed', e && e.message);
+    throw new HttpError(503, 'try again');
+  }
+}
+
+// Whether FCM says this token itself is dead. A 400 can also mean the message
+// was wrong, and that must not unregister anybody's phone.
+async function tokenIsDead(res) {
+  if (res.status !== 404 && res.status !== 400) return false;
+  const err = ((await res.json().catch(() => ({}))) || {}).error || {};
+  const details = err.details || [];
+  if (details.some((d) => d.errorCode === 'UNREGISTERED')) return true;
+  return details.some((d) => (d.fieldViolations || []).some((v) => v.field === 'message.token'));
+}
+
 async function displayName(env, uid) {
   const res = await fs(env, 'GET', `users/${uid}`);
   const f = res.ok ? (await res.json()).fields || {} : {};
@@ -209,6 +238,7 @@ async function pushTo(env, to, { title, body, data, channel, sound }) {
   if (!tokRes.ok) throw new Error('tokens ' + tokRes.status);
   const docs = (await tokRes.json()).documents || [];
   let sent = 0;
+  let trouble = 0;
   for (const d of docs) {
     const token = d.fields && d.fields.token && d.fields.token.stringValue;
     if (!token) continue;
@@ -234,11 +264,15 @@ async function pushTo(env, to, { title, body, data, channel, sound }) {
     );
     if (res.ok) {
       sent++;
-    } else if (res.status === 404 || res.status === 400) {
+    } else if (await tokenIsDead(res)) {
       // Uninstalled app or rotated token: forget it.
       await fs(env, 'DELETE', d.name.split('/documents/')[1]);
+    } else {
+      console.log('fcm refused', res.status);
+      trouble++;
     }
   }
+  if (sent === 0 && trouble > 0) throw new Error('fcm unavailable');
   return sent;
 }
 
@@ -255,18 +289,17 @@ async function deliver(env, uid, eventId) {
   if (!created || Date.now() - Date.parse(created) > MAX_EVENT_AGE_MS) {
     throw new HttpError(410, 'too old');
   }
-  if (!(await claim(env, 'hussPushes', eventId))) return { sent: 0, duplicate: true };
-
-  const name = await displayName(env, uid);
-  const silent = await isSilent(env, to);
-  const sent = await pushTo(env, to, {
-    title: 'HUSS HUSS HUSS',
-    body: note ? `${name} HUSSed you: ${note}` : `${name} HUSSed you!`,
-    data: { type: 'huss', eventId, from: uid },
-    channel: silent ? SILENT_CHANNEL_ID : CHANNEL_ID,
-    sound: silent ? undefined : 'huss_notification',
+  return pushOnce(env, 'hussPushes', eventId, async () => {
+    const name = await displayName(env, uid);
+    const silent = await isSilent(env, to);
+    return pushTo(env, to, {
+      title: 'HUSS HUSS HUSS',
+      body: note ? `${name} HUSSed you: ${note}` : `${name} HUSSed you!`,
+      data: { type: 'huss', eventId, from: uid },
+      channel: silent ? SILENT_CHANNEL_ID : CHANNEL_ID,
+      sound: silent ? undefined : 'huss_notification',
+    });
   });
-  return { sent };
 }
 
 // Connection request received / request accepted.
@@ -294,14 +327,12 @@ async function deliverConnection(env, uid, connectionId, kind) {
   }
   const to = other;
   const key = `${connectionId}_${kind}_${Date.parse(stamp)}`.replace(/[^A-Za-z0-9_-]/g, '_');
-  if (!(await claim(env, 'connectionPushes', key))) return { sent: 0, duplicate: true };
-  const sent = await pushTo(env, to, {
+  return pushOnce(env, 'connectionPushes', key, async () => pushTo(env, to, {
     title: 'HUSS',
     body,
     data: { type: 'connection', kind, from: uid },
-    channel: SOCIAL_CHANNEL_ID,
-  });
-  return { sent };
+    channel: (await isSilent(env, to)) ? SILENT_CHANNEL_ID : SOCIAL_CHANNEL_ID,
+  }));
 }
 
 const REACTION_LABELS = { huss_back: 'HUSS BACK!', laugh: '\u{1F602}', eyes: '\u{1F440}', fire: '\u{1F525}', bruh: 'BRUH' };
@@ -318,13 +349,13 @@ async function deliverReaction(env, uid, hussId) {
   const created = f.createdAt && f.createdAt.timestampValue;
   if (from !== uid || !to || !REACTION_LABELS[emoji]) throw new HttpError(403, 'not your reaction');
   if (!created || Date.now() - Date.parse(created) > MAX_EVENT_AGE_MS) throw new HttpError(410, 'too old');
-  if (!(await claim(env, 'reactionPushes', `${hussId}_${uid}`))) return { sent: 0, duplicate: true };
-  const name = await displayName(env, uid);
-  const sent = await pushTo(env, to, {
-    title: 'HUSS',
-    body: `${name} reacted ${REACTION_LABELS[emoji]} to your HUSS`,
-    data: { type: 'reaction', hussId, from: uid },
-    channel: SOCIAL_CHANNEL_ID,
+  return pushOnce(env, 'reactionPushes', `${hussId}_${uid}`, async () => {
+    const name = await displayName(env, uid);
+    return pushTo(env, to, {
+      title: 'HUSS',
+      body: `${name} reacted ${REACTION_LABELS[emoji]} to your HUSS`,
+      data: { type: 'reaction', hussId, from: uid },
+      channel: (await isSilent(env, to)) ? SILENT_CHANNEL_ID : SOCIAL_CHANNEL_ID,
+    });
   });
-  return { sent };
 }

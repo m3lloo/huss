@@ -41,3 +41,13 @@ jobs:
         run: |
           npm install
           npm test
+
+  worker:
+    name: Push worker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --test push_worker/index.test.mjs

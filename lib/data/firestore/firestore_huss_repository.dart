@@ -3,9 +3,12 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/utils/shared_clock.dart';
+import '../../domain/huss_logic.dart';
 import '../../domain/models/auth_user.dart';
 import '../../domain/models/huss_event.dart';
 import '../../domain/models/reaction.dart';
+import '../../domain/models/user_profile.dart';
 import '../../domain/repositories/huss_repository.dart';
 import '../../domain/repositories/profile_repository.dart';
 import '../push/push_gateway.dart';
@@ -21,6 +24,9 @@ class FirestoreHussRepository implements HussRepository {
   final FirebaseFirestore _db;
   final PushGateway _push;
 
+  /// The push for the last HUSS sent, for a caller that will not stay around.
+  Future<void> lastPush = Future.value();
+
   @override
   Future<void> send({
     required String myUid,
@@ -32,7 +38,7 @@ class FirestoreHussRepository implements HussRepository {
     final stamp = FieldValue.serverTimestamp();
     final quota = _db.collection('hussQuota').doc(myUid);
     final today =
-        DateTime.now().toUtc().millisecondsSinceEpoch ~/
+        SharedClock.now().toUtc().millisecondsSinceEpoch ~/
         Duration.millisecondsPerDay;
     try {
       // One transaction: the event, the cooldown marker and today's counter are
@@ -62,7 +68,7 @@ class FirestoreHussRepository implements HussRepository {
           ..set(quota, {'day': today, 'count': count + 1});
       });
       // Server confirmed: now wake the other phone. Not awaited, never fails the send.
-      unawaited(_push.notifyHuss(key));
+      unawaited(lastPush = _push.notifyHuss(key));
     } on FirebaseException catch (e) {
       switch (e.code) {
         case 'permission-denied':
@@ -81,31 +87,120 @@ class FirestoreHussRepository implements HussRepository {
     }
   }
 
+  static DateTime? _sentAt(DocumentSnapshot<Map<String, dynamic>> d) =>
+      switch (d.data()?['createdAt']) {
+        final Timestamp t => t.toDate(),
+        _ => null,
+      };
+
   @override
-  Stream<HussEvent> watchIncoming(String myUid) async* {
-    final seen = <String>{};
-    var baseline = true;
-    await for (final snap
-        in _db.collection('huss').where('to', isEqualTo: myUid).snapshots()) {
-      final fresh = <QueryDocumentSnapshot<Map<String, dynamic>>>[];
-      for (final d in snap.docs) {
-        if (seen.add(d.id) && !baseline) fresh.add(d);
-      }
-      baseline = false; // the first snapshot is history, not news
-      for (final d in fresh) {
-        final data = d.data();
-        final other = await _profiles.getProfile(data['from'] as String);
+  Stream<HussArrivals> watchIncoming(String myUid, {DateTime? since}) async* {
+    final toMe = _db.collection('huss').where('to', isEqualTo: myUid);
+    var upTo = since ?? await _newestAt(toMe);
+    if (since == null) yield HussArrivals(const [], upTo);
+    final newer = toMe
+        .where('createdAt', isGreaterThan: Timestamp.fromDate(upTo))
+        .orderBy('createdAt', descending: true)
+        .limit(incomingWindow);
+    var first = true;
+    await for (final snap in _orElse(newer, () => toMe, metadata: true)) {
+      // What this phone still had is not all there is: wait for the server, or
+      // the rest would come right after it as if it were just sent.
+      if (snap.metadata.isFromCache) continue;
+      final fresh = [
+        for (final d in snap.docs)
+          if (_sentAt(d) case final at? when at.isAfter(upTo)) (d, at),
+      ]..sort((a, b) => a.$2.compareTo(b.$2));
+      if (fresh.isNotEmpty) upTo = fresh.last.$2;
+      final people = <String, UserProfile?>{};
+      final events = <HussEvent>[];
+      for (final (d, at) in fresh) {
+        final data = d.data(), from = data['from'] as String;
+        if (!people.containsKey(from)) people[from] = await _whoIs(from);
+        final other = people[from];
         if (other == null) continue;
-        final ts = data['createdAt'];
-        yield HussEvent(
-          id: d.id,
-          other: other,
-          sentByMe: false,
-          createdAt: ts is Timestamp ? ts.toDate() : DateTime.now(),
-          note: data['note'] is String ? data['note'] as String : '',
+        events.add(
+          HussEvent(
+            id: d.id,
+            other: other,
+            sentByMe: false,
+            createdAt: at,
+            note: data['note'] is String ? data['note'] as String : '',
+          ),
         );
       }
+      if (fresh.isNotEmpty || (first && since != null)) {
+        yield HussArrivals(
+          events,
+          upTo,
+          missed: first,
+          more: fresh.length >= incomingWindow,
+        );
+      }
+      first = false;
     }
+  }
+
+  /// When the newest HUSS to me was sent, or long ago when there is none.
+  static Future<DateTime> _newestAt(Query<Map<String, dynamic>> toMe) async {
+    final newest = toMe.orderBy('createdAt', descending: true).limit(1);
+    await for (final s in _orElse(newest, () => toMe, metadata: true)) {
+      if (s.metadata.isFromCache) continue;
+      return s.docs
+          .map(_sentAt)
+          .nonNulls
+          .fold<DateTime>(
+            DateTime.fromMicrosecondsSinceEpoch(0),
+            (a, b) => b.isAfter(a) ? b : a,
+          );
+    }
+    throw StateError('the HUSS stream closed');
+  }
+
+  /// [query], or [plain] if the index [query] needs is not deployed yet. With
+  /// [metadata] also when only where the data came from has changed.
+  static Stream<QuerySnapshot<Map<String, dynamic>>> _orElse(
+    Query<Map<String, dynamic>> query,
+    Query<Map<String, dynamic>> Function() plain, {
+    bool metadata = false,
+  }) async* {
+    // Not `yield*`: that would hand the error on instead of throwing it here.
+    try {
+      await for (final s in query.snapshots(includeMetadataChanges: metadata)) {
+        yield s;
+      }
+    } on FirebaseException catch (e) {
+      if (e.code != 'failed-precondition') rethrow;
+      debugPrint('HUSS: index missing, reading without it');
+      yield* plain().snapshots(includeMetadataChanges: metadata);
+    }
+  }
+
+  Query<Map<String, dynamic>> _between(String from, String to) => _db
+      .collection('huss')
+      .where('from', isEqualTo: from)
+      .where('to', isEqualTo: to);
+
+  @override
+  Future<int> countWith(String myUid, String otherUid) async {
+    final both = await Future.wait([
+      _between(myUid, otherUid).count().get(),
+      _between(otherUid, myUid).count().get(),
+    ]);
+    return both.fold<int>(0, (n, c) => n + (c.count ?? 0));
+  }
+
+  @override
+  Future<Set<int>> mutualDaysWith(String myUid, String otherUid) async {
+    final both = await Future.wait([
+      _between(myUid, otherUid).get(),
+      _between(otherUid, myUid).get(),
+    ]);
+    Set<int> days(QuerySnapshot<Map<String, dynamic>> q) => {
+      for (final d in q.docs)
+        if (d.data()['createdAt'] case final Timestamp t) dayNumber(t.toDate()),
+    };
+    return days(both[0]).intersection(days(both[1]));
   }
 
   @override
@@ -137,29 +232,62 @@ class FirestoreHussRepository implements HussRepository {
     }
   }
 
+  /// Reactions belong to HUSSes on screen, and nobody scrolls back further
+  /// than this in one go.
+  static const _reactionWindow = 150;
+
   @override
   Stream<List<Reaction>> watchReactions(String myUid) {
-    final query = _db
-        .collection('reactions')
-        .where(
-          Filter.or(
-            Filter('from', isEqualTo: myUid),
-            Filter('to', isEqualTo: myUid),
-          ),
-        );
-    return query.snapshots().map(
-      (snap) => [
-        for (final d in snap.docs)
-          if (ReactionKind.fromId(d.data()['emoji'] as String?)
-              case final kind?)
-            Reaction(
-              hussId: d.data()['hussId'] as String,
-              fromUid: d.data()['from'] as String,
-              toUid: d.data()['to'] as String,
-              kind: kind,
-            ),
-      ],
+    final all = _db.collection('reactions');
+    late final StreamController<List<Reaction>> out;
+    final subs = <StreamSubscription<QuerySnapshot<Map<String, dynamic>>>>[];
+    final parts = <String, List<Reaction>>{};
+    out = StreamController<List<Reaction>>(
+      onListen: () {
+        for (final side in const ['from', 'to']) {
+          final mine = all.where(side, isEqualTo: myUid);
+          final newest = mine
+              .orderBy('createdAt', descending: true)
+              .limit(_reactionWindow);
+          subs.add(
+            _orElse(newest, () => mine).listen((snap) {
+              parts[side] = [
+                for (final d in snap.docs)
+                  if (ReactionKind.fromId(d.data()['emoji'] as String?)
+                      case final kind?)
+                    Reaction(
+                      hussId: d.data()['hussId'] as String,
+                      fromUid: d.data()['from'] as String,
+                      toUid: d.data()['to'] as String,
+                      kind: kind,
+                    ),
+              ];
+              if (parts.length == 2 && !out.isClosed) {
+                out.add([...parts['from']!, ...parts['to']!]);
+              }
+            }, onError: out.addError),
+          );
+        }
+      },
+      onCancel: () async {
+        for (final s in subs) {
+          await s.cancel();
+        }
+      },
     );
+    return out.stream;
+  }
+
+  /// The profile of [uid], or null when there is none or it cannot be read now
+  /// (offline, for an account that is gone). One of those must not take the
+  /// whole list, or the listener, down with it.
+  Future<UserProfile?> _whoIs(String uid) async {
+    try {
+      return await _profiles.getProfile(uid);
+    } catch (e) {
+      debugPrint('HUSS profile not read: $e');
+      return null;
+    }
   }
 
   Future<List<HussEvent>> _toEvents(
@@ -171,7 +299,7 @@ class FirestoreHussRepository implements HussRepository {
       final data = d.data();
       final sentByMe = data['from'] == myUid;
       final otherUid = (sentByMe ? data['to'] : data['from']) as String;
-      final other = await _profiles.getProfile(otherUid);
+      final other = await _whoIs(otherUid);
       if (other == null) continue;
       final ts = data['createdAt'];
       out.add(

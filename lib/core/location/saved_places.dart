@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../app/session.dart';
+
 const maxSavedPlaces = 12;
 
 /// A spot the person named (Home, Work...). It stays on this phone only.
@@ -72,22 +74,44 @@ List<SavedPlace> decodePlaces(String? raw) {
 String encodePlaces(List<SavedPlace> places) =>
     jsonEncode([for (final p in places) p.toJson()]);
 
-/// The places saved on this phone.
+/// The places saved on this phone by whoever is signed in.
 class SavedPlaces extends Notifier<List<SavedPlace>> {
-  static const _key = 'saved_places';
+  /// Before accounts had their own list.
+  static const _shared = 'saved_places';
+  String? _uid;
+
+  String get _key => '${_shared}_$_uid';
 
   @override
   List<SavedPlace> build() {
+    final session = ref.watch(sessionProvider);
+    _uid = session.user?.uid;
+    void changed() {
+      if (session.user?.uid != _uid) ref.invalidateSelf();
+    }
+
+    session.addListener(changed);
+    ref.onDispose(() => session.removeListener(changed));
     _load();
     return const [];
   }
 
   Future<void> _load() async {
+    final uid = _uid;
+    if (uid == null) return;
     final prefs = await SharedPreferences.getInstance();
+    if (!ref.mounted || uid != _uid) return;
+    final old = prefs.getString(_shared);
+    if (old != null) {
+      if (!prefs.containsKey(_key)) await prefs.setString(_key, old);
+      await prefs.remove(_shared);
+      if (!ref.mounted || uid != _uid) return;
+    }
     state = decodePlaces(prefs.getString(_key));
   }
 
   Future<void> _save() async {
+    if (_uid == null) return;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_key, encodePlaces(state));
   }

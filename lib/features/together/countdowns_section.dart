@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/utils/text_limit.dart';
 import '../../app/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/offline_banner.dart';
@@ -171,6 +172,7 @@ class _CountdownDialogState extends State<_CountdownDialog> {
             TextField(
               controller: _title,
               maxLength: maxCountdownTitle,
+              inputFormatters: const [TextLimit(maxCountdownTitle)],
               textCapitalization: TextCapitalization.sentences,
               onChanged: (_) => setState(() {}),
               decoration: const InputDecoration(

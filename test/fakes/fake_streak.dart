@@ -21,6 +21,24 @@ class FakeStreakRepository implements StreakRepository {
     }
   }
 
+  final saved = <String, PairStreak>{};
+
+  @override
+  Stream<PairStreak?> watchStreak(String pairId) async* {
+    yield saved[pairId];
+    await for (final _ in _changes.stream) {
+      yield saved[pairId];
+    }
+  }
+
+  @override
+  Future<void> saveStreak(String pairId, PairStreak streak) async {
+    final cur = saved[pairId];
+    if (cur != null && cur.last >= streak.last) return;
+    saved[pairId] = streak;
+    _changes.add(null);
+  }
+
   @override
   Future<void> restore(String pairId, int day) async {
     final days = _days.putIfAbsent(pairId, () => {});

@@ -1,14 +1,53 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-/// The looping HUSS piano theme that plays after the splash screen.
+/// Which song comes next: the theme first, then every song once in a random
+/// order before any comes back, and never the same one twice in a row.
+class SongQueue {
+  SongQueue([math.Random? random]) : _random = random ?? math.Random();
+
+  static const songs = [
+    'huss_loop',
+    'song_stroll',
+    'song_sunny',
+    'song_waves',
+    'song_lamps',
+    'song_arcade',
+    'song_cafe',
+    'song_garden',
+    'song_carousel',
+    'song_rain',
+    'song_picnic',
+    'song_stars',
+  ];
+
+  final math.Random _random;
+  final _left = songs.sublist(1);
+  String current = songs.first;
+
+  void next() {
+    if (_left.isEmpty) _left.addAll(songs.where((s) => s != current));
+    current = _left.removeAt(_random.nextInt(_left.length));
+  }
+
+  /// Makes [song] the current one. It counts as heard.
+  void jump(String song) {
+    _left.remove(song);
+    current = song;
+  }
+}
+
+/// The HUSS theme and the songs after it, from the splash screen on.
 ///
-/// `huss_loop.ogg` is a seamless loop (tail cross-faded into the head) at a
-/// steady -20 LUFS. It is played at [volume], which keeps it well below the
-/// -12 LUFS HUSS sound effects so it never competes with them.
+/// The theme (`huss_loop.ogg`) and the songs (made by `tool/make_music.py`) are
+/// all at a steady -20 LUFS. They are played at [volume], which keeps them well
+/// below the -12 LUFS HUSS sound effects so they never compete with them. Each
+/// one fades out into the next.
 ///
 /// Reliability rules (this must always play):
 /// * [start] is idempotent and can be called from any screen.
@@ -26,14 +65,16 @@ class BackgroundMusic with WidgetsBindingObserver {
 
   static final BackgroundMusic instance = BackgroundMusic._();
 
-  static const _asset = 'sounds/huss_loop.ogg';
+  final _queue = SongQueue();
 
-  /// Player gain (0..1). Change this one number to make the theme louder or
+  /// Player gain (0..1). Change this one number to make the music louder or
   /// quieter.
   static const double volume = 0.4;
 
   static const _fadeIn = Duration(milliseconds: 1500);
+  static const _fadeOut = Duration(milliseconds: 2500);
   static const _fadeToggle = Duration(milliseconds: 350);
+  static const _fadeSwitch = Duration(milliseconds: 900);
   static const _maxAttempts = 4;
 
   /// One start attempt must finish within this, or the player is rebuilt.
@@ -59,17 +100,47 @@ class BackgroundMusic with WidgetsBindingObserver {
   /// A start / recovery is in progress.
   bool _busy = false;
 
+  /// The app was opened again during it.
+  bool _cameBack = false;
+
   /// The audio plugin is not available at all (e.g. widget tests): give up
   /// quietly instead of retrying.
   bool _unavailable = false;
 
   bool _observing = false;
+
+  /// The watchdog is waiting for an answer.
+  bool _checking = false;
   double _level = 0;
   Timer? _fade;
   Timer? _watchdog;
+
+  /// Goes off when the song is about to end.
+  Timer? _ending;
   Duration? _lastWatchdogPosition;
 
-  /// Starts the loop with a gentle fade-in. Safe to call any number of times.
+  /// Remembers whether the music was silenced last time. Call before [start].
+  Future<void> load() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      muted.value = prefs.getBool(_mutedKey) ?? false;
+    } catch (e) {
+      debugPrint('HUSS music: mute not remembered ($e)');
+    }
+  }
+
+  static const _mutedKey = 'musicMuted';
+
+  Future<void> _saveMuted(bool on) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_mutedKey, on);
+    } catch (e) {
+      debugPrint('HUSS music: mute not saved ($e)');
+    }
+  }
+
+  /// Starts the music with a gentle fade-in. Safe to call any number of times.
   Future<void> start() async {
     if (_unavailable || disabledForTests) return;
     _wanted = true;
@@ -85,29 +156,54 @@ class BackgroundMusic with WidgetsBindingObserver {
   /// Mutes or unmutes with a short fade.
   void toggleMute() {
     muted.value = !muted.value;
-    _rampTo(muted.value ? 0 : volume, _fadeToggle);
+    unawaited(_saveMuted(muted.value));
+    _rampTo(_target, _fadeToggle);
   }
+
+  bool _hushed = false;
+
+  /// Makes room for something else to be heard (a film), and comes back after.
+  void hush(bool on) {
+    if (_hushed == on) return;
+    _hushed = on;
+    _rampTo(_target, _fadeIn);
+  }
+
+  double get _target => muted.value || _hushed ? 0 : volume;
 
   // --- playback ------------------------------------------------------------
 
+  /// Makes [_player]. It is known from the first moment, so an attempt that is
+  /// given up on halfway cannot leave one behind that plays on by itself.
   Future<AudioPlayer> _createPlayer() async {
     // The id must be unique across hot restarts: a restarted Dart isolate that
     // reuses an id still registered natively by the previous run leaves
     // `play()` hanging for 30 seconds.
-    final player = AudioPlayer(
+    //
+    // Nobody follows the position, and by default it is asked for on every
+    // frame.
+    final player = _player = AudioPlayer(
       playerId: 'huss_music_${DateTime.now().microsecondsSinceEpoch}',
+    )..positionUpdater = null;
+    player.onPlayerComplete.listen(
+      (_) {
+        if (player == _player) unawaited(_ensurePlaying());
+      },
+      // The watchdog notices and starts again.
+      onError: (Object e) => debugPrint('HUSS music: player error $e'),
     );
+    _level = 0;
     await player.setAudioContext(
       AudioContextConfig(focus: AudioContextConfigFocus.mixWithOthers).build(),
     );
-    await player.setReleaseMode(ReleaseMode.loop);
-    _level = 0;
+    await player.setReleaseMode(ReleaseMode.stop);
     await player.setVolume(0);
     return player;
   }
 
   Future<void> _disposePlayer() async {
     _fade?.cancel();
+    _ending?.cancel();
     final old = _player;
     _player = null;
     _lastWatchdogPosition = null;
@@ -120,17 +216,43 @@ class BackgroundMusic with WidgetsBindingObserver {
 
   /// Creates the player if needed and asks it to play.
   Future<AudioPlayer> _startPlayer() async {
-    var player = _player;
-    if (player == null) {
-      player = await _createPlayer();
-      _player = player;
-    }
+    final player = _player ?? await _createPlayer();
+    if (player != _player) throw StateError('given up on');
     if (player.state == PlayerState.paused) {
       await player.resume();
     } else if (player.state != PlayerState.playing) {
-      await player.play(AssetSource(_asset));
+      if (player.state == PlayerState.completed) {
+        _queue.next();
+        _fade?.cancel();
+        _level = 0;
+        await player.setVolume(0);
+      }
+      if (player != _player) throw StateError('given up on');
+      _lastWatchdogPosition = null;
+      await player.play(AssetSource('sounds/${_queue.current}.ogg'));
     }
     return player;
+  }
+
+  /// Lets the song fade out just before it is over.
+  Future<void> _planEnding(AudioPlayer player) async {
+    _ending?.cancel();
+    final length = await player.getDuration();
+    final at = await player.getCurrentPosition();
+    if (length == null || at == null || player != _player) return;
+    final left = length - at - _fadeOut;
+    if (left > Duration.zero) {
+      _ending = Timer(left, () => _rampTo(0, _fadeOut));
+    }
+  }
+
+  /// The app was left while the music was still starting: be quiet after all.
+  Future<bool> _leftMeanwhile() async {
+    if (!_inBackground) return false;
+    try {
+      await _player?.pause();
+    } catch (_) {}
+    return true;
   }
 
   /// True once the player's position visibly advances.
@@ -148,10 +270,14 @@ class BackgroundMusic with WidgetsBindingObserver {
       for (var attempt = 1; attempt <= _maxAttempts; attempt++) {
         try {
           final player = await _startPlayer().timeout(_attemptTimeout);
-          if (await _isAdvancing(player).timeout(_attemptTimeout)) {
-            debugPrint('HUSS music: playing (attempt $attempt)');
-            _rampTo(muted.value ? 0 : volume, _fadeIn);
+          if (await _leftMeanwhile()) return;
+          final advancing = await _isAdvancing(player).timeout(_attemptTimeout);
+          if (await _leftMeanwhile()) return;
+          if (advancing) {
+            debugPrint('HUSS music: ${_queue.current} (attempt $attempt)');
+            _rampTo(_target, _fadeIn);
             _armWatchdog();
+            await _planEnding(player);
             return;
           }
           throw StateError('position did not advance');
@@ -164,16 +290,28 @@ class BackgroundMusic with WidgetsBindingObserver {
         } catch (e) {
           debugPrint('HUSS music: attempt $attempt/$_maxAttempts failed: $e');
           await _disposePlayer();
+          if (_inBackground) return;
           if (attempt < _maxAttempts) {
             await Future<void>.delayed(Duration(milliseconds: 300 * attempt));
+            if (_inBackground) return;
           }
         }
       }
       debugPrint('HUSS music: giving up for now, the watchdog will retry');
+      // Perhaps it is only this song.
+      _queue.next();
       _armWatchdog();
     } finally {
       _busy = false;
     }
+    // Come back to while the last start was still giving way: that resume was
+    // ignored, so start again.
+    final state = _player?.state;
+    if (_cameBack && !_inBackground && state != PlayerState.playing) {
+      _cameBack = false;
+      await _ensurePlaying();
+    }
+    _cameBack = false;
   }
 
   /// The watchdog only exists once the audio plugin has proven to be present.
@@ -184,18 +322,23 @@ class BackgroundMusic with WidgetsBindingObserver {
 
   /// Watchdog: if the music should be playing but is not (or is stuck), fix it.
   Future<void> _check() async {
-    if (!_wanted || _inBackground || _busy || _unavailable) return;
+    if (!_wanted || _inBackground || _busy || _checking || _unavailable) return;
     final player = _player;
     if (player == null || player.state != PlayerState.playing) {
       debugPrint('HUSS music: watchdog found it not playing, recovering');
       await _ensurePlaying();
       return;
     }
+    _checking = true;
     try {
       final pos = await player.getCurrentPosition();
+      // Much can happen while a busy phone thinks about it.
+      if (player != _player || _busy || _inBackground) return;
+      if (player.state != PlayerState.playing) return;
       final last = _lastWatchdogPosition;
       _lastWatchdogPosition = pos;
-      if (pos != null && last != null && pos == last) {
+      // No position at all: the player broke down while it was playing.
+      if (pos == null || pos == last) {
         debugPrint('HUSS music: watchdog found it stalled, rebuilding');
         await _disposePlayer();
         await _ensurePlaying();
@@ -204,7 +347,32 @@ class BackgroundMusic with WidgetsBindingObserver {
       _unavailable = true;
     } catch (e) {
       debugPrint('HUSS music: watchdog check failed: $e');
+    } finally {
+      _checking = false;
     }
+  }
+
+  /// Fades over to [song], which fits where they are now. After it the others
+  /// take turns again.
+  Future<void> suit(String song) async {
+    if (_unavailable || disabledForTests || _queue.current == song) return;
+    if (!SongQueue.songs.contains(song)) return;
+    _queue.jump(song);
+    final player = _player;
+    // Still starting, or away: the next start picks it up.
+    if (player == null || _busy || player.state != PlayerState.playing) return;
+    _ending?.cancel();
+    _rampTo(0, _fadeSwitch);
+    await Future<void>.delayed(_fadeSwitch);
+    // Somewhere else already, or something else came between.
+    if (_queue.current != song) return;
+    if (player != _player || _busy || _inBackground) return;
+    try {
+      await player.stop();
+    } catch (_) {
+      return; // the watchdog sees to it
+    }
+    await _ensurePlaying();
   }
 
   void _rampTo(double target, Duration over) {
@@ -231,9 +399,11 @@ class BackgroundMusic with WidgetsBindingObserver {
       case AppLifecycleState.paused:
       case AppLifecycleState.detached:
         _inBackground = true;
+        _ending?.cancel();
         _player?.pause().catchError((Object _) {});
       case AppLifecycleState.resumed:
         _inBackground = false;
+        _cameBack = _busy;
         if (_wanted) unawaited(_ensurePlaying());
       case AppLifecycleState.inactive:
       case AppLifecycleState.hidden:

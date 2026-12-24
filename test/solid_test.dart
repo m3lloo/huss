@@ -38,10 +38,13 @@ int _wrongSpots(
   math.Random r, {
   List<Poly> moving = const [],
   int rays = 60,
+  List<Clump>? clumps,
   V3 centre = const V3(0, 2.8, 0),
 }) {
   final drawn = <Poly>[];
-  SolidTree.visit(tree, eye, drawn.add, moving);
+  clumps == null
+      ? SolidTree.visit(tree, eye, drawn.add, moving)
+      : visitClumps(tree, eye, drawn.add, clumps, drawn.add);
   var wrong = 0;
   for (var i = 0; i < rays; i++) {
     final aim =
@@ -133,12 +136,19 @@ void main() {
       final gap = r.nextDouble() * .9;
       final pair = [
         for (final s in [-1.0, 1.0])
-          ..._random(r).faces(
+          _random(r).faces(
             eye: eye,
             place: (p) => V3(s * gap + s * p.z, p.y, -s * p.x + .3),
           ),
       ];
-      wrong += _wrongSpots(tree, eye, r, moving: pair);
+      wrong += _wrongSpots(tree, eye, r, moving: [for (final p in pair) ...p]);
+      // Sorted as one lump each, as the films do: just as right.
+      wrong += _wrongSpots(
+        tree,
+        eye,
+        r,
+        clumps: [for (final p in pair) Clump(p), Clump(const [])],
+      );
     }
     expect(wrong, 0);
   });

@@ -18,22 +18,48 @@ import '../../domain/models/user_profile.dart';
 
 /// Opened when someone taps a HUSS notification: the sender's character in a
 /// startled shake, and one-tap ways to HUSS back.
-class HussReceivedScreen extends ConsumerWidget {
+class HussReceivedScreen extends ConsumerStatefulWidget {
   const HussReceivedScreen({super.key, required this.fromUid});
 
   final String fromUid;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HussReceivedScreen> createState() => _HussReceivedScreenState();
+}
+
+class _HussReceivedScreenState extends ConsumerState<HussReceivedScreen> {
+  late Future<UserProfile?> _profile = _load();
+
+  Future<UserProfile?> _load() =>
+      ref.read(profileRepositoryProvider).getProfile(widget.fromUid);
+
+  @override
+  void didUpdateWidget(HussReceivedScreen old) {
+    super.didUpdateWidget(old);
+    if (old.fromUid != widget.fromUid) _profile = _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
       extendBodyBehindAppBar: true,
       appBar: AppBar(backgroundColor: Colors.transparent),
       body: FutureBuilder<UserProfile?>(
-        future: ref.read(profileRepositoryProvider).getProfile(fromUid),
+        future: _profile,
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) {
             return const LoadingState(hero: true);
+          }
+          if (snap.hasError) {
+            return ErrorState(
+              message:
+                  'Someone HUSSed you! Could not load who it was. '
+                  'Check your connection.',
+              onRetry: () => setState(() {
+                _profile = _load();
+              }),
+            );
           }
           final p = snap.data;
           if (p == null) {
@@ -253,7 +279,8 @@ class _QuickReactions extends ConsumerStatefulWidget {
 }
 
 class _QuickReactionsState extends ConsumerState<_QuickReactions> {
-  ReactionKind? _sent;
+  /// My answer, and the HUSS it was for: another one may come in meanwhile.
+  ({String huss, ReactionKind kind})? _sent;
   bool _busy = false;
   String? _error;
 
@@ -268,7 +295,7 @@ class _QuickReactionsState extends ConsumerState<_QuickReactions> {
       await ref
           .read(hussRepositoryProvider)
           .react(myUid: me, toUid: widget.from.uid, hussId: e.id, kind: kind);
-      if (mounted) setState(() => _sent = kind);
+      if (mounted) setState(() => _sent = (huss: e.id, kind: kind));
     } catch (err) {
       if (mounted) {
         setState(
@@ -296,8 +323,8 @@ class _QuickReactionsState extends ConsumerState<_QuickReactions> {
               .where((r) => r.hussId == latest.id && r.fromUid == me)
               .firstOrNull
               ?.kind;
-    final done = _sent ?? already;
     if (latest == null) return const SizedBox.shrink();
+    final done = _sent?.huss == latest.id ? _sent!.kind : already;
     if (done != null) {
       return Text(
         'You answered: ${done.label}',

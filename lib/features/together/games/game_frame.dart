@@ -8,6 +8,7 @@ import '../../../core/widgets/ui.dart';
 import '../../../domain/models/auth_user.dart';
 import '../../../domain/models/connection.dart';
 import '../../../domain/models/space.dart';
+import '../../../domain/repositories/space_repository.dart';
 import '../../settings/sub_screen.dart' show showSnack;
 import '../together_providers.dart';
 import '../together_screen.dart';
@@ -19,7 +20,10 @@ class LiveGame {
   final WidgetRef ref;
   final String uid;
 
-  String get pair => pairIdFor(ref.read(sessionProvider), uid);
+  // Kept from the first use on: a game that is won is also paid for when its
+  // page is closed before it was saved.
+  late final SpaceRepository _repo = ref.read(spaceRepositoryProvider);
+  late final String pair = pairIdFor(ref.read(sessionProvider), uid);
   String get me => ref.read(sessionProvider).user?.uid ?? '';
 
   /// Reads the game's document, changes it, writes it back in one step.
@@ -29,7 +33,7 @@ class LiveGame {
     String Function(String? current) change,
   ) async {
     try {
-      await ref.read(spaceRepositoryProvider).editLive(pair, game, change);
+      await _repo.editLive(pair, game, change);
       return true;
     } catch (e) {
       if (context.mounted) {
@@ -47,7 +51,7 @@ class LiveGame {
   Future<void> coins(int n) async {
     if (n <= 0) return;
     try {
-      await ref.read(spaceRepositoryProvider).addCoins(pair, n);
+      await _repo.addCoins(pair, n);
     } catch (_) {
       // The game itself worked; a missed coin is not worth an error.
     }

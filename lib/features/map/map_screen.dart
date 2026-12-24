@@ -9,6 +9,8 @@ import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart' hide Path;
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/widgets/offline_banner.dart';
+import '../../core/utils/shared_clock.dart';
 import '../../app/router.dart';
 import '../../app/session.dart';
 import '../../core/location/location_service.dart';
@@ -60,6 +62,11 @@ class _MapScreenState extends ConsumerState<MapScreen>
   bool _ready = false;
   String? _focus;
   int _tileErrors = 0;
+
+  /// Lets a spot that nobody updates any more disappear.
+  late final Timer _minute = Timer.periodic(const Duration(minutes: 1), (_) {
+    if (mounted) setState(() {});
+  });
   final _watcher = PlaceWatcher();
 
   @override
@@ -72,10 +79,12 @@ class _MapScreenState extends ConsumerState<MapScreen>
       },
     );
     unawaited(_findMe());
+    _minute;
   }
 
   @override
   void dispose() {
+    _minute.cancel();
     _lifecycle.dispose();
     _live?.cancel();
     _flight.dispose();
@@ -91,7 +100,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
   Future<void> _findMe() async {
     if (_live != null) return;
     if (await LocationService.check() != LocationAccess.granted) return;
-    if (!mounted) return;
+    // Two of these can be asking at once (coming back from the permission box).
+    if (!mounted || _live != null) return;
     // A first quick spot from the last known fix, then the live, sharper ones.
     _live = LocationService.stream().listen((p) {
       if (!mounted) return;
@@ -235,6 +245,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
   void _zoom(double by) =>
       _flyTo(_map.camera.center, (_map.camera.zoom + by).clamp(2.0, 19.0));
 
+  /// Sharing is being turned on: another tap must not ask again.
+  bool _asking = false;
+
   Future<void> _savePlace(LatLng point) async {
     HapticFeedback.mediumImpact();
     final answer = await askPlace(context);
@@ -254,6 +267,11 @@ class _MapScreenState extends ConsumerState<MapScreen>
   Widget build(BuildContext context) {
     final settings = ref.watch(appSettingsProvider);
     final conns = ref.watch(connectionsProvider);
+    ref.listen(onlineProvider, (_, next) {
+      if (next.value != true) return;
+      _tileErrors = 0;
+      _tilesFailing.value = false;
+    });
     return Scaffold(
       backgroundColor: AppColors.background,
       body: conns.when(
@@ -281,7 +299,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
               }
             });
             final l = ref.watch(locationProvider(c.other.uid)).value;
-            if (l != null) spots[c.other.uid] = l;
+            if (l != null && l.isFresh(SharedClock.now())) {
+              spots[c.other.uid] = l;
+            }
           }
           List<LatLng> points() => [
             for (final l in spots.values) LatLng(l.lat, l.lng),
@@ -315,13 +335,13 @@ class _MapScreenState extends ConsumerState<MapScreen>
               ),
               _SheetFrame(
                 controller: _sheet,
-                builder: (context, scroll) => ValueListenableBuilder(
-                  valueListenable: _me,
-                  builder: (context, me, _) => _SheetList(
+                builder: (context, scroll) => ListenableBuilder(
+                  listenable: Listenable.merge([_me, settings]),
+                  builder: (context, _) => _SheetList(
                     scroll: scroll,
                     people: people,
                     spots: spots,
-                    me: me?.at,
+                    me: _me.value?.at,
                     focus: _focus,
                     sharing: settings.shareLocation,
                     places: places,
@@ -332,9 +352,15 @@ class _MapScreenState extends ConsumerState<MapScreen>
                     onPlaceDelete: (p) =>
                         ref.read(savedPlacesProvider.notifier).remove(p.id),
                     onShare: () async {
-                      if (await turnOnLocationSharing(context, ref)) {
-                        await _findMe();
-                        if (mounted) _fit(points());
+                      if (_asking) return;
+                      _asking = true;
+                      try {
+                        if (await turnOnLocationSharing(context, ref)) {
+                          await _findMe();
+                          if (mounted) _fit(points());
+                        }
+                      } finally {
+                        _asking = false;
                       }
                     },
                     onFocus: focus,

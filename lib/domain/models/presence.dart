@@ -13,9 +13,12 @@ class Presence {
   /// They chose not to share their status.
   final bool hidden;
 
-  /// An open app reports every 45 seconds, so a report older than this means it
-  /// was closed or lost its connection.
-  static const staleAfter = Duration(seconds: 100);
+  /// How often an open app reports.
+  static const reportEvery = Duration(seconds: 90);
+
+  /// Two missed reports: the app was closed or lost its connection. (Closing it
+  /// normally is reported straight away.)
+  static const staleAfter = Duration(seconds: 200);
 
   bool isOnline(DateTime now) =>
       !hidden && online && now.difference(lastSeen) < staleAfter;

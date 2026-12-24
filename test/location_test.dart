@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:huss/domain/models/shared_location.dart';
 import 'package:huss/core/location/location_service.dart';
 import 'package:huss/core/widgets/ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,6 +21,15 @@ Position _at(int second, double accuracy) => Position(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('distances read right on both sides of a kilometre', () {
+    expect(distanceText(.004), '0 m');
+    expect(distanceText(.35), '350 m');
+    expect(distanceText(.9), '900 m');
+    expect(distanceText(.997), '1.0 km');
+    expect(distanceText(4.24), '4.2 km');
+    expect(distanceText(120.4), '120 km');
+  });
 
   test('an old sharp position loses to a fresh one', () {
     final old = _at(0, 5), fresh = _at(600, 25);

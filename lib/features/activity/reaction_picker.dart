@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -196,11 +198,16 @@ class _ReactionButtonState extends State<ReactionButton>
     final screen = info.overlaySize;
     final top = MediaQueryData.fromView(View.of(context)).viewPadding.top;
     final width = _cell * _kinds.length + _pad * 2;
+    // A very narrow window has less room than that beside the bar.
+    final side = ((screen.width - width) / 2).clamp(0.0, 12.0);
     // Above the button, or below it when there is no room for the bar and the
     // name that pops up over it.
     final above = button.top - _height - 6;
     final bar = Rect.fromLTWH(
-      (button.left - 8).clamp(12.0, screen.width - width - 12),
+      (button.left - 8).clamp(
+        side,
+        math.max(side, screen.width - width - side),
+      ),
       above - 40 < top ? button.bottom + 34 : above,
       width,
       _height,

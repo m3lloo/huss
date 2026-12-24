@@ -6,7 +6,7 @@ import {
   assertFails,
   assertSucceeds,
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, writeBatch, serverTimestamp, getDocs, collection, query, where } from 'firebase/firestore';
+import { Bytes, runTransaction, doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, writeBatch, serverTimestamp, getDocs, collection, query, where } from 'firebase/firestore';
 
 let env;
 before(async () => {
@@ -86,12 +86,12 @@ test('invalid usernames, codes and avatars are refused', async () => {
 });
 
 test('new avatar fields (body, face, outfit) are accepted when valid and refused when not', async () => {
-  const full = { ...avatar, body: 1, face: 13, top: 29, bottom: 16, shoes: 17, hair: 21, accessory: 40, skin: 9, shirt: 27 };
+  const full = { ...avatar, body: 1, face: 13, top: 37, bottom: 16, shoes: 17, hair: 21, accessory: 40, skin: 9, shirt: 27 };
   await assertSucceeds(register(env.authenticatedContext('alice').firestore(), 'alice', 'alice_1', '482917', { avatar: full }));
   const bob = env.authenticatedContext('bob').firestore();
   await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, body: 3 } }));
   await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, face: 14 } }));
-  await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, top: 30 } }));
+  await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, top: 38 } }));
   await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, shoes: 18 } }));
   await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, hair: 22 } }));
   await assertFails(register(bob, 'bob', 'bob_1', '222222', { avatar: { ...full, shoes: -1 } }));
@@ -505,6 +505,59 @@ test('streakRestores: only the two partners, at most 3 restored days', async () 
   await assertFails(setDoc(ref(eve), { days: [1], updatedAt: serverTimestamp() }));
   await assertFails(setDoc(ref(bob), { days: [1, 2, 3, 4], updatedAt: serverTimestamp() }));
   await assertFails(setDoc(ref(bob), { days: [1], updatedAt: serverTimestamp(), extra: 1 }));
+  // A used restore cannot be taken back to get a new one.
+  await assertFails(setDoc(ref(bob), { days: [], updatedAt: serverTimestamp() }));
+  await assertFails(setDoc(ref(bob), { days: [2, 3], updatedAt: serverTimestamp() }));
+  await assertSucceeds(setDoc(ref(bob), { days: [1, 2, 3], updatedAt: serverTimestamp() }));
+});
+
+test('pairStreaks: partners only, forward only, no faster than the days', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'connections', 'alice_bob'), { members: ['alice', 'bob'], requesterId: 'alice', status: 'accepted', createdAt: new Date(), updatedAt: new Date() });
+  });
+  const alice = env.authenticatedContext('alice').firestore();
+  const bob = env.authenticatedContext('bob').firestore();
+  const eve = env.authenticatedContext('eve').firestore();
+  const ref = (db) => doc(db, 'pairStreaks', 'alice_bob');
+  const today = Math.floor(Date.now() / 86400000);
+  const s = (over = {}) => ({ last: today - 2, run: 5, best: 9, total: 40, updatedAt: serverTimestamp(), ...over });
+  await assertSucceeds(getDoc(ref(alice)));
+  await assertFails(setDoc(ref(eve), s()));
+  await assertFails(setDoc(ref(alice), s({ last: today + 1 })));
+  await assertFails(setDoc(ref(alice), s({ best: 4 })));
+  await assertSucceeds(setDoc(ref(alice), s()));
+  await assertFails(getDoc(ref(eve)));
+  await assertFails(setDoc(ref(bob), s({ last: today - 3 })));
+  await assertFails(setDoc(ref(bob), s({ last: today - 1, run: 8, best: 9 })));
+  await assertFails(setDoc(ref(bob), s({ last: today - 1, run: 6, best: 8 })));
+  await assertSucceeds(setDoc(ref(bob), s({ last: today - 1, run: 6, total: 41 })));
+});
+
+test('coins: one write cannot fill the purse; town life is partner-only', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'connections', 'alice_bob'), { members: ['alice', 'bob'], requesterId: 'alice', status: 'accepted', createdAt: new Date(), updatedAt: new Date() });
+  });
+  const alice = env.authenticatedContext('alice').firestore();
+  const eve = env.authenticatedContext('eve').firestore();
+  const space = (coins) => ({ coins, owned: [], placed: [{ id: 'sofa', x: 0.5, y: 0.5, r: 0, room: 'den' }], scores: {}, bestTeam: 0, updatedAt: serverTimestamp() });
+  const ref = doc(alice, 'spaces', 'alice_bob');
+  await assertFails(setDoc(ref, space(5000)));
+  await assertSucceeds(setDoc(ref, space(35)));
+  await assertFails(setDoc(ref, space(96)));
+  await assertSucceeds(setDoc(ref, space(95)));
+  await assertSucceeds(setDoc(ref, space(0)));
+  const life = (db) => doc(db, 'spaces', 'alice_bob', 'live', 'life');
+  const data = { data: '{"bag":{"milk":1}}', v: 1, updatedAt: serverTimestamp() };
+  await assertSucceeds(setDoc(life(alice), data));
+  await assertFails(setDoc(life(eve), data));
+  await assertFails(getDoc(life(eve)));
+  // Who is in the world is for the two of them only.
+  const where = (db) => doc(db, 'spaces', 'alice_bob', 'live', 'where');
+  const here = { data: '{"alice":{"l":"mall","n":1}}', v: 1, updatedAt: serverTimestamp() };
+  await assertSucceeds(setDoc(where(alice), here));
+  await assertSucceeds(getDoc(where(env.authenticatedContext('bob').firestore())));
+  await assertFails(setDoc(where(eve), here));
+  await assertFails(getDoc(where(eve)));
 });
 
 test('daily answers stay hidden until both answered; countdowns are partner-only', async () => {
@@ -532,4 +585,72 @@ test('daily answers stay hidden until both answered; countdowns are partner-only
   await assertFails(getDoc(c(eve)));
   await assertFails(setDoc(c(alice), cd('alice', { kind: 'party' })));
   await assertFails(setDoc(c(alice), cd('alice', { title: '' })));
+});
+
+test('music for a film goes from one to the other, and nobody else', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'connections', 'alice_bob'), { members: ['alice', 'bob'], requesterId: 'alice', status: 'accepted', createdAt: new Date(), updatedAt: new Date() });
+  });
+  const alice = env.authenticatedContext('alice').firestore();
+  const bob = env.authenticatedContext('bob').firestore();
+  const eve = env.authenticatedContext('eve').firestore();
+  const music = (db, film = 'moon') => doc(db, 'spaces', 'alice_bob', 'music', film);
+  const part = (db, n) => doc(db, 'spaces', 'alice_bob', 'music', 'moon', 'parts', `${n}`);
+  const note = (by, extra = {}) => ({ by, parts: 60, bytes: 53000000, sha: 'a'.repeat(64), state: 'sending', createdAt: serverTimestamp(), ...extra });
+  const piece = (size) => ({ data: Bytes.fromUint8Array(new Uint8Array(size)) });
+
+  // Pieces only after the announcement, and only from the one who made it.
+  await assertFails(setDoc(part(alice, 0), piece(10)));
+  await assertFails(setDoc(music(eve), note('eve')));
+  await assertFails(setDoc(music(alice), note('bob')));
+  await assertFails(setDoc(music(alice), note('alice', { parts: 61 })));
+  await assertFails(setDoc(music(alice), note('alice', { parts: 2 })));
+  await assertFails(setDoc(music(alice, 'other'), note('alice')));
+  await assertSucceeds(setDoc(music(alice), note('alice')));
+  await assertSucceeds(setDoc(part(alice, 0), piece(900000)));
+  await assertFails(setDoc(part(alice, 1), piece(900001)));
+  await assertFails(setDoc(part(alice, 60), piece(10)));
+  await assertFails(setDoc(part(alice, 1), { data: 'text' }));
+  await assertFails(setDoc(part(bob, 1), piece(10)));
+  await assertFails(setDoc(part(eve, 1), piece(10)));
+  for (let i = 1; i < 60; i++) await setDoc(part(alice, i), piece(10));
+
+  // Not taken before it is ready, and not replaced by the other.
+  await assertFails(updateDoc(music(bob), { state: 'got' }));
+  await assertSucceeds(updateDoc(music(alice), { state: 'ready', createdAt: serverTimestamp() }));
+  await assertFails(setDoc(music(bob), note('bob')));
+  await assertFails(setDoc(part(alice, 1), piece(10)));
+  await assertSucceeds(getDoc(music(bob)));
+  await assertSucceeds(getDoc(part(bob, 0)));
+  await assertFails(getDoc(music(eve)));
+  await assertFails(getDoc(part(eve, 0)));
+  await assertFails(deleteDoc(part(eve, 0)));
+
+  // It arrived: the pieces go a few at a time (the server refuses more than
+  // 10 MB in one step), then the word that they did.
+  await assertFails(updateDoc(music(bob), { state: 'got', bytes: 5 }));
+  await assertFails(deleteDoc(music(bob)));
+  for (let from = 0; from < 60; from += 6) {
+    await assertSucceeds(runTransaction(bob, async (tx) => {
+      await tx.get(music(bob));
+      for (let i = from; i < from + 6; i++) tx.delete(part(bob, i));
+    }));
+  }
+  await assertSucceeds(runTransaction(bob, async (tx) => {
+    await tx.get(music(bob));
+    tx.update(music(bob), { state: 'got' });
+  }));
+  assert.equal((await getDoc(part(alice, 0))).exists(), false);
+  // Then the other may send something, over it, and take it back.
+  await assertSucceeds(runTransaction(bob, async (tx) => {
+    await tx.get(music(bob));
+    for (let i = 0; i < 60; i++) tx.delete(part(bob, i));
+    tx.set(music(bob), note('bob'));
+  }));
+  await assertSucceeds(setDoc(part(bob, 0), piece(10)));
+  await assertSucceeds(runTransaction(bob, async (tx) => {
+    await tx.get(music(bob));
+    for (let i = 0; i < 60; i++) tx.delete(part(bob, i));
+    tx.delete(music(bob));
+  }));
 });

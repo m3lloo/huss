@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -112,18 +110,18 @@ class PersonScreen extends ConsumerWidget {
             ),
           );
         }
-        final events =
-            (ref.watch(recentEventsProvider).value ?? const <HussEvent>[])
-                .where((e) => e.other.uid == uid)
-                .toList();
-        final restored =
-            ref.watch(streakRestoresProvider(c.id)).value ?? const <int>{};
-        final streak = computeStreak(
-          events,
-          DateTime.now(),
-          restored: restored,
+        final recent =
+            ref.watch(recentEventsProvider).value ?? const <HussEvent>[];
+        final events = recent.where((e) => e.other.uid == uid).toList();
+        final stats = ref.watch(
+          pairStatsProvider((pairId: c.id, otherUid: uid)),
         );
-        final restoresLeft = math.max(0, maxStreakRestores - restored.length);
+        final streak = stats.streak;
+        final restoresLeft = stats.restoresLeft;
+        // Only known when the recent list holds everything there is.
+        final first = recent.length >= recentEventsLimit
+            ? null
+            : firstHussDay(events);
         final sent = events.where((e) => e.sentByMe).length;
         final received = events.length - sent;
         final last = events.isEmpty ? null : events.first;
@@ -238,7 +236,7 @@ class PersonScreen extends ConsumerWidget {
                   items: [
                     (value: '${streak.current}', label: 'day streak'),
                     (value: '${streak.longest}', label: 'best streak'),
-                    (value: '${events.length}', label: 'HUSSes'),
+                    (value: '${stats.hussCount}', label: 'HUSSes'),
                     (
                       value: '${c.other.connectionCount}',
                       label: c.other.connectionCount == 1
@@ -252,12 +250,10 @@ class PersonScreen extends ConsumerWidget {
               MilestoneBadges(
                 reached: reachedMilestones(
                   streak: streak,
-                  hussCount: events.length,
+                  hussCount: stats.hussCount,
                 ),
                 next: nextStreakMilestone(streak),
-                since: firstHussDay(events) == null
-                    ? null
-                    : _joined(firstHussDay(events)!),
+                since: first == null ? null : _joined(first),
               ),
               const SectionLabel('About'),
               RowGroup(
@@ -425,8 +421,14 @@ class _ProfileStats extends StatelessWidget {
                       ),
                       duration: const Duration(milliseconds: 700),
                       curve: Curves.easeOutCubic,
-                      builder: (context, v, _) =>
-                          Text('${v.round()}', style: displayStyle(28)),
+                      builder: (context, v, _) => FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '${v.round()}',
+                          maxLines: 1,
+                          style: displayStyle(28),
+                        ),
+                      ),
                     ),
                     Text(
                       items[i].label,

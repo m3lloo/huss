@@ -1,7 +1,29 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:huss/core/utils/text_limit.dart';
 import 'package:huss/core/utils/validators.dart';
 
 void main() {
+  test('a full text gives way where it is typed, not at its end', () {
+    TextEditingValue at(String t, int i) => TextEditingValue(
+      text: t,
+      selection: TextSelection.collapsed(offset: i),
+    );
+    const limit = TextLimit(5);
+    final full = limit.formatEditUpdate(at('hello', 2), at('heXllo', 3));
+    expect(full, at('hello', 2));
+    // A long paste keeps what fits, and what stood behind it.
+    expect(
+      limit.formatEditUpdate(at('ab', 1), at('a12345b', 6)),
+      at('a123b', 4),
+    );
+    expect(
+      limit.formatEditUpdate(at('hell', 4), at('hell\u{1F600}', 6)).text,
+      'hell',
+    );
+    expect(limit.formatEditUpdate(at('', 0), at('hi', 2)), at('hi', 2));
+  });
+
   group('email', () {
     test('accepts normal addresses', () {
       expect(Validators.email('a@b.co'), isNull);

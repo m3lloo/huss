@@ -87,8 +87,9 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
 }
 
 String _dayLabel(DateTime t, DateTime now) {
-  final d0 = DateTime(now.year, now.month, now.day);
-  final d1 = DateTime(t.year, t.month, t.day);
+  // In UTC every day has 24 hours, also when the clock changes.
+  final d0 = DateTime.utc(now.year, now.month, now.day);
+  final d1 = DateTime.utc(t.year, t.month, t.day);
   final diff = d0.difference(d1).inDays;
   if (diff == 0) return 'Today';
   if (diff == 1) return 'Yesterday';
@@ -119,6 +120,8 @@ class _Events extends ConsumerWidget {
     return ref
         .watch(hussEventsProvider)
         .when(
+          // "Load older" keeps the list, and the place in it.
+          skipLoadingOnReload: true,
           loading: () => const LoadingState(),
           error: (e, _) => ErrorState(
             message: 'Could not load your activity.',
@@ -135,25 +138,28 @@ class _Events extends ConsumerWidget {
                   return true;
               }
             }).toList();
-            if (events.isEmpty) {
+            final limit = ref.watch(activityLimitProvider);
+            // A full page means there may be older HUSSes still to load.
+            final more = all.length >= limit;
+            if (events.isEmpty && !more) {
               return const EmptyState(
                 title: 'Nothing yet',
                 message:
                     'HUSSes you send and receive show up here, newest first.',
               );
             }
-            final limit = ref.watch(activityLimitProvider);
             final byHuss = <String, List<Reaction>>{};
             for (final r
                 in ref.watch(reactionsProvider).value ?? const <Reaction>[]) {
               (byHuss[r.hussId] ??= []).add(r);
             }
-            // A full page means there may be older HUSSes still to load.
-            final more = all.length >= limit;
             final now = DateTime.now();
             // Flatten into: week chart, then day headers and events.
             final items = <Object>[];
-            if (filter == _ActivityFilter.all) items.add(all);
+            if (filter == _ActivityFilter.all) {
+              // Not just the page that is loaded: that could be one busy day.
+              items.add(ref.watch(recentEventsProvider).value ?? all);
+            }
             String? lastDay;
             for (final e in events) {
               final d = _dayLabel(e.createdAt, now);
@@ -165,7 +171,14 @@ class _Events extends ConsumerWidget {
             }
             if (more) items.add(#more);
             var n = 0;
+            // A new HUSS moves the others down. They are still the same rows.
+            final rows = {
+              for (final (i, it) in items.indexed)
+                if (it is HussEvent) it.id: i,
+            };
             return ListView.builder(
+              findChildIndexCallback: (key) =>
+                  key is ValueKey<String> ? rows[key.value] : null,
               padding: EdgeInsets.only(bottom: navClearance(context)),
               itemCount: items.length,
               itemBuilder: (context, i) {
@@ -207,10 +220,14 @@ class _WeekSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final today = DateTime.utc(now.year, now.month, now.day);
     final sent = List.filled(7, 0), got = List.filled(7, 0);
     for (final e in events) {
-      final d = DateTime(e.createdAt.year, e.createdAt.month, e.createdAt.day);
+      final d = DateTime.utc(
+        e.createdAt.year,
+        e.createdAt.month,
+        e.createdAt.day,
+      );
       final ago = today.difference(d).inDays;
       if (ago < 0 || ago > 6) continue;
       (e.sentByMe ? sent : got)[6 - ago]++;

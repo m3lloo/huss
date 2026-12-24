@@ -66,7 +66,7 @@ class SettingsScreen extends ConsumerWidget {
                   builder: (context, muted, _) => InfoRow(
                     leading: const IconBubble(Icons.music_note_rounded),
                     title: 'Background music',
-                    subtitle: 'The HUSS piano theme',
+                    subtitle: 'The HUSS theme and five more songs',
                     trailing: LabeledSwitch(
                       label: 'Background music',
                       value: !muted,

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Registers this phone's FCM token under `userDevices/{uid}/tokens/{token}` so
 /// the push gateway can reach it when the app is closed. Tokens are never
@@ -28,6 +29,7 @@ class PushService {
         return;
       }
       _uid = uid;
+      await _forgetOldToken(messaging);
       final token = await messaging.getToken();
       if (token == null) return;
       await _save(uid, token);
@@ -39,6 +41,17 @@ class PushService {
     } catch (e) {
       debugPrint('HUSS push: register failed: $e');
     }
+  }
+
+  static const _stale = 'pushTokenStale';
+
+  /// If the last person signed out without a connection, this phone's token is
+  /// still on their account. A new one makes sure their HUSSes stop here.
+  Future<void> _forgetOldToken(FirebaseMessaging messaging) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool(_stale) != true) return;
+    await messaging.deleteToken();
+    await prefs.remove(_stale);
   }
 
   Future<void> _save(String uid, String token) async {
@@ -76,9 +89,15 @@ class PushService {
           .doc(token)
           .delete()
           .timeout(const Duration(seconds: 4));
-      await FirebaseMessaging.instance.deleteToken();
+      await FirebaseMessaging.instance.deleteToken().timeout(
+        const Duration(seconds: 4),
+      );
     } catch (e) {
       debugPrint('HUSS push: unregister failed: $e');
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(_stale, true);
+      } catch (_) {}
     }
   }
 }

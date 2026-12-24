@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The sound is only named inside a URI (see createHussChannel), which the
+     release build cannot see: without this it is thrown out as unused. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@raw/huss_notification" />

@@ -64,7 +64,15 @@ class _DoubleHussState extends ConsumerState<_DoubleHuss>
     _close = Timer(
       Duration(milliseconds: (_move.seconds * 1000).round() + 700),
       () {
-        if (mounted) Navigator.of(context).maybePop();
+        if (!mounted) return;
+        // Another dialog may have opened on top meanwhile: leave that one.
+        final mine = ModalRoute.of(context);
+        if (mine == null || !mine.isActive) return;
+        if (mine.isCurrent) {
+          Navigator.of(context).pop();
+        } else {
+          Navigator.of(context).removeRoute(mine);
+        }
       },
     );
   }
@@ -188,18 +196,15 @@ class DoubleHussStage extends StatelessWidget {
         width: w,
         height: h,
         child: CustomPaint(
-          painter: RoomPainter(
+          painter: StagePainter(
             camera: RoomCamera(
               yaw: _camera.yaw,
               pitch: _camera.pitch,
               dist: _camera.dist,
             ),
-            items: const [],
             actors: [actorOf(poses.me, mine), actorOf(poses.partner, theirs)],
             particles: particlesFor(move, seconds, center: mid),
-            accent: AppColors.accent,
             dark: AppPalette.current.dark,
-            bare: true,
           ),
         ),
       ),

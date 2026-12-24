@@ -12,6 +12,8 @@ import '../settings/sub_screen.dart' show showSnack;
 Future<bool> turnOnLocationSharing(BuildContext context, WidgetRef ref) async {
   final settings = ref.read(appSettingsProvider);
   final uid = ref.read(sessionProvider).user?.uid;
+  // Asked for now: the screen may be closed while the phone is looking.
+  final shared = ref.read(locationRepositoryProvider);
   final access = await LocationService.request();
   if (!context.mounted) return false;
   if (access != LocationAccess.granted) {
@@ -33,10 +35,19 @@ Future<bool> turnOnLocationSharing(BuildContext context, WidgetRef ref) async {
   // Sharing the exact spot needs Android's "Precise" choice as well.
   if (settings.preciseLocation) await LocationService.requestPrecise();
   settings.setShareLocation(true);
-  final here = await LocationService.current(precise: settings.preciseLocation);
-  if (here != null && uid != null) {
+  final precise = settings.preciseLocation;
+  final here = await LocationService.current(precise: precise);
+  // It may have been turned off again while the phone was looking.
+  if (!settings.shareLocation) return false;
+  // HUSS was left meanwhile: friends only see me while it is open.
+  final app = WidgetsBinding.instance.lifecycleState;
+  if (app == AppLifecycleState.paused || app == AppLifecycleState.detached) {
+    return true;
+  }
+  // With another choice of how exact, the app shell has sent it by now.
+  if (here != null && uid != null && settings.preciseLocation == precise) {
     try {
-      await ref.read(locationRepositoryProvider).share(uid: uid, where: here);
+      await shared.share(uid: uid, where: here);
     } catch (_) {
       if (context.mounted) {
         showSnack(context, 'Could not share your location. Try again soon.');

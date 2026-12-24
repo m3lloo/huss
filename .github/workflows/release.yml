@@ -23,8 +23,12 @@ concurrency:
 
 jobs:
   release:
-    # After CI, only when CI passed.
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    # After CI, only when CI passed, and only for a push here: a pull request
+    # from a fork's "main" must never be built with the signing keys.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -96,12 +100,31 @@ jobs:
         run: |
           flutter pub get
           flutter build apk --release \
+            --target-platform android-arm,android-arm64 \
             --build-name="$VERSION" \
             --build-number="$GITHUB_RUN_NUMBER" \
             --dart-define=UPDATE_REPO="$GITHUB_REPOSITORY"
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk "dist/huss-v$VERSION.apk"
           (cd dist && sha256sum "huss-v$VERSION.apk" > "huss-v$VERSION.apk.sha256")
+
+      # The app and the rules it needs go out together. Without the secret the
+      # release still ships, with a warning to publish the rules by hand.
+      - name: Publish the Firestore rules and indexes
+        if: steps.v.outputs.skip != 'true'
+        env:
+          FIREBASE_DEPLOY_KEY: ${{ secrets.FIREBASE_DEPLOY_KEY }}
+        run: |
+          if [ -z "$FIREBASE_DEPLOY_KEY" ]; then
+            echo "::warning::No FIREBASE_DEPLOY_KEY secret: publish firestore.rules and firestore.indexes.json yourself."
+            exit 0
+          fi
+          printf '%s' "$FIREBASE_DEPLOY_KEY" > "$RUNNER_TEMP/deploy.json"
+          PROJECT="$(sed -n 's/^FIREBASE_PROJECT_ID *= *"\(.*\)"/\1/p' push_worker/wrangler.toml)"
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/deploy.json" \
+            npx --yes firebase-tools deploy --only firestore:rules,firestore:indexes \
+            --project "$PROJECT" --non-interactive
+          rm -f "$RUNNER_TEMP/deploy.json"
 
       - name: Publish the release
         if: steps.v.outputs.skip != 'true'

@@ -36,6 +36,7 @@ class _MilestoneDialog extends StatelessWidget {
       child: Icon(_icon(milestone), size: 52, color: AppColors.accent),
     );
     return AlertDialog(
+      scrollable: true,
       title: Semantics(
         liveRegion: true,
         child: Text(

@@ -1,10 +1,9 @@
-// Contact sheets of every move and views of the home. Run with SHOTS=1.
+// Contact sheets of every move. Run with SHOTS=1.
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:huss/domain/models/avatar_config.dart';
-import 'package:huss/domain/models/space.dart';
 import 'package:huss/features/together/room/room3d.dart';
 import 'package:huss/features/together/room/room_choreo.dart';
 
@@ -39,12 +38,7 @@ Future<void> _save(String name, ui.Picture p, double w, double h) async {
 void main() {
   test('every move, five moments each', skip: _skip, () async {
     const cell = ui.Size(380, 270);
-    const sofa = PlacedItem(id: 'sofa', x: 0.5, y: 0.2);
-    final model = furnitureFor('sofa');
-    Seat seat(double x) {
-      final p = pointOn(sofa, model, x, .12);
-      return Seat(p.x, p.z, .72, placeOf(sofa, model).angle);
-    }
+    Seat seat(double x) => Seat(x, .2, .72, 0);
 
     for (final (part, moves) in [
       (1, Interaction.values.sublist(0, 7)),
@@ -68,19 +62,14 @@ void main() {
           canvas.save();
           canvas.translate(i * cell.width, row * cell.height);
           canvas.clipRect(ui.Offset.zero & cell);
-          RoomPainter(
+          StagePainter(
             camera: RoomCamera(
               yaw: .35,
               pitch: .28,
               dist: 6.4,
-              target: V3(0, 1.2, k == Interaction.cuddle ? -1.6 : 1.2),
+              target: V3(0, 1.2, k == Interaction.cuddle ? .2 : 1.2),
             ),
-            items: k == Interaction.cuddle
-                ? [SceneItem(sofa, model)]
-                : const [],
             actors: [actorOf(p.me, _a), actorOf(p.partner, _b)],
-            accent: const ui.Color(0xFFC7FF63),
-            dark: false,
             particles: particlesFor(k, t),
           ).paint(canvas, cell);
           canvas.restore();
@@ -93,53 +82,5 @@ void main() {
         cell.height * moves.length,
       );
     }
-  });
-
-  test('the home from every side', skip: _skip, () async {
-    const cell = ui.Size(960, 440);
-    const placed = [
-      PlacedItem(id: 'sofa', x: .3, y: .1),
-      PlacedItem(id: 'rug', x: .5, y: .55),
-      PlacedItem(id: 'lamp', x: .06, y: .08),
-      PlacedItem(id: 'plant', x: .94, y: .06),
-      PlacedItem(id: 'window', x: .72, y: 0),
-      PlacedItem(id: 'books', x: .03, y: .5, r: 1),
-      PlacedItem(id: 'tv', x: .75, y: .95, r: 2),
-      PlacedItem(id: 'cat', x: .8, y: .7),
-    ];
-    final rec = ui.PictureRecorder();
-    final canvas = ui.Canvas(rec);
-    var i = 0;
-    for (final (yaw, dark, some) in [
-      (.5, false, true),
-      (.5, true, true),
-      (.0, false, true),
-      (-.33, false, true),
-      (2.4, false, true),
-      (4.2, true, false),
-    ]) {
-      canvas.save();
-      canvas.translate(i % 2 * cell.width, i ~/ 2 * cell.height);
-      canvas.clipRect(ui.Offset.zero & cell);
-      RoomPainter(
-        camera: RoomCamera(yaw: yaw),
-        items: [
-          if (some)
-            for (final p in placed) SceneItem(p, furnitureFor(p.id)),
-        ],
-        actors: const [
-          Actor(config: _a, pos: V3(-.9, 0, 1), facing: .5),
-          Actor(config: _b, pos: V3(1, 0, .8), facing: -.4, asleep: true),
-        ],
-        selectedId: i == 2 ? 'cat' : null,
-        grid: i == 2,
-        accent: const ui.Color(0xFFC7FF63),
-        dark: dark,
-        time: 3,
-      ).paint(canvas, cell);
-      canvas.restore();
-      i++;
-    }
-    await _save('home', rec.endRecording(), cell.width * 2, cell.height * 3);
   });
 }

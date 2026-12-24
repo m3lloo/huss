@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/models/auth_user.dart';
 import '../../domain/repositories/auth_repository.dart';
+import '../../domain/repositories/film_music_repository.dart';
+import '../firestore/firestore_film_music_repository.dart';
 
 class FirebaseAuthRepository implements AuthRepository {
   FirebaseAuthRepository([FirebaseAuth? auth])
@@ -88,8 +90,36 @@ class FirebaseAuthRepository implements AuthRepository {
   @override
   Future<void> signOut() async {
     await PushService.instance.unregister();
+    final uid = _auth.currentUser?.uid;
+    if (uid != null) await Future.wait([_leaveMap(uid), _goOffline(uid)]);
     await HussWidget.setTarget(); // do not leave a friend's name on the home screen
     await _auth.signOut();
+  }
+
+  /// Friends see me leave at once, not when my last report goes stale.
+  Future<void> _goOffline(String uid) async {
+    try {
+      await FirebaseFirestore.instance
+          .collection('presence')
+          .doc(uid)
+          .update({'online': false, 'lastSeen': FieldValue.serverTimestamp()})
+          .timeout(const Duration(seconds: 4));
+    } catch (e) {
+      debugPrint('HUSS auth: still shown online for a moment ($e)');
+    }
+  }
+
+  /// Takes my location down while the rules still let me.
+  Future<void> _leaveMap(String uid) async {
+    try {
+      await FirebaseFirestore.instance
+          .collection('locations')
+          .doc(uid)
+          .delete()
+          .timeout(const Duration(seconds: 4));
+    } catch (e) {
+      debugPrint('HUSS auth: location not removed ($e)');
+    }
   }
 
   @override
@@ -125,15 +155,36 @@ class FirebaseAuthRepository implements AuthRepository {
   Future<void> _deleteUserData(String uid) async {
     final db = FirebaseFirestore.instance;
     final userDoc = await db.collection('users').doc(uid).get();
-    final batch = db.batch();
-    for (final d
-        in (await db
+    final links =
+        (await db
                 .collection('connections')
                 .where('members', arrayContains: uid)
                 .get())
-            .docs) {
+            .docs;
+    // My photos first: once a connection is gone, its space is closed to me.
+    for (final link in links) {
+      if (link.data()['status'] == 'accepted') {
+        await _deletePhotos(link.id, uid);
+        for (final film in musicFilms) {
+          try {
+            await FirestoreFilmMusicRepository().takeBack(
+              link.id,
+              film,
+              myUid: uid,
+            );
+          } on AppFailure catch (e) {
+            // Left-over music must not keep anyone from leaving.
+            debugPrint('HUSS music stayed behind: $e');
+          }
+        }
+      }
+    }
+    final batch = db.batch();
+    for (final d in links) {
       batch.delete(d.reference);
     }
+    batch.delete(db.collection('locations').doc(uid));
+    batch.delete(db.collection('presence').doc(uid));
     for (final d
         in (await db
                 .collection('blocks')
@@ -150,6 +201,23 @@ class FirebaseAuthRepository implements AuthRepository {
       batch.delete(userDoc.reference);
     }
     await batch.commit();
+  }
+
+  Future<void> _deletePhotos(String pairId, String uid) async {
+    final dates = await FirebaseFirestore.instance
+        .collection('spaces')
+        .doc(pairId)
+        .collection('dates')
+        .get();
+    for (final date in dates.docs) {
+      final mine = await date.reference
+          .collection('photos')
+          .where('by', isEqualTo: uid)
+          .get();
+      for (final p in mine.docs) {
+        await p.reference.delete();
+      }
+    }
   }
 
   /// Friendly, non-revealing messages. Wrong password and unknown email read

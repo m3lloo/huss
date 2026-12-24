@@ -53,6 +53,14 @@ final syncProvider = StreamProvider.autoDispose.family<SyncSession, String>((
       .watchSync(pairIdFor(ref.read(sessionProvider), otherUid));
 });
 
+/// Waits a moment until [arrived]. What was just saved comes back a little after
+/// the saving is done; without this it would be gone from the screen in between.
+Future<void> untilArrived(bool Function() arrived) async {
+  for (var i = 0; i < 20 && !arrived(); i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  }
+}
+
 /// A live game document, kept in step between the two phones.
 final liveProvider = StreamProvider.autoDispose
     .family<LiveDoc, ({String otherUid, String game})>((ref, key) {

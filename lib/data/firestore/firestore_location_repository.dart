@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../core/utils/shared_clock.dart';
 import '../../domain/models/shared_location.dart';
 import '../../domain/repositories/location_repository.dart';
 
@@ -36,11 +37,12 @@ class FirestoreLocationRepository implements LocationRepository {
             continue;
           }
           final ts = d['updatedAt'];
-          yield SharedLocation(
+          final spot = SharedLocation(
             lat: lat.toDouble(),
             lng: lng.toDouble(),
-            updatedAt: ts is Timestamp ? ts.toDate() : DateTime.now(),
+            updatedAt: ts is Timestamp ? ts.toDate() : SharedClock.now(),
           );
+          yield spot.isFresh(SharedClock.now()) ? spot : null;
         }
         return;
       } catch (_) {

@@ -2,7 +2,6 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:huss/domain/models/space.dart';
 import 'package:huss/features/together/room/room3d.dart';
 import 'package:huss/features/together/room_catalog.dart';
 
@@ -40,19 +39,7 @@ void main() {
         canvas.save();
         canvas.translate(i % 8 * cell.width, i ~/ 8 * cell.height);
         canvas.clipRect(ui.Offset.zero & cell);
-        RoomPainter(
-          camera: RoomCamera(
-            dist: 3.2 + (m.wall ? 3 : m.radius * 2.2),
-            pitch: .35,
-            target: V3(0, m.height / 2, m.wall ? -4 : 0),
-          ),
-          items: [
-            SceneItem(PlacedItem(id: item.id, x: .5, y: m.wall ? 0 : .5), m),
-          ],
-          actors: const [],
-          accent: const ui.Color(0xFFC7FF63),
-          dark: i.isOdd,
-        ).paint(canvas, cell);
+        FurniturePainter(m).paint(canvas, cell);
         canvas.restore();
       }
       final rows = (roomItems.length / 8).ceil();

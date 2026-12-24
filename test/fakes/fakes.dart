@@ -3,6 +3,7 @@ import 'package:huss/domain/repositories/space_repository.dart';
 
 import 'dart:async';
 
+import 'package:huss/domain/huss_logic.dart';
 import 'package:huss/domain/models/auth_user.dart';
 import 'package:huss/domain/models/avatar_config.dart';
 import 'package:huss/domain/models/connection.dart';
@@ -97,6 +98,7 @@ class FakeProfileRepository implements ProfileRepository {
 
   Set<String> get codes => _codes;
   Iterable<UserProfile> get all => _profiles.values;
+  void add(UserProfile p) => _profiles[p.uid] = p;
   UserProfile? byUid(String uid) => _profiles[uid];
 
   @override
@@ -385,18 +387,32 @@ class FakeHussRepository implements HussRepository {
     _changes.add(null);
   }
 
+  /// Everything after `since` first, in one go, as the real one does.
   @override
-  Stream<HussEvent> watchIncoming(String myUid) => _arrivals.stream
-      .where((e) => e.to == myUid)
-      .map(
-        (e) => HussEvent(
-          id: e.id,
-          other: _profiles.byUid(e.from)!,
-          sentByMe: false,
-          createdAt: e.at,
-          note: e.note,
-        ),
-      );
+  Stream<HussArrivals> watchIncoming(String myUid, {DateTime? since}) async* {
+    HussEvent event(
+      ({String id, String from, String to, DateTime at, String note}) e,
+    ) => HussEvent(
+      id: e.id,
+      other: _profiles.byUid(e.from)!,
+      sentByMe: false,
+      createdAt: e.at,
+      note: e.note,
+    );
+    final mine = _events.where((e) => e.to == myUid);
+    final last = mine.isEmpty
+        ? DateTime.fromMicrosecondsSinceEpoch(0)
+        : mine.last.at;
+    final missed = [
+      if (since != null)
+        for (final e in mine)
+          if (e.at.isAfter(since)) event(e),
+    ];
+    yield HussArrivals(missed, last, missed: true);
+    yield* _arrivals.stream
+        .where((e) => e.to == myUid)
+        .map((e) => HussArrivals([event(e)], e.at));
+  }
 
   @override
   Stream<List<HussEvent>> watchEvents(String myUid, {int? limit}) async* {
@@ -415,6 +431,27 @@ class FakeHussRepository implements HussRepository {
     await for (final _ in _changes.stream) {
       yield snap();
     }
+  }
+
+  Iterable<({String id, String from, String to, DateTime at, String note})>
+  _between(String a, String b) => _events.where(
+    (e) => (e.from == a && e.to == b) || (e.from == b && e.to == a),
+  );
+
+  @override
+  Future<int> countWith(String myUid, String otherUid) async =>
+      _between(myUid, otherUid).length;
+
+  int historyReads = 0;
+
+  @override
+  Future<Set<int>> mutualDaysWith(String myUid, String otherUid) async {
+    historyReads++;
+    Set<int> days(String from) => {
+      for (final e in _between(myUid, otherUid))
+        if (e.from == from) dayNumber(e.at),
+    };
+    return days(myUid).intersection(days(otherUid));
   }
 
   final _reactions = <Reaction>[];
@@ -479,35 +516,77 @@ class FakeSpaceRepository implements SpaceRepository {
   };
 
   @override
-  Stream<Space> watchSpace(String pairId) => Stream.value(space);
+  Stream<Space> watchSpace(String pairId) async* {
+    yield space;
+    yield* _spaceChanges.stream.map((_) => space);
+  }
+
   @override
-  Future<void> savePlacement(String pairId, List<PlacedItem> placed) async =>
-      space = space.copyWith(placed: placed);
+  Future<void> savePlacement(
+    String pairId,
+    List<PlacedItem> placed, {
+    String? only,
+  }) async => space = space.copyWith(placed: placed);
   @override
   Future<void> buyItem(
     String pairId, {
     required String itemId,
     required int price,
-  }) async => space = space.copyWith(
-    coins: space.coins - price,
-    owned: [...space.owned, itemId],
-  );
+    PlacedItem? at,
+  }) async {
+    space = space.copyWith(
+      coins: space.coins - price,
+      owned: [...space.owned, itemId],
+      placed: [...space.placed, ?at],
+    );
+    _spaceChanges.add(null);
+  }
+
+  final _spaceChanges = StreamController<void>.broadcast();
+
+  @override
+  Future<void> editLife(
+    String pairId,
+    ({String text, int coins}) Function(String? current, int coins) change,
+  ) async {
+    final cur = live['life'];
+    final next = change(cur?.data, space.coins);
+    if (space.coins + next.coins < 0) {
+      throw const AppFailure('Not enough coins yet.');
+    }
+    space = space.copyWith(coins: space.coins + next.coins);
+    _spaceChanges.add(null);
+    if (next.text == cur?.data) return;
+    live['life'] = LiveDoc(v: (cur?.v ?? 0) + 1, data: next.text);
+    _liveChanges.add('life');
+  }
+
+  @override
+  Future<void> saveTeamScore(String pairId, int teamScore) async {
+    if (teamScore > space.bestTeam) space = space.copyWith(bestTeam: teamScore);
+  }
+
   @override
   Future<void> submitRound(
     String pairId, {
     required String myUid,
     required int score,
     required int coins,
-    int? teamScore,
   }) async => space = space.copyWith(coins: space.coins + coins);
   @override
   Stream<SyncSession> watchSync(String pairId) =>
       Stream.value(const SyncSession());
   @override
-  Future<void> syncReady(
+  Future<int> syncReady(
     String pairId, {
     required String myUid,
     required String partnerUid,
+  }) async => 1;
+  @override
+  Future<void> syncUnready(
+    String pairId, {
+    required String myUid,
+    required int round,
   }) async {}
   @override
   Future<void> syncFinish(
@@ -548,6 +627,7 @@ class FakeSpaceRepository implements SpaceRepository {
     String pairId,
     DatePlan date, {
     required String myUid,
+    DatePlan? from,
   }) async => dates[date.day] = date;
   @override
   Future<void> deleteDate(String pairId, String day) async => dates.remove(day);

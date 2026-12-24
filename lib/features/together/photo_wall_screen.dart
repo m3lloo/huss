@@ -40,11 +40,9 @@ class _PhotoWallScreenState extends ConsumerState<PhotoWallScreen> {
       final today = DatePlan.dayKey(DateTime.now());
       final dates = ref.read(datesProvider(widget.uid)).value ?? const [];
       if (!dates.any((d) => d.day == today)) {
-        await repo.saveDate(
-          _pair,
-          DatePlan(day: today, title: 'Photo of the day', createdBy: me),
-          myUid: me,
-        );
+        final plan = DatePlan(day: today, title: 'Photo of the day');
+        // Changes nothing if the day turns out to have a date already.
+        await repo.saveDate(_pair, plan, myUid: me, from: plan);
       }
       await repo.addPhoto(_pair, today, myUid: me, base64Jpeg: b64);
       if (mounted) showSnack(context, 'Added to your photo wall');
@@ -59,6 +57,20 @@ class _PhotoWallScreenState extends ConsumerState<PhotoWallScreen> {
       }
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _delete(String day, String id) async {
+    try {
+      await ref.read(spaceRepositoryProvider).deletePhoto(_pair, day, id);
+    } catch (e) {
+      if (!mounted) return;
+      showSnack(
+        context,
+        e is AppFailure
+            ? e.message
+            : 'Could not delete that photo. Please try again.',
+      );
     }
   }
 
@@ -119,13 +131,6 @@ class _PhotoWallScreenState extends ConsumerState<PhotoWallScreen> {
                 ),
               ),
             ),
-            if (dates.isEmpty)
-              EmptyState(
-                title: 'No photos yet',
-                message:
-                    'Photos you and ${c.other.displayName} add to your dates show up here.',
-                icon: Icons.photo_library_rounded,
-              ),
             for (final d in dates)
               _DaySection(
                 key: ValueKey(d.day),
@@ -135,15 +140,38 @@ class _PhotoWallScreenState extends ConsumerState<PhotoWallScreen> {
                   context,
                   p,
                   onDelete: p.by == ref.read(sessionProvider).user?.uid
-                      ? () => ref
-                            .read(spaceRepositoryProvider)
-                            .deletePhoto(_pair, d.day, p.id)
+                      ? () => _delete(d.day, p.id)
                       : null,
                 ),
               ),
+            _NoPhotos(uid: widget.uid, dates: dates, name: c.other.displayName),
           ],
         );
       },
+    );
+  }
+}
+
+/// Says so when none of the [dates] has a photo. It stops looking at the first
+/// one that does.
+class _NoPhotos extends ConsumerWidget {
+  const _NoPhotos({required this.uid, required this.dates, required this.name});
+
+  final String uid, name;
+  final List<DatePlan> dates;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    for (final d in dates) {
+      final photos = ref.watch(datePhotosProvider((otherUid: uid, day: d.day)));
+      if (photos.isLoading || (photos.value?.isNotEmpty ?? false)) {
+        return const SizedBox.shrink();
+      }
+    }
+    return EmptyState(
+      title: 'No photos yet',
+      message: 'Photos you and $name add to your dates show up here.',
+      icon: Icons.photo_library_rounded,
     );
   }
 }

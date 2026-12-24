@@ -12,6 +12,7 @@ import '../../domain/models/avatar_config.dart';
 enum _Cat {
   body('Body', Icons.accessibility_new_rounded),
   eras('Eras', Icons.stars_rounded),
+  match('Match', Icons.favorite_rounded),
   hair('Hair', Icons.face_retouching_natural_rounded),
   face('Face', Icons.mood_rounded),
   top('Top', Icons.checkroom_rounded),
@@ -356,6 +357,21 @@ class _CharacterBuilderState extends State<CharacterBuilder> {
               onSelected: _set,
               base: c,
               torsoWhen: (i) => const {31, 33, 34, 35}.contains(i),
+            ),
+          ],
+        );
+      case _Cat.match:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const _Label('Looks for two: you wear one, they wear the other'),
+            Wrap(
+              spacing: 10,
+              runSpacing: 14,
+              children: [
+                for (final m in AvatarConfig.matchLooks)
+                  _MatchCard(look: m, base: c, onSelected: _set),
+              ],
             ),
           ],
         );
@@ -746,6 +762,79 @@ class _Swatches extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Both halves of a matching look. Each can be tapped.
+class _MatchCard extends StatelessWidget {
+  const _MatchCard({
+    required this.look,
+    required this.base,
+    required this.onSelected,
+  });
+
+  final MatchLook look;
+  final AvatarConfig base;
+  final ValueChanged<AvatarConfig> onSelected;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 148,
+    child: Column(
+      children: [
+        Row(
+          children: [
+            for (final i in [0, 1]) ...[
+              if (i > 0) const SizedBox(width: 6),
+              Expanded(child: _half(i)),
+            ],
+          ],
+        ),
+        const SizedBox(height: 4),
+        ExcludeSemantics(
+          child: Text(
+            look.name,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _half(int i) {
+    final preview = look.half(i, base);
+    final on = preview == base;
+    return Semantics(
+      button: true,
+      selected: on,
+      label: '${look.name}, half ${i + 1}',
+      child: GestureDetector(
+        onTap: () => onSelected(preview),
+        child: ExcludeSemantics(
+          child: Container(
+            height: 104,
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: on ? AppColors.accent : Colors.transparent,
+                width: 2.5,
+              ),
+            ),
+            child: Center(
+              child: IdleBlockyCharacter(
+                height: 92,
+                config: preview,
+                animate: false,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

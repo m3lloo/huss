@@ -31,9 +31,9 @@ import '../features/together/games/doodle_screen.dart';
 import '../features/together/games/quiz_screen.dart';
 import '../features/together/games/roulette_screen.dart';
 import '../features/together/games/solo/solo_screens.dart';
-import '../features/together/home_room_screen.dart';
 import '../features/together/sync_tap_screen.dart';
 import '../features/together/together_screen.dart';
+import '../features/together/world/world_screen.dart';
 import 'app_shell.dart';
 import 'session.dart';
 
@@ -196,7 +196,10 @@ GoRouter createRouter(SessionController session) {
         path: '${Routes.together}/:uid/home',
         pageBuilder: (c, s) => hussPage(
           key: s.pageKey,
-          child: HomeRoomScreen(uid: s.pathParameters['uid'] ?? ''),
+          child: WorldScreen(
+            uid: s.pathParameters['uid'] ?? '',
+            join: s.uri.queryParameters['join'] == '1',
+          ),
         ),
       ),
       GoRoute(

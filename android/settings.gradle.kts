@@ -23,6 +23,8 @@ plugins {
     id("org.jetbrains.kotlin.android") version "2.4.20" apply false
     // Firebase: processes android/app/google-services.json
     id("com.google.gms.google-services") version "4.6.0" apply false
+    // Firebase: crash reports of released builds
+    id("com.google.firebase.crashlytics") version "3.0.6" apply false
 }
 
 include(":app")

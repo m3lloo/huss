@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -41,6 +43,20 @@ class ConnectionsScreen extends ConsumerStatefulWidget {
 class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen> {
   int _mode = 0; // 0 = my people, 1 = add someone
 
+  /// The code scanned from the header, and how many that makes.
+  String? _scanned;
+  int _scans = 0;
+
+  Future<void> _scan() async {
+    final code = await context.push<String>(Routes.scanQr);
+    if (code == null || !mounted) return;
+    setState(() {
+      _mode = 1;
+      _scanned = code;
+      _scans++;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final online = isOnline(ref);
@@ -65,7 +81,7 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen> {
             SoftIconButton(
               icon: Icons.qr_code_scanner_rounded,
               tooltip: 'Scan a QR code',
-              onPressed: online ? () => context.push(Routes.scanQr) : null,
+              onPressed: online ? _scan : null,
             ),
             SoftIconButton(
               icon: Icons.qr_code_2_rounded,
@@ -78,7 +94,10 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
           child: SegmentedPills<int>(
             value: _mode,
-            onChanged: (v) => setState(() => _mode = v),
+            onChanged: (v) => setState(() {
+              _mode = v;
+              _scanned = null;
+            }),
             options: [
               (
                 0,
@@ -96,7 +115,10 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen> {
             switchInCurve: Motion.curve,
             child: _mode == 0
                 ? const _SearchableConnections(key: ValueKey('people'))
-                : const _AddSomeoneTab(key: ValueKey('add')),
+                : _AddSomeoneTab(
+                    key: ValueKey(('add', _scans)),
+                    code: _scanned,
+                  ),
           ),
         ),
       ],
@@ -105,7 +127,10 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen> {
 }
 
 class _AddSomeoneTab extends ConsumerStatefulWidget {
-  const _AddSomeoneTab({super.key});
+  const _AddSomeoneTab({super.key, this.code});
+
+  /// Looked up right away.
+  final String? code;
 
   @override
   ConsumerState<_AddSomeoneTab> createState() => _AddSomeoneTabState();
@@ -117,6 +142,17 @@ class _AddSomeoneTabState extends ConsumerState<_AddSomeoneTab> {
   bool _busy = false;
   UserProfile? _found;
   String? _sentNote;
+
+  @override
+  void initState() {
+    super.initState();
+    final code = widget.code;
+    if (code == null) return;
+    _controller.text = code;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_search());
+    });
+  }
 
   Future<void> _search() async {
     final session = ref.read(sessionProvider);
@@ -534,179 +570,184 @@ class _MyConnectionsTab extends ConsumerWidget {
         message: 'Could not load your connections.',
         onRetry: () => ref.invalidate(connectionsProvider),
       ),
-      data: (everyone) {
-        final q = query.trim().toLowerCase().replaceFirst('@', '');
-        final all = q.isEmpty
-            ? everyone
-            : everyone
-                  .where(
-                    (c) =>
-                        c.other.displayName.toLowerCase().contains(q) ||
-                        c.other.username.toLowerCase().contains(q),
-                  )
-                  .toList();
-        if (everyone.isNotEmpty && all.isEmpty) {
-          return const EmptyState(
-            icon: Icons.search_off_rounded,
-            title: 'No matches',
-            message: 'Nobody in your connections matches that name.',
-          );
-        }
-        if (all.isEmpty) {
-          return const EmptyState(
-            icon: Icons.people_outline_rounded,
-            title: 'No connections yet',
-            message: 'Add someone with their HUSS code. When they accept, they show up here.',
-          );
-        }
-        final incoming = all.where((c) => c.isIncomingRequest).toList();
-        final sent = all.where((c) => c.isSentRequest).toList();
-        final connected = all.where((c) => c.isConnected).toList()
-          ..sort((a, b) {
-            final fa = settings.isFavorite(a.other.uid) ? 0 : 1;
-            final fb = settings.isFavorite(b.other.uid) ? 0 : 1;
-            if (fa != fb) return fa - fb;
-            return a.other.displayName.toLowerCase().compareTo(
-              b.other.displayName.toLowerCase(),
+      // The pins are a setting, which says itself when it changes.
+      data: (everyone) => ListenableBuilder(
+        listenable: settings,
+        builder: (context, _) {
+          final q = query.trim().toLowerCase().replaceFirst('@', '');
+          final all = q.isEmpty
+              ? everyone
+              : everyone
+                    .where(
+                      (c) =>
+                          c.other.displayName.toLowerCase().contains(q) ||
+                          c.other.username.toLowerCase().contains(q),
+                    )
+                    .toList();
+          if (everyone.isNotEmpty && all.isEmpty) {
+            return const EmptyState(
+              icon: Icons.search_off_rounded,
+              title: 'No matches',
+              message: 'Nobody in your connections matches that name.',
             );
-          });
-        var i = 0;
-        return ListView(
-          padding: EdgeInsets.only(top: 4, bottom: navClearance(context)),
-          children: [
-            if (incoming.isNotEmpty) ...[
-              SectionLabel(
-                'Requests',
-                trailing: Tag(
-                  '${incoming.length} new',
-                  icon: Icons.mark_email_unread_rounded,
-                ),
-              ),
-              for (final c in incoming)
-                _PersonRow(
-                  index: i++,
-                  profile: c.other,
-                  subtitle: 'wants to connect',
-                  actions: [
-                    IconButton(
-                      tooltip: 'Decline',
-                      onPressed: !online
-                          ? null
-                          : () => _run(
-                              context,
-                              () => repo.remove(connectionId: c.id),
-                              'Request declined',
-                            ),
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-                    IconButton.filled(
-                      tooltip: 'Accept',
-                      onPressed: !online
-                          ? null
-                          : () => _run(
-                              context,
-                              () => repo.accept(myUid: me, connectionId: c.id),
-                              'Connected with @${c.other.username}',
-                            ),
-                      icon: const Icon(Icons.check_rounded),
-                    ),
-                  ],
-                ),
-            ],
-            if (sent.isNotEmpty) ...[
-              const SectionLabel('Waiting'),
-              for (final c in sent)
-                _PersonRow(
-                  index: i++,
-                  profile: c.other,
-                  subtitle: 'waiting for them',
-                  actions: [
-                    TextButton(
-                      onPressed: !online
-                          ? null
-                          : () => _run(
-                              context,
-                              () => repo.remove(connectionId: c.id),
-                              'Request cancelled',
-                            ),
-                      child: const Text('Cancel'),
-                    ),
-                  ],
-                ),
-            ],
-            if (connected.isNotEmpty) ...[
-              SectionLabel(
-                'Friends',
-                trailing: Text(
-                  '${connected.length}',
-                  style: TextStyle(
-                    color: AppColors.textMuted,
-                    fontWeight: FontWeight.w800,
+          }
+          if (all.isEmpty) {
+            return const EmptyState(
+              icon: Icons.people_outline_rounded,
+              title: 'No connections yet',
+              message: 'Add someone with their HUSS code. When they accept, they show up here.',
+            );
+          }
+          final incoming = all.where((c) => c.isIncomingRequest).toList();
+          final sent = all.where((c) => c.isSentRequest).toList();
+          final connected = all.where((c) => c.isConnected).toList()
+            ..sort((a, b) {
+              final fa = settings.isFavorite(a.other.uid) ? 0 : 1;
+              final fb = settings.isFavorite(b.other.uid) ? 0 : 1;
+              if (fa != fb) return fa - fb;
+              return a.other.displayName.toLowerCase().compareTo(
+                b.other.displayName.toLowerCase(),
+              );
+            });
+          var i = 0;
+          return ListView(
+            padding: EdgeInsets.only(top: 4, bottom: navClearance(context)),
+            children: [
+              if (incoming.isNotEmpty) ...[
+                SectionLabel(
+                  'Requests',
+                  trailing: Tag(
+                    '${incoming.length} new',
+                    icon: Icons.mark_email_unread_rounded,
                   ),
                 ),
-              ),
-              _FriendGrid(
-                first: i,
-                children: [
-                  for (final c in connected)
-                    _FriendCard(
-                      profile: c.other,
-                      pinned: settings.isFavorite(c.other.uid),
-                      onTap: () =>
-                          context.push('${Routes.person}/${c.other.uid}'),
-                      onHuss: () =>
-                          context.go('${Routes.home}?to=${c.other.uid}'),
-                      menu: PopupMenuButton<String>(
-                        tooltip: 'More about ${c.other.displayName}',
-                        icon: Icon(
-                          Icons.more_vert_rounded,
-                          color: AppColors.textMuted,
-                        ),
-                        color: AppColors.surfaceHigh,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        onSelected: (v) {
-                          switch (v) {
-                            case 'pin':
-                              settings.toggleFavorite(c.other.uid);
-                            case 'block':
-                              _confirm(context, ref, c, block: true);
-                            case 'remove':
-                              _confirm(context, ref, c, block: false);
-                          }
-                        },
-                        itemBuilder: (_) => [
-                          PopupMenuItem(
-                            value: 'pin',
-                            child: Text(
-                              settings.isFavorite(c.other.uid)
-                                  ? 'Unpin from Home'
-                                  : 'Pin to Home',
-                            ),
-                          ),
-                          PopupMenuItem(
-                            value: 'remove',
-                            enabled: online,
-                            child: const Text('Remove'),
-                          ),
-                          PopupMenuItem(
-                            value: 'block',
-                            enabled: online,
-                            child: Text(
-                              'Block',
-                              style: TextStyle(color: AppColors.error),
-                            ),
-                          ),
-                        ],
+                for (final c in incoming)
+                  _PersonRow(
+                    index: i++,
+                    profile: c.other,
+                    subtitle: 'wants to connect',
+                    actions: [
+                      IconButton(
+                        tooltip: 'Decline',
+                        onPressed: !online
+                            ? null
+                            : () => _run(
+                                context,
+                                () => repo.remove(connectionId: c.id),
+                                'Request declined',
+                              ),
+                        icon: const Icon(Icons.close_rounded),
                       ),
+                      IconButton.filled(
+                        tooltip: 'Accept',
+                        onPressed: !online
+                            ? null
+                            : () => _run(
+                                context,
+                                () =>
+                                    repo.accept(myUid: me, connectionId: c.id),
+                                'Connected with @${c.other.username}',
+                              ),
+                        icon: const Icon(Icons.check_rounded),
+                      ),
+                    ],
+                  ),
+              ],
+              if (sent.isNotEmpty) ...[
+                const SectionLabel('Waiting'),
+                for (final c in sent)
+                  _PersonRow(
+                    index: i++,
+                    profile: c.other,
+                    subtitle: 'waiting for them',
+                    actions: [
+                      TextButton(
+                        onPressed: !online
+                            ? null
+                            : () => _run(
+                                context,
+                                () => repo.remove(connectionId: c.id),
+                                'Request cancelled',
+                              ),
+                        child: const Text('Cancel'),
+                      ),
+                    ],
+                  ),
+              ],
+              if (connected.isNotEmpty) ...[
+                SectionLabel(
+                  'Friends',
+                  trailing: Text(
+                    '${connected.length}',
+                    style: TextStyle(
+                      color: AppColors.textMuted,
+                      fontWeight: FontWeight.w800,
                     ),
-                ],
-              ),
+                  ),
+                ),
+                _FriendGrid(
+                  first: i,
+                  children: [
+                    for (final c in connected)
+                      _FriendCard(
+                        profile: c.other,
+                        pinned: settings.isFavorite(c.other.uid),
+                        onTap: () =>
+                            context.push('${Routes.person}/${c.other.uid}'),
+                        onHuss: () =>
+                            context.go('${Routes.home}?to=${c.other.uid}'),
+                        menu: PopupMenuButton<String>(
+                          tooltip: 'More about ${c.other.displayName}',
+                          icon: Icon(
+                            Icons.more_vert_rounded,
+                            color: AppColors.textMuted,
+                          ),
+                          color: AppColors.surfaceHigh,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          onSelected: (v) {
+                            switch (v) {
+                              case 'pin':
+                                settings.toggleFavorite(c.other.uid);
+                              case 'block':
+                                _confirm(context, ref, c, block: true);
+                              case 'remove':
+                                _confirm(context, ref, c, block: false);
+                            }
+                          },
+                          itemBuilder: (_) => [
+                            PopupMenuItem(
+                              value: 'pin',
+                              child: Text(
+                                settings.isFavorite(c.other.uid)
+                                    ? 'Unpin from Home'
+                                    : 'Pin to Home',
+                              ),
+                            ),
+                            PopupMenuItem(
+                              value: 'remove',
+                              enabled: online,
+                              child: const Text('Remove'),
+                            ),
+                            PopupMenuItem(
+                              value: 'block',
+                              enabled: online,
+                              child: Text(
+                                'Block',
+                                style: TextStyle(color: AppColors.error),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ],
             ],
-          ],
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }

@@ -6,6 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/models/avatar_config.dart';
 import '../graphics/solid.dart';
 import '../theme/app_colors.dart';
+import 'mood.dart';
+
+part 'blocky_face.dart';
 
 /// Which limb a block belongs to, so poses move the right ones.
 enum _Limb { none, arm, leg, head }
@@ -103,11 +106,20 @@ class BlockyCharacterPainter extends CustomPainter {
     this.rightArm = 1,
     this.bend = 0,
     this.wrap = 0,
+    this.tuckLeft = 0,
+    this.tuckRight = 0,
     this.roll = 0,
     this.nod = 0,
     this.turn = 0,
     this.still = false,
+    this.mood,
+    this.clock = 0,
   });
+
+  /// What the face shows instead of the one it was given, if anything. [clock]
+  /// moves its tears and trembling lips.
+  final Mood? mood;
+  final double clock;
 
   /// -1..1 walking stride: legs and arms swing against each other.
   final double swing;
@@ -136,6 +148,10 @@ class BlockyCharacterPainter extends CustomPainter {
 
   /// 0..1 closes reaching arms around someone.
   final double wrap;
+
+  /// 0..1 how far each arm is folded in front of the body, a hand on the lap,
+  /// so somebody can sit right beside it.
+  final double tuckLeft, tuckRight;
 
   /// The head on its neck, radians: tipped sideways, nodded down, turned.
   final double roll, nod, turn;
@@ -367,6 +383,12 @@ class BlockyCharacterPainter extends CustomPainter {
     box(-0.07, 0.07, 3.72, 3.92, tf, tf + 0.1, dk);
   }
 
+  static double _armW(AvatarConfig c) => switch (c.body) {
+    1 => 0.8,
+    0 => 0.98,
+    _ => 0.88,
+  };
+
   static double _armX(AvatarConfig c) => switch (c.body) {
     1 => 1.75 / 2 + 0.8 / 2 + 0.02,
     0 => 2.1 / 2 + 0.98 / 2 + 0.02,
@@ -383,7 +405,7 @@ class BlockyCharacterPainter extends CustomPainter {
     final masc = cfg.body == 0;
     final tw = fem ? 1.75 : (masc ? 2.1 : 1.9);
     final td = fem ? 0.95 : 1.05;
-    final armW = fem ? 0.8 : (masc ? 0.98 : 0.88);
+    final armW = _armW(cfg);
     final legW = fem ? 0.86 : (masc ? 0.98 : 0.92);
     final legX = legW / 2 + 0.035;
     final legHw = legW / 2 + 0.02;
@@ -1156,6 +1178,147 @@ class BlockyCharacterPainter extends CustomPainter {
             box(x0, x1, y0, y1, tf, tf + 0.04, heart);
           }
         }
+      case 30: // kimono: crossed collar, wide sash, a long wrap to the shins
+        {
+          final dk = _shade(top, 0.72), hi = _shade(top, 1.4);
+          const sash = Color(0xFFE8C45A);
+          final w = tw / 2 + 0.05, d = td / 2 + 0.05;
+          const hem = 0.42;
+          box(-w, 0.06, hem, 2.02, d - 0.07, d, top);
+          box(0.06, w, hem, 2.02, d - 0.09, d - 0.02, dk);
+          box(-w, w, hem, 2.02, -d, -d + 0.07, top);
+          box(w - 0.07, w, hem, 2.02, -d + 0.07, d - 0.09, top);
+          box(-w, -w + 0.07, hem, 2.02, -d + 0.07, d - 0.07, top);
+          for (final (x, y) in [(-0.55, 0.7), (-0.3, 1.2), (-0.62, 1.6)]) {
+            box(x, x + 0.16, y, y + 0.16, d, d + 0.03, hi);
+          }
+          frame(2.0, 2.62, tw / 2, td / 2, 0.06, sash);
+          box(-0.14, 0.14, 2.2, 2.42, tf + 0.06, tf + 0.11, dk);
+          box(-0.4, 0.4, 2.1, 2.75, tb - 0.24, tb - 0.06, dk);
+          if (!scarf) {
+            for (var i = 0; i < 5; i++) {
+              final x = tw * 0.32 - i * 0.14, y0 = 3.72 - i * 0.24;
+              box(x - 0.14, x, y0, y0 + 0.28, tf, tf + 0.05, cream);
+              if (i < 3) {
+                box(-x, -x + 0.14, y0, y0 + 0.28, tf, tf + 0.05, cream);
+              }
+            }
+          }
+          for (final (x, y) in [(0.42, 2.9), (-0.7, 3.0), (0.6, 3.4)]) {
+            box(x, x + 0.16, y, y + 0.16, tf, tf + 0.03, hi);
+          }
+        }
+      case 31: // happi coat: open front, bold collar, crest on the back
+        {
+          final dk = _shade(top, 0.6);
+          box(-tw * 0.14, tw * 0.14, 2.0, 4.0, tf, tf + 0.025, cream);
+          for (final s in [-1.0, 1.0]) {
+            final x0 = s > 0 ? tw * 0.14 : -tw * 0.27;
+            final x1 = s > 0 ? tw * 0.27 : -tw * 0.14;
+            box(x0, x1, 2.0, 4.0, tf, tf + 0.06, dk);
+            box(
+              s > 0 ? x0 + 0.05 : x0 + 0.05,
+              x1 - 0.05,
+              2.9,
+              3.5,
+              tf + 0.06,
+              tf + 0.08,
+              Colors.white,
+            );
+          }
+          frame(2.38, 2.56, tw / 2, td / 2, 0.05, Colors.white);
+          frame(2.0, 2.14, tw / 2, td / 2, 0.04, Colors.white);
+          box(-0.45, 0.45, 2.8, 3.7, tb - 0.04, tb, Colors.white);
+          box(-0.28, 0.28, 2.97, 3.53, tb - 0.07, tb - 0.04, dk);
+        }
+      case 32 || 33: // half a heart each: side by side they make a whole one
+        {
+          final s = cfg.top == 32 ? 1.0 : -1.0;
+          const heart = Color(0xFFFF4F7B);
+          final edge = tw / 2;
+          for (final (len, y0, y1) in [
+            (0.5, 3.35, 3.55),
+            (0.72, 3.1, 3.35),
+            (0.72, 2.9, 3.1),
+            (0.52, 2.72, 2.9),
+            (0.32, 2.56, 2.72),
+            (0.14, 2.42, 2.56),
+          ]) {
+            // The left half sits against the wearer's own left edge, so the
+            // two meet when they stand shoulder to shoulder.
+            box(
+              s > 0 ? edge - len : -edge,
+              s > 0 ? edge : -edge + len,
+              y0,
+              y1,
+              tf,
+              tf + 0.045,
+              heart,
+            );
+          }
+          if (!scarf) {
+            box(
+              -tw * 0.31,
+              tw * 0.31,
+              3.75,
+              4.06,
+              tb - 0.3,
+              tb,
+              _shade(top, 0.82),
+            );
+          }
+          frame(2.0, 2.2, tw / 2, td / 2, 0.04, _shade(top, 0.85));
+        }
+      case 34: // pajamas: piping, buttons, pocket and little stars
+        {
+          final hi = _shade(top, 1.35);
+          box(-0.04, 0.04, 2.0, 3.7, tf, tf + 0.03, Colors.white);
+          for (final y in [2.3, 2.75, 3.2]) {
+            box(0.07, 0.16, y, y + 0.09, tf, tf + 0.05, Colors.white);
+          }
+          if (!scarf) {
+            for (final s in [-1.0, 1.0]) {
+              final x0 = s > 0 ? 0.04 : -tw * 0.4;
+              final x1 = s > 0 ? tw * 0.4 : -0.04;
+              box(x0, x1, 3.7, 4.0, tf, tf + 0.05, hi);
+            }
+          }
+          box(tw * 0.18, tw * 0.4, 3.0, 3.35, tf, tf + 0.04, hi);
+          for (final (x, y) in [(-0.6, 2.4), (-0.35, 3.1), (0.45, 2.45)]) {
+            box(x, x + 0.13, y, y + 0.13, tf, tf + 0.025, Colors.white);
+            box(x, x + 0.13, y, y + 0.13, tb - 0.025, tb, Colors.white);
+          }
+          frame(2.0, 2.1, tw / 2, td / 2, 0.03, Colors.white);
+        }
+      case 35 || 36: // jerseys with a big number, front and back
+        {
+          const px = 0.17;
+          final rows = cfg.top == 35
+              ? const ['010', '110', '010', '010', '111']
+              : const ['111', '001', '111', '100', '111'];
+          for (var r = 0; r < 5; r++) {
+            for (var i = 0; i < 3; i++) {
+              if (rows[r][i] != '1') continue;
+              final x = -1.5 * px + i * px, y = 3.35 - r * px;
+              box(x, x + px, y, y + px, tf, tf + 0.04, Colors.white);
+              box(-x - px, -x, y, y + px, tb - 0.04, tb, Colors.white);
+            }
+          }
+          for (final s in [-1.0, 1.0]) {
+            final x0 = s > 0 ? tw / 2 : -tw / 2 - 0.03;
+            final x1 = s > 0 ? tw / 2 + 0.03 : -tw / 2;
+            box(x0, x1, 2.0, 4.0, -0.2, 0.2, Colors.white);
+          }
+          frame(2.0, 2.12, tw / 2, td / 2, 0.035, Colors.white);
+        }
+      case 37: // bear onesie: soft tummy, zip, tail, and a hood with ears
+        {
+          final belly = _shade(top, 1.35), dk = _shade(top, 0.75);
+          box(-tw * 0.3, tw * 0.3, 2.1, 3.4, tf, tf + 0.05, belly);
+          box(-0.03, 0.03, 3.4, 4.0, tf, tf + 0.04, dk);
+          box(-0.17, 0.17, 2.05, 2.4, tb - 0.24, tb, belly);
+          if (!scarf) frame(3.8, 4.06, tw / 2, td / 2, 0.08, dk);
+        }
       case 14: // armour: plate over cloth, pauldrons, belt, tassets
         {
           const steel = Color(0xFF59616B);
@@ -1262,6 +1425,11 @@ class BlockyCharacterPainter extends CustomPainter {
       ],
       29 => [(1.49, top), (0.16, _shade(top, 0.85))],
       17 => [(1.5, cream), (0.2, top)],
+      30 => [(0.9, top), (0.5, _shade(top, 0.92)), (0.12, cream)],
+      31 => [(1.05, top), (0.12, Colors.white)],
+      32 || 33 || 37 => [(1.65, top), (0.12, _shade(top, 0.82))],
+      34 => [(1.5, top), (0.1, Colors.white)],
+      35 || 36 => [(0.75, top), (0.12, Colors.white)],
       8 => [(1.49, top), (0.16, _shade(top, 0.85))],
       9 => [(0.73, top), (0.12, navy)],
       10 => [(0.55, top), (0.55, _shade(top, 0.88)), (0.55, top)],
@@ -1313,6 +1481,35 @@ class BlockyCharacterPainter extends CustomPainter {
         _ink,
       ).tinted(skin).asHead().on(_Limb.head, 1),
     );
+    if (cfg.top == 37) {
+      // The onesie's hood: down the back of the head, with round ears.
+      final belly = _shade(top, 1.35);
+      for (final q in [
+        _Part(-0.66, 0.66, headY - 0.5, headY + 0.72, -0.78, -0.62, top),
+        for (final s in [-1.0, 1.0]) ...[
+          _Part(
+            s * 0.46 - 0.2,
+            s * 0.46 + 0.2,
+            headY + 0.72,
+            headY + 1.04,
+            -0.72,
+            -0.5,
+            top,
+          ),
+          _Part(
+            s * 0.46 - 0.11,
+            s * 0.46 + 0.11,
+            headY + 0.78,
+            headY + 0.96,
+            -0.5,
+            -0.46,
+            belly,
+          ),
+        ],
+      ]) {
+        parts.add(q.on(_Limb.head, 1));
+      }
+    }
     final full = _hair(headY, hair, tf);
     var hatLine = 0.0;
     _hatLine.forEach((hat, line) {
@@ -2362,6 +2559,7 @@ class BlockyCharacterPainter extends CustomPainter {
       _remember(_partCache, 64, config, () => _buildStatic());
 
   bool get _atRest =>
+      mood == null &&
       swing == 0 &&
       armsForward == 0 &&
       sit == 0 &&
@@ -2438,17 +2636,21 @@ class BlockyCharacterPainter extends CustomPainter {
       switch (q.limb) {
         case _Limb.arm:
           final share = q.side < 0 ? leftArm : rightArm;
-          final up = arms * share, fwd = armsForward * share;
+          final tuck = q.side < 0 ? tuckLeft : tuckRight, free = 1 - tuck;
+          final up = arms * share * free, fwd = armsForward * share * free;
           final pivot = V3(q.side * _armX(config), 3.75, 0);
-          final rz = q.side * (0.07 + up * 2.6);
-          final rx = -q.side * 0.65 * swing - fwd * 1.5;
+          final rz = q.side * (0.07 * free + up * 2.6);
+          final rx = -q.side * 0.65 * swing * free - fwd * 1.5;
           final ry = -q.side * wrap * fwd * 0.5;
           final bend =
-              -(0.42 * swing.abs() +
+              -(0.42 * swing.abs() * free +
                   0.5 * fwd * (1 - wrap) +
-                  1.4 * up * (1 - up));
+                  1.4 * up * (1 - up) +
+                  1.5 * sit * tuck);
+          final arm = _armW(config) + 0.06;
+          final lap = V3(-q.side * arm * tuck, 0, (0.56 + arm / 2) * tuck);
           // Bent elbows fold inwards when the arms close round someone.
-          V3 root(V3 p) => waist(_turn(p, pivot, rx, rz, ry));
+          V3 root(V3 p) => waist(_turn(p, pivot, rx, rz, ry) + lap);
           if (wrap > 0 && fwd > 0 && q.y0 < 3.0) {
             final hinge = V3((q.x0 + q.x1) / 2, 3.0, 0);
             V3 fore(V3 p) => root(_turn(p, hinge, 0, -q.side * wrap * fwd));
@@ -2485,7 +2687,11 @@ class BlockyCharacterPainter extends CustomPainter {
             solid(q, q.color, q.y1 > 2.05 ? waist : null);
           }
       }
-      if (q.head) _faceOn(out, (p) => put(neck(p)));
+      if (q.head) {
+        V3 on(V3 p) => put(neck(p));
+        final m = mood;
+        m == null ? _faceOn(out, on) : _feelOn(out, on, m);
+      }
     }
     if (eye != null) out.removeWhere((q) => !q.facing(eye));
     return out;
@@ -2844,11 +3050,15 @@ class BlockyCharacterPainter extends CustomPainter {
       old.rightArm != rightArm ||
       old.bend != bend ||
       old.wrap != wrap ||
+      old.tuckLeft != tuckLeft ||
+      old.tuckRight != tuckRight ||
       old.roll != roll ||
       old.nod != nod ||
       old.turn != turn ||
       old.crop != crop ||
       old.wide != wide ||
+      old.mood != mood ||
+      old.clock != clock ||
       old.config != config ||
       old.rings != rings;
 }
@@ -2900,8 +3110,17 @@ class _IdleBlockyCharacterState extends State<IdleBlockyCharacter>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final reduce = MediaQuery.disableAnimationsOf(context);
-    if (widget.animate && !reduce) {
+    _moveOrRest();
+  }
+
+  @override
+  void didUpdateWidget(IdleBlockyCharacter old) {
+    super.didUpdateWidget(old);
+    if (old.animate != widget.animate) _moveOrRest();
+  }
+
+  void _moveOrRest() {
+    if (widget.animate && !MediaQuery.disableAnimationsOf(context)) {
       if (!_c.isAnimating) _c.repeat();
     } else {
       _c.stop();

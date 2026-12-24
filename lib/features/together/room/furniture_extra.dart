@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'room3d.dart' show Box, Furniture;
@@ -23,32 +25,78 @@ List<Box> _legs(double hw, double hd, double h, int color, [double t = .07]) =>
           _b(sx - t, sx + t, 0, h, sz - t, sz + t, color),
     ];
 
-/// A row of little glowing bulbs hanging in a curve on a wall.
-List<Box> _bulbs(List<int> colors, double span, double top) {
-  final out = <Box>[];
-  final n = colors.length;
-  for (var i = 0; i < n; i++) {
-    final u = i / (n - 1);
-    final x = -span + u * span * 2;
-    final sag = (1 - (2 * u - 1) * (2 * u - 1)) * .32;
-    out.add(
+/// How far a string between two hooks hangs down at [u] (0 to 1) along it.
+double _sag(double u, double deep) => (1 - (2 * u - 1) * (2 * u - 1)) * deep;
+
+/// A string from hook to hook, in short pieces that follow the sag.
+List<Box> _string(double span, double top, double deep, int color) {
+  const n = 16;
+  double y(int i) => top - _sag(i / n, deep);
+  return [
+    for (final x in [-span, span])
+      _b(x - .05, x + .05, top - .05, top + .05, 0, .08, 0xC9A86A),
+    for (var i = 0; i < n; i++)
       _b(
-        x - .05,
-        x + .05,
-        top - sag - .12,
-        top - sag,
-        .05,
-        .13,
-        colors[i],
-        glow: true,
+        -span + i * 2 * span / n,
+        -span + (i + 1) * 2 * span / n,
+        math.min(y(i), y(i + 1)) - .012,
+        math.max(y(i), y(i + 1)) + .012,
+        .03,
+        .055,
+        color,
       ),
-    );
-    out.add(
-      _b(x - .015, x + .015, top - sag, top - sag + .1, .06, .09, 0x6B5A4A),
-    );
-  }
-  out.add(_b(-span, span, top + .06, top + .09, .02, .05, 0x6B5A4A));
-  return out;
+  ];
+}
+
+/// Lamps on a string, each hanging right from it.
+List<Box> _bulbs(List<int> colors, double span, double top) {
+  const deep = .26;
+  final n = colors.length;
+  return [
+    ..._string(span, top, deep, 0x6B5A4A),
+    for (var i = 0; i < n; i++)
+      ...() {
+        final u = (i + .5) / n, x = -span + u * span * 2;
+        final y = top - _sag(u, deep);
+        return [
+          _b(x - .025, x + .025, y - .06, y, .02, .07, 0x6B5A4A),
+          _b(
+            x - .055,
+            x + .055,
+            y - .2,
+            y - .06,
+            .0,
+            .11,
+            colors[i],
+            glow: true,
+          ),
+        ];
+      }(),
+  ];
+}
+
+/// Little flags on a string, each running to a point.
+List<Box> _pennants(List<int> colors, int n, double span, double top) {
+  const deep = .16;
+  final w = 2 * span / n;
+  return [
+    ..._string(span, top, deep, 0xE9D8C4),
+    for (var i = 0; i < n; i++)
+      for (final (k, part) in const [1.0, .66, .32].indexed)
+        () {
+          final u = (i + .5) / n, x = -span + u * span * 2;
+          final y = top - _sag(u, deep) - k * .1, h = w * .42 * part;
+          return _b(
+            x - h,
+            x + h,
+            y - .1,
+            y,
+            .02,
+            .05,
+            colors[i % colors.length],
+          );
+        }(),
+  ];
 }
 
 /// The extra furniture, decor and pets. Ids match `room_catalog.dart`.
@@ -450,11 +498,11 @@ final Map<String, Furniture> extraFurniture = <String, Furniture>{
         0xFFD36B,
       ],
       1.6,
-      3.4,
+      3.42,
     ),
     wall: true,
-    radius: 1.4,
-    height: 3.4,
+    radius: 1.6,
+    height: 3.47,
   ),
   'frames': Furniture(
     [
@@ -493,22 +541,15 @@ final Map<String, Furniture> extraFurniture = <String, Furniture>{
     height: 2.9,
   ),
   'bunting': Furniture(
-    [
-      _b(-1.4, 1.4, 3.0, 3.05, 0, .04, 0xE9D8C4),
-      for (var i = 0; i < 8; i++)
-        _b(
-          -1.3 + i * .37,
-          -1.0 + i * .37,
-          2.65,
-          3.0,
-          0,
-          .04,
-          [0xFF6B8B, 0xFFC857, 0x6CCBFF, 0xB69CFF][i % 4],
-        ),
-    ],
+    _pennants(
+      const [0xFF6B8B, 0xFFC857, 0x5CC98A, 0x6CCBFF, 0xB69CFF],
+      10,
+      1.5,
+      3.42,
+    ),
     wall: true,
-    radius: 1.4,
-    height: 3.05,
+    radius: 1.5,
+    height: 3.47,
   ),
   'neon': Furniture(
     [

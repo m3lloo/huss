@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 /// Which parts and colours make up a user's blocky HUSS character.
@@ -351,6 +352,14 @@ class AvatarConfig {
     'Turtleneck',
     'Track jacket',
     'Heart sweater',
+    'Kimono',
+    'Happi coat',
+    'Half heart, left',
+    'Half heart, right',
+    'Pajamas',
+    'Player one',
+    'Player two',
+    'Bear onesie',
   ];
   static const bottomNames = [
     'Jeans',
@@ -413,6 +422,92 @@ class AvatarConfig {
     EraLook('Pastel pop', (c) => c._dressed(19, 12, 11, 8, 12, [17, 33, 31])),
     EraLook('Rock star', (c) => c._dressed(20, 15, 16, 13, 16, [34, 37])),
   ];
+
+  /// Outfits for two. Each half keeps its wearer's body, skin, face and hair.
+  static final matchLooks = <MatchLook>[
+    MatchLook(
+      'Half hearts',
+      (c) => c._dressed(32, 10, 0, 12, 0, []),
+      (c) => c._dressed(33, 2, 0, 12, 0, []),
+    ),
+    MatchLook(
+      'Player one and two',
+      (c) => c._dressed(35, 9, 3, 0, 3, [3]),
+      (c) => c._dressed(36, 8, 3, 0, 3, [3]),
+    ),
+    MatchLook(
+      'Hiromitsu evening',
+      (c) => c._dressed(30, 24, 8, 13, 5, []),
+      (c) => c._dressed(30, 18, 8, 13, 5, [9]),
+    ),
+    MatchLook(
+      'Summer festival',
+      (c) => c._dressed(31, 8, 1, 14, 2, [10]),
+      (c) => c._dressed(31, 11, 1, 14, 2, [10]),
+    ),
+    MatchLook(
+      'Sleepover',
+      (c) => c._dressed(34, 25, 3, 12, 15, []),
+      (c) => c._dressed(34, 12, 3, 8, 15, [7]),
+    ),
+    MatchLook(
+      'Bear hug',
+      (c) => c._dressed(37, 16, 3, 10, 15, []),
+      (c) => c._dressed(37, 19, 3, 6, 15, []),
+    ),
+    MatchLook(
+      'Sunday knits',
+      (c) => c._dressed(29, 19, 8, 2, 1, [6]),
+      (c) => c._dressed(29, 18, 8, 2, 1, [6]),
+    ),
+    MatchLook(
+      'School days',
+      (c) => c._dressed(13, 24, 8, 3, 7, [20]),
+      (c) => c._dressed(13, 24, 9, 3, 13, [20]),
+    ),
+    MatchLook(
+      'Varsity',
+      (c) => c._dressed(17, 24, 0, 1, 3, [1]),
+      (c) => c._dressed(17, 18, 0, 1, 3, [1]),
+    ),
+    MatchLook(
+      'Rainy day',
+      (c) => c._dressed(10, 5, 0, 1, 14, [6]),
+      (c) => c._dressed(10, 23, 0, 1, 14, [6]),
+    ),
+    MatchLook(
+      'Beach day',
+      (c) => c._dressed(3, 2, 1, 14, 2, [2]),
+      (c) => c._dressed(3, 10, 1, 14, 2, [17]),
+    ),
+    MatchLook(
+      'Wild west',
+      (c) => c._dressed(24, 8, 0, 1, 10, [30]),
+      (c) => c._dressed(22, 16, 12, 12, 10, [30]),
+    ),
+    MatchLook(
+      'Black tie',
+      (c) => c._dressed(12, 15, 10, 13, 7, []),
+      (c) => c._dressed(23, 15, 0, 13, 4, [38]),
+    ),
+    MatchLook('Just married', (c) => c.asGroom(), (c) => c.asBride()),
+  ];
+
+  /// Only the clothes, for telling whether two people match.
+  List<int> get _outfit => [top, shirt, bottom, pants, shoes];
+
+  /// The look [a] and [b] are both wearing, each their own half.
+  static MatchLook? matchOf(AvatarConfig a, AvatarConfig b) {
+    for (final m in matchLooks) {
+      bool wears(AvatarConfig c, AvatarConfig Function(AvatarConfig) half) =>
+          listEquals(c._outfit, half(c)._outfit);
+      if ((wears(a, m.first) && wears(b, m.second)) ||
+          (wears(a, m.second) && wears(b, m.first))) {
+        return m;
+      }
+    }
+    return null;
+  }
 
   AvatarConfig _dressed(
     int top,
@@ -573,6 +668,17 @@ class AvatarConfig {
     bottom,
     shoes,
   );
+}
+
+/// Two outfits that belong together.
+class MatchLook {
+  const MatchLook(this.name, this.first, this.second);
+
+  final String name;
+  final AvatarConfig Function(AvatarConfig base) first, second;
+
+  AvatarConfig half(int i, AvatarConfig base) =>
+      i == 0 ? first(base) : second(base);
 }
 
 /// A ready-made outfit on the Eras tab.

@@ -1,4 +1,5 @@
 import 'models/huss_event.dart';
+import 'models/user_profile.dart';
 
 /// How close together two HUSSes must be to count as a Double HUSS.
 const doubleHussWindow = Duration(seconds: 30);
@@ -26,6 +27,31 @@ class DoubleHussTracker {
 
   bool _within(DateTime? other, DateTime now) =>
       other != null && now.difference(other).abs() <= window;
+}
+
+/// How often one person HUSSed me while I was away.
+class HussTally {
+  const HussTally(this.from, this.count, [this.note = '']);
+
+  final UserProfile from;
+  final int count;
+
+  /// The last note they sent along, if any.
+  final String note;
+}
+
+/// [events] (oldest first) counted for each person, whoever sent most first.
+List<HussTally> tallyHusses(Iterable<HussEvent> events) {
+  final by = <String, HussTally>{};
+  for (final e in events) {
+    final was = by[e.other.uid];
+    by[e.other.uid] = HussTally(
+      e.other,
+      (was?.count ?? 0) + 1,
+      e.note.isNotEmpty ? e.note : was?.note ?? '',
+    );
+  }
+  return by.values.toList()..sort((a, b) => b.count.compareTo(a.count));
 }
 
 /// Most streak restores a pair can ever use.
@@ -63,37 +89,75 @@ class StreakBreak {
   final int lost;
 }
 
+/// What is remembered about a pair's streak (`pairStreaks/{pairId}`), so it
+/// does not depend on how much history a phone has loaded.
+class PairStreak {
+  const PairStreak({
+    this.last = 0,
+    this.run = 0,
+    this.best = 0,
+    this.total = 0,
+  });
+
+  static const none = PairStreak();
+
+  /// The last day (UTC day number) that counted, and the run ending there.
+  final int last;
+  final int run;
+  final int best;
+
+  /// Days on which both people really HUSSed.
+  final int total;
+
+  /// Adds the days after [last]: [real] mutual days, and [restored] ones, which
+  /// carry a run on without counting in [total]. Adding the same days again
+  /// changes nothing, so both phones can do it.
+  PairStreak fold(Set<int> real, [Set<int> restored = const {}]) {
+    var last = this.last, run = this.run, best = this.best, total = this.total;
+    final days = {...real, ...restored}.where((d) => d > last).toList()..sort();
+    for (final d in days) {
+      run = last > 0 && d == last + 1 ? run + 1 : 1;
+      last = d;
+      if (run > best) best = run;
+      if (real.contains(d)) total++;
+    }
+    return PairStreak(last: last, run: run, best: best, total: total);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is PairStreak &&
+      other.last == last &&
+      other.run == run &&
+      other.best == best &&
+      other.total == total;
+
+  @override
+  int get hashCode => Object.hash(last, run, best, total);
+}
+
 /// A day counts when BOTH people sent at least one HUSS that day, so one
 /// person spamming never builds a streak, and ten HUSSes in a day count once.
 /// Days are UTC days, so both phones agree whatever their time zones.
 /// A streak ends once a whole day passes without both of them. [restored]
 /// are missed days the pair filled in; they bridge a run but are not counted
-/// in `total`.
+/// in `total`. [base] is what is already remembered about the pair.
 StreakStats computeStreak(
   Iterable<HussEvent> eventsWithOnePerson,
   DateTime now, {
   Set<int> restored = const {},
+  PairStreak base = PairStreak.none,
 }) {
-  final real = _mutualDays(eventsWithOnePerson);
-  final days = _merge(real, restored);
-  if (days.isEmpty) return const StreakStats();
-
-  var longest = 1, run = 1;
-  for (var i = 1; i < days.length; i++) {
-    run = days[i] == days[i - 1] + 1 ? run + 1 : 1;
-    if (run > longest) longest = run;
-  }
-  // Current streak: the run that ends today, or yesterday if today is not done.
+  final real = mutualDays(eventsWithOnePerson);
+  final s = base.fold(real, restored);
   final today = dayNumber(now);
-  var current = 0;
-  if (days.last == today || days.last == today - 1) {
-    current = _runEndingAt(days, days.length - 1);
-  }
   return StreakStats(
-    current: current,
-    longest: longest,
-    total: real.length,
-    doneToday: real.contains(today),
+    // The run that ends today, or yesterday if today is not done.
+    current: s.last >= today - 1 ? s.run : 0,
+    longest: s.best,
+    total: s.total,
+    doneToday:
+        real.contains(today) || (s.last == today && !restored.contains(today)),
   );
 }
 
@@ -103,34 +167,23 @@ StreakBreak? restorableBreak(
   Iterable<HussEvent> eventsWithOnePerson,
   DateTime now, {
   Set<int> restored = const {},
+  PairStreak base = PairStreak.none,
   int minRun = 2,
 }) {
-  final days = _merge(_mutualDays(eventsWithOnePerson), restored);
-  if (days.isEmpty) return null;
+  final s = base.fold(mutualDays(eventsWithOnePerson), restored);
   final today = dayNumber(now);
-  if (days.last != today - 2) return null;
-  final run = _runEndingAt(days, days.length - 1);
-  return run < minRun ? null : StreakBreak(day: today - 1, lost: run);
+  if (s.last != today - 2 || s.run < minRun) return null;
+  return StreakBreak(day: today - 1, lost: s.run);
 }
 
-Set<int> _mutualDays(Iterable<HussEvent> events) {
+/// The days on which both people sent something.
+Set<int> mutualDays(Iterable<HussEvent> events) {
   final mine = <int>{};
   final theirs = <int>{};
   for (final e in events) {
     (e.sentByMe ? mine : theirs).add(dayNumber(e.createdAt));
   }
   return mine.intersection(theirs);
-}
-
-List<int> _merge(Set<int> real, Set<int> restored) =>
-    {...real, ...restored}.toList()..sort();
-
-int _runEndingAt(List<int> days, int end) {
-  var run = 1;
-  for (var i = end; i > 0 && days[i] == days[i - 1] + 1; i--) {
-    run++;
-  }
-  return run;
 }
 
 /// The UTC day number of [t].

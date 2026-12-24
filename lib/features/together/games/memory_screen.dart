@@ -61,13 +61,18 @@ class _MemoryScreenState extends ConsumerState<MemoryScreen> {
     _resolveFor = s.flips;
     _resolve?.cancel();
     final mineTurn = s.turn == live.me;
-    _resolve = Timer(Duration(milliseconds: mineTurn ? 1400 : 3600), () {
+    _resolve = Timer(Duration(milliseconds: mineTurn ? 1400 : 3600), () async {
       if (!mounted) return;
-      live.edit(context, 'memory', (cur) {
+      final ok = await live.edit(context, 'memory', (cur) {
         final st = MemoryState.decode(cur);
         if (st == null || !st.waiting) return cur ?? '';
         final next = st.turn == live.me ? c.other.uid : live.me;
         return st.resolve(next).encode();
+      });
+      if (ok || !mounted) return;
+      // No connection just then: the cards must not stay open for good.
+      _resolve = Timer(const Duration(seconds: 4), () {
+        if (mounted) setState(() => _resolveFor = null);
       });
     });
   }
@@ -114,6 +119,8 @@ class _MemoryScreenState extends ConsumerState<MemoryScreen> {
           var finished = false;
           var coins = 0;
           await live.edit(context, 'memory', (cur) {
+            // This runs again when the other phone was first.
+            finished = false;
             final st = MemoryState.decode(cur);
             if (st == null) return cur ?? '';
             final n = st.flip(i, me, c.other.uid);

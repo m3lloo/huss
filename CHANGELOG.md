@@ -3,6 +3,41 @@
 Versions follow `MAJOR.MINOR.PATCH+BUILD` in `pubspec.yaml`. Bump the build number
 (`+N`) on every build you install, and the version when features change.
 
+## 1.3.0+9 - Our little world
+
+Before anyone uses this version: publish `firestore.rules` and `firestore.indexes.json`, then redeploy `push_worker`.
+
+- "Our little home" is now **Our little world**: a two-floor house (living room, kitchen, dining room, bedroom, bathroom, computer room, laundry and garden; upstairs a library, music, art and gym rooms, a lounge, a guest room and a terrace) and a town around it, with walls that move out of the way of the camera.
+- Places: Main Street, Sunny Cafe, the Japanese restaurant Hiromitsu, the HUSS Mall on two floors with a cinema inside, Sunset Beach (a pier, a lighthouse, a boardwalk with huts and swings, boats, gulls and a sun that goes down over the water) and the Starlight Fair with a giant wheel of twelve cabins, over 20 blocks high. A map shows all ten and where you both are.
+- If your partner is offline they are asleep in the bedroom. You can tuck them in, and they read about it later.
+- Cinema: tickets for two cost 12 coins, at the booth or from your seat. Four animated films star your own characters, with music: a thriller (The Last Star), a drama (Something for the Sea) and a horror (Bolt, mild scares, no gore) of about 11 minutes each, every one with a twist, and a 47 minute love story told as a poem (Jump Then Fall, part one). Both phones see the same showing, so both need the same app version. The love story can also play with a sound file from your own phone (Use my own music, at the ticket booth), and you can send that file to your partner's phone with one tap. Only the two of you can open it, and it is removed from the server as soon as it arrives.
+- The films are played with feeling: faces laugh, cry, blush and worry, people look at whoever speaks, hold hands on a walk, comfort each other, and a hug is a real hug, now and then with a lift and a spin.
+- The places in the films are full: rooms with walls, windows, furniture and lamps, streets with roads, cars and a skyline, gardens, islands, space with planets, clouds, birds and smoke that move. The next scene is made ready while the last one plays, so cuts do not stutter.
+- Lines in the films show who speaks with a colon, and Jump Then Fall only plays while both of you are in the cinema. If one drops out it waits for them. Both need "Show when I am online" for that. The other films also play for one.
+- Photobooth: 6 coins, eleven poses, and a strip you can save to your phone or share.
+- 14 matching outfits for two, in the boutique and under Match in the character builder. Your partner is asked to wear the other half.
+- Grocery, cooking (9 recipes), menus, arcade, claw machine, balloon stall, wishing fountain, three small jobs a day, and levels.
+- Scenes with dialogue: arrivals, meals together, townspeople with their own stories. All can be skipped.
+- Home and Our space say when your partner is in the world, with a Join button.
+- Your furniture is kept, and can now go in any room of the house.
+- Music: twelve songs take turns instead of one going round, and the mute button is remembered. Places have their own: a bossa in the cafe, strings at Hiromitsu, a fairground organ at the fair, waves at the beach, rain on the window at home at night.
+- HUSSes that came in while the app was closed play once and are counted in one dialog ("Mia HUSSed you 50x!"), instead of a sound and a banner for each.
+- Decorations everywhere: curtains, pictures, clocks, shelves, plants and lamps in the house, flower beds, a gazebo, a heart, ducks and string lights in the park, torches on the beach, and more in every shop.
+- The fairy lights and the flags hang from hooks on the wall. They used to float in front of it as a straight bar, past corners and across doorways.
+- The camera turns all the way round outdoors too. Buildings and trees that stand in the way fade out, and you come out of a door walking away from it, not back in.
+- Sitting or lying side by side (wheel, sofa, beds, benches, swings, bath) no longer puts your arms through each other.
+- The small jobs of the day change at the same moment for both of you, at midnight UTC, as streaks do.
+- Fixed: location sharing and online status no longer carry over to the next account on the same phone, notifications work again after signing out while offline, and a wrong clock on one phone no longer puts the two of you out of step.
+- Fixed: many HUSSes at once used up every audio player of the phone, which stopped the sounds and the music.
+- Fixed: games no longer pay twice when both play at the same moment, two people can edit a date or decorate at the same time, Sync Tap no longer starts for one person alone, and strokes drawn quickly are all kept.
+- Fixed: the big button on Home could stay on the person picked before, scanning a code from the top of People did nothing, and saved map places were shown to the next account on the phone.
+- Fixed: a cut-off dinner, film or prize go in the world, sofas moved from under somebody, and hugging someone who had just left.
+- Fixed: distances under a kilometre on the map were ten times too small, sharing turned on just before leaving HUSS could stay visible for a while, and turning off the exact spot works at once.
+- Fixed: a note belongs to the person it was written for, typing in a full text field no longer eats its last letter, a pin on the People tab shows straight away, a QR code seen while offline is read again later, and dialogs fit phones on their side.
+- Fixed: a drawing or a sofa no longer jumps back for a moment after it was saved, Undo in Draw Together takes away the last line, and coins are paid when a game is closed right after winning.
+- Quiet hours now also silence reactions and requests.
+- Fixed: streaks count days when both of you sent a HUSS, the same on both phones. Rules are stricter about coins and scores. Crash reports help find problems.
+
 ## 1.2.0+8 - Solid characters and a new look
 
 - New look on every main screen: solid blocks you can push down, characters standing in a scene in your theme colour, and surfaces tinted with it instead of plain black.

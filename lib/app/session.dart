@@ -50,6 +50,7 @@ class SessionController extends ChangeNotifier {
   final ProfileRepository _profiles;
   StreamSubscription<AuthUser?>? _authSub;
   StreamSubscription<UserProfile?>? _profileSub;
+  Timer? _again;
 
   SessionStatus _status = SessionStatus.loading;
   AuthUser? _user;
@@ -67,6 +68,13 @@ class SessionController extends ChangeNotifier {
   }
 
   void _onAuth(AuthUser? user) {
+    if (user != null && user.uid == _user?.uid && _profileSub != null) {
+      // The same person: the sign-in was only renewed, as happens every hour.
+      _user = user;
+      notifyListeners();
+      return;
+    }
+    _again?.cancel();
     _profileSub?.cancel();
     _profileSub = null;
     if (user == null) {
@@ -74,8 +82,13 @@ class SessionController extends ChangeNotifier {
       return;
     }
     _set(SessionStatus.loading, user: user);
+    _follow(user.uid);
+  }
+
+  void _follow(String uid) {
+    _profileSub?.cancel();
     _profileSub = _profiles
-        .watchProfile(user.uid)
+        .watchProfile(uid)
         .listen(
           (profile) => _set(
             profile == null ? SessionStatus.needsProfile : SessionStatus.ready,
@@ -86,6 +99,11 @@ class SessionController extends ChangeNotifier {
             // Do not guess: stay put and let the user retry rather than sending an
             // existing user to profile setup because of a read error.
             debugPrint('HUSS session: profile stream error $e');
+            // The stream is over after an error: listen again in a while.
+            _again?.cancel();
+            _again = Timer(const Duration(seconds: 10), () {
+              if (_user?.uid == uid) _follow(uid);
+            });
           },
         );
   }
@@ -113,6 +131,7 @@ class SessionController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _again?.cancel();
     _authSub?.cancel();
     _profileSub?.cancel();
     super.dispose();
@@ -191,11 +210,17 @@ final hussEventsProvider = StreamProvider.autoDispose<List<HussEvent>>((ref) {
   return ref.watch(hussRepositoryProvider).watchEvents(uid, limit: limit);
 });
 
-/// The most recent 200 events, for streaks (so Home does not load all history).
+/// How much history [recentEventsProvider] holds.
+const recentEventsLimit = 200;
+
+/// The most recent events with everyone. Streaks are remembered separately
+/// ([pairStatsProvider]), because this list only goes back so far.
 final recentEventsProvider = StreamProvider.autoDispose<List<HussEvent>>((ref) {
   final uid = ref.watch(sessionProvider).user?.uid;
   if (uid == null) return Stream.value(const <HussEvent>[]);
-  return ref.watch(hussRepositoryProvider).watchEvents(uid, limit: 200);
+  return ref
+      .watch(hussRepositoryProvider)
+      .watchEvents(uid, limit: recentEventsLimit);
 });
 
 final reactionsProvider = StreamProvider.autoDispose<List<Reaction>>((ref) {
@@ -220,3 +245,143 @@ final streakRestoresProvider = StreamProvider.autoDispose
 final doubleHussProvider = Provider<DoubleHussTracker>(
   (ref) => DoubleHussTracker(),
 );
+
+/// A person I am connected to and the id of our connection.
+typedef PairKey = ({String pairId, String otherUid});
+
+/// How two people are doing together: their streak, and every HUSS so far.
+class PairStats {
+  const PairStats({
+    this.streak = const StreakStats(),
+    this.brk,
+    this.hussCount = 0,
+    this.restoresLeft = maxStreakRestores,
+    this.ready = false,
+  });
+
+  final StreakStats streak;
+
+  /// The streak that just ended and can be brought back, if there is one.
+  final StreakBreak? brk;
+  final int hussCount;
+  final int restoresLeft;
+
+  /// Everything is loaded, so it is safe to offer a restore or a badge.
+  final bool ready;
+}
+
+final _storedStreakProvider = StreamProvider.autoDispose
+    .family<PairStreak?, String>(
+      (ref, pairId) => ref.watch(streakRepositoryProvider).watchStreak(pairId),
+    );
+
+/// Streaks worked out from a pair's whole history, once per run of the app.
+final _filledStreaks = Provider<Map<String, PairStreak>>((ref) {
+  ref.watch(sessionProvider);
+  return {};
+});
+
+/// The recent HUSSes with one person.
+final _eventsWithProvider = Provider.autoDispose
+    .family<List<HussEvent>, String>(
+      (ref, uid) => [
+        for (final e in ref.watch(recentEventsProvider).value ?? const [])
+          if (e.other.uid == uid) e,
+      ],
+    );
+
+/// What is remembered about the streak, brought up to date and saved for both
+/// phones. The recent list is shared by all friends and only goes back so far,
+/// so a pair without a saved streak (or with a hole since) is read in full.
+final _pairStreakProvider = FutureProvider.autoDispose
+    .family<PairStreak, PairKey>((ref, k) async {
+      final me = ref.watch(sessionProvider).user?.uid;
+      if (me == null) return PairStreak.none;
+      final repo = ref.watch(streakRepositoryProvider);
+      final huss = ref.watch(hussRepositoryProvider);
+      final filled = ref.watch(_filledStreaks);
+      final events = ref.watch(_eventsWithProvider(k.otherUid));
+      final recent = await ref.watch(recentEventsProvider.future);
+      final restored = await ref
+          .watch(streakRestoresProvider(k.pairId).future)
+          .catchError((Object _) => const <int>{});
+      final stored = await ref
+          .watch(_storedStreakProvider(k.pairId).future)
+          .catchError((Object _) => null);
+
+      PairStreak base = stored ?? PairStreak.none;
+      final known = filled[k.pairId];
+      if (known != null && known.last > base.last) base = known;
+      final full = recent.length >= recentEventsLimit;
+      final hole = full && dayNumber(recent.last.createdAt) > base.last + 1;
+      if (hole && known == null) {
+        base = PairStreak.none.fold(
+          await huss.mutualDaysWith(me, k.otherUid),
+          restored,
+        );
+        filled[k.pairId] = base;
+      }
+      final now = base.fold(mutualDays(events), restored);
+      if (now.last > (stored?.last ?? 0)) {
+        unawaited(
+          repo
+              .saveStreak(k.pairId, now)
+              .catchError((Object e) => debugPrint('HUSS streak: $e')),
+        );
+      }
+      return now;
+    });
+
+/// Every HUSS between us. Asked again when a new one appears.
+final _hussCountProvider = FutureProvider.autoDispose.family<int, String>((
+  ref,
+  uid,
+) async {
+  final me = ref.watch(sessionProvider).user?.uid;
+  if (me == null) return 0;
+  ref.watch(_eventsWithProvider(uid).select((e) => e.firstOrNull?.id));
+  return ref.watch(hussRepositoryProvider).countWith(me, uid);
+});
+
+/// The UTC day streaks are counted in. Changes at midnight, and when the app is
+/// opened again after a night in the background.
+final _todayProvider = Provider.autoDispose<int>((ref) {
+  final now = DateTime.now().toUtc();
+  final next = DateTime.utc(now.year, now.month, now.day + 1);
+  final timer = Timer(
+    next.difference(now) + const Duration(seconds: 1),
+    ref.invalidateSelf,
+  );
+  final life = AppLifecycleListener(onResume: ref.invalidateSelf);
+  ref.onDispose(() {
+    timer.cancel();
+    life.dispose();
+  });
+  return dayNumber(now);
+});
+
+final pairStatsProvider = Provider.autoDispose.family<PairStats, PairKey>((
+  ref,
+  k,
+) {
+  final events = ref.watch(_eventsWithProvider(k.otherUid));
+  final restoredNow = ref.watch(streakRestoresProvider(k.pairId));
+  final restored = restoredNow.value ?? const <int>{};
+  final base = ref.watch(_pairStreakProvider(k));
+  final count = ref.watch(_hussCountProvider(k.otherUid)).value ?? 0;
+  ref.watch(_todayProvider);
+  final now = DateTime.now();
+  final known = base.value ?? PairStreak.none;
+  return PairStats(
+    streak: computeStreak(events, now, restored: restored, base: known),
+    brk: base.hasValue && restoredNow.hasValue
+        ? restorableBreak(events, now, restored: restored, base: known)
+        : null,
+    hussCount: count > events.length ? count : events.length,
+    restoresLeft: (maxStreakRestores - restored.length).clamp(
+      0,
+      maxStreakRestores,
+    ),
+    ready: base.hasValue && restoredNow.hasValue,
+  );
+});

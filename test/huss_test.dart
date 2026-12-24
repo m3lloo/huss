@@ -101,7 +101,11 @@ void main() {
     final got = <String>[];
     final sub = huss
         .watchIncoming('b')
-        .listen((e) => got.add(e.other.username));
+        .listen(
+          (a) => got.addAll([for (final e in a.events) e.other.username]),
+        );
+    // It first says up to when there is no news.
+    await Future<void>.delayed(Duration.zero);
     await huss.send(myUid: 'a', toUid: 'b', key: 'new');
     await Future<void>.delayed(Duration.zero);
     expect(got, ['alice']);

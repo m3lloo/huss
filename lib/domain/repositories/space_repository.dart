@@ -6,34 +6,60 @@ abstract class SpaceRepository {
   Stream<Space> watchSpace(String pairId);
 
   /// Saves where the furniture stands.
-  Future<void> savePlacement(String pairId, List<PlacedItem> placed);
+  /// Saves how the rooms are furnished. With [only], just that piece is put,
+  /// moved or taken away, and the rest stays as the server has it.
+  Future<void> savePlacement(
+    String pairId,
+    List<PlacedItem> placed, {
+    String? only,
+  });
 
-  /// Spends [price] shared coins on [itemId]. Fails if there are not enough.
+  /// Spends [price] shared coins on [itemId] and stands it at [at] (or in the
+  /// middle of the living room). Fails if there are not enough.
   Future<void> buyItem(
     String pairId, {
     required String itemId,
     required int price,
+    PlacedItem? at,
   });
 
-  /// Records my Sync Tap round: my score (0-100), [coins] earned for both of
-  /// us, and the team score as the new best if [teamScore] beat it.
-  /// [teamScore] is null until both of us have finished the round.
+  /// Changes what the two of you carry around town and moves coins in the same
+  /// step: [change] gets the saved text and the coins, and returns the new text
+  /// with the coins to add (or take, when negative). Throw [AppFailure] from it
+  /// to change nothing.
+  Future<void> editLife(
+    String pairId,
+    ({String text, int coins}) Function(String? current, int coins) change,
+  );
+
+  /// Records my Sync Tap round: my score (0-100) and the [coins] it earned for
+  /// both of us.
   Future<void> submitRound(
     String pairId, {
     required String myUid,
     required int score,
     required int coins,
-    int? teamScore,
   });
+
+  /// Keeps [teamScore] if it is the best so far. Used when my partner's result
+  /// comes in after mine was already saved.
+  Future<void> saveTeamScore(String pairId, int teamScore);
 
   Stream<SyncSession> watchSync(String pairId);
 
   /// Says I am ready for the next round. If my partner already is, the round
   /// starts for both of us.
-  Future<void> syncReady(
+  Future<int> syncReady(
     String pairId, {
     required String myUid,
     required String partnerUid,
+  });
+
+  /// Takes my "ready" for [round] back, if that round has not begun.
+  Future<void> syncUnready(
+    String pairId, {
+    required String myUid,
+    required int round,
   });
 
   Future<void> syncFinish(
@@ -44,7 +70,15 @@ abstract class SpaceRepository {
 
   Stream<List<DatePlan>> watchDates(String pairId);
 
-  Future<void> saveDate(String pairId, DatePlan date, {required String myUid});
+  /// Saves [date]. If it is there already, only what differs from [from] (what
+  /// this phone started with; a blank date without it) is changed, so the two
+  /// of you can fill in different parts at the same time.
+  Future<void> saveDate(
+    String pairId,
+    DatePlan date, {
+    required String myUid,
+    DatePlan? from,
+  });
 
   /// Deletes the date and its photos.
   Future<void> deleteDate(String pairId, String day);
@@ -60,8 +94,8 @@ abstract class SpaceRepository {
 
   Future<void> deletePhoto(String pairId, String day, String photoId);
 
-  /// A live shared game document. [game] is one of `room`, `ttt`, `memory`,
-  /// `doodle` or `quiz`.
+  /// A live shared game document. [game] is one of `room`, `pos`, `where`,
+  /// `life`, `ttt`, `memory`, `doodle` or `quiz`.
   Stream<LiveDoc> watchLive(String pairId, String game);
 
   /// Reads the game's document, lets [change] decide the new content, and

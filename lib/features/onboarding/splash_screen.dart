@@ -118,7 +118,10 @@ class _SplashScreenState extends State<SplashScreen>
   Future<void> _prepareAudio() async {
     try {
       await _player.setReleaseMode(ReleaseMode.stop);
-      _player.onPlayerComplete.listen((_) => _poll?.cancel());
+      _player.onPlayerComplete.listen(
+        (_) => _poll?.cancel(),
+        onError: (Object _) => _poll?.cancel(),
+      );
     } catch (e) {
       debugPrint('HUSS splash audio unavailable: $e');
     }

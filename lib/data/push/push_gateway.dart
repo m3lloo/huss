@@ -25,9 +25,11 @@ class PushGateway {
 
   Future<void> _post(String path, Map<String, String> payload) async {
     if (hussPushUrl.isEmpty) return;
-    try {
+    // The gateway pushes each event once and refuses old ones, so asking again
+    // is harmless and only useful for a short while.
+    await pushWithRetry(() async {
       final token = await FirebaseAuth.instance.currentUser?.getIdToken();
-      if (token == null) return;
+      if (token == null) return 200;
       final res = await http
           .post(
             Uri.parse('$hussPushUrl$path'),
@@ -38,11 +40,27 @@ class PushGateway {
             body: jsonEncode(payload),
           )
           .timeout(const Duration(seconds: 8));
-      if (res.statusCode != 200) {
-        debugPrint('HUSS push gateway: ${res.statusCode}');
-      }
+      return res.statusCode;
+    });
+  }
+}
+
+/// Runs [post] until it gets an answer that will not change, waiting a little
+/// longer each time. Never throws.
+Future<bool> pushWithRetry(
+  Future<int> Function() post, {
+  List<Duration> waits = const [Duration(seconds: 2), Duration(seconds: 6)],
+}) async {
+  for (var i = 0; ; i++) {
+    try {
+      final status = await post();
+      if (status == 200) return true;
+      debugPrint('HUSS push gateway: $status');
+      if (status < 500 && status != 429) return false;
     } catch (e) {
       debugPrint('HUSS push gateway failed: $e');
     }
+    if (i >= waits.length) return false;
+    await Future<void>.delayed(waits[i]);
   }
 }

@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/widgets/offline_banner.dart';
+import '../../core/utils/text_limit.dart';
 import '../../app/session.dart';
 import '../../core/utils/validators.dart';
 import '../../domain/models/auth_user.dart';
@@ -47,6 +49,11 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     if (!_form.currentState!.validate()) return;
     final uid = ref.read(sessionProvider).user?.uid;
     if (uid == null) return;
+    if (!(ref.read(onlineProvider).value ?? true)) {
+      // It would wait for a connection without ever saying so.
+      setState(() => _error = 'No connection. Reconnect to save.');
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -94,6 +101,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 controller: _name,
                 textCapitalization: TextCapitalization.words,
                 maxLength: 30,
+                inputFormatters: const [TextLimit(30)],
                 validator: Validators.displayName,
                 decoration: const InputDecoration(
                   labelText: 'Display name',
@@ -113,6 +121,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
               TextFormField(
                 controller: _status,
                 maxLength: 60,
+                inputFormatters: const [TextLimit(60)],
                 validator: Validators.status,
                 decoration: const InputDecoration(
                   labelText: 'Status (optional)',

@@ -75,6 +75,7 @@ class _StreakRestoreDialogState extends State<StreakRestoreDialog> {
     final left = widget.restoresLeft;
     final canRestore = left > 0 && widget.online && !_busy;
     return AlertDialog(
+      scrollable: true,
       icon: Icon(
         Icons.local_fire_department_rounded,
         size: 40,

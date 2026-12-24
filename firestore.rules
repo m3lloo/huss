@@ -33,7 +33,7 @@ service cloud.firestore {
         && a.shirt is int && a.shirt >= 0 && a.shirt < 28
         && a.pants is int && a.pants >= 0 && a.pants < 18
         && a.accessory is int && a.accessory >= 0 && a.accessory < 41
-        && optInt(a, 'body', 3) && optInt(a, 'face', 14) && optInt(a, 'top', 30)
+        && optInt(a, 'body', 3) && optInt(a, 'face', 14) && optInt(a, 'top', 38)
         && optInt(a, 'bottom', 17) && optInt(a, 'shoes', 18)
         && optInt(a, 'extras', 2199023255552);
     }
@@ -146,6 +146,8 @@ service cloud.firestore {
       allow update: if signedIn()
         && request.auth.uid in resource.data.members
         && request.auth.uid != resource.data.requesterId
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'updatedAt'])
         && resource.data.status == 'pending'
         && request.resource.data.status == 'accepted'
         && request.resource.data.members == resource.data.members
@@ -228,7 +230,7 @@ service cloud.firestore {
 
     // QR invites: a random, short-lived token that points at its owner. The QR
     // holds only the token (no credentials, no push tokens). The rules refuse to
-    // read an expired token and to create one that lives more than 15 minutes.
+    // read an expired token and to create one that lives more than 30 minutes.
     match /invites/{token} {
       allow get: if signedIn() && resource.data.expiresAt > request.time;
       allow list: if false;
@@ -303,7 +305,7 @@ service cloud.firestore {
     }
 
     // Who has the app open. Written only by the owner (the app reports every
-    // 45 seconds while it is open), readable only by accepted connections and
+    // 90 seconds while it is open), readable only by accepted connections and
     // never listed. `hidden` lets someone opt out of sharing.
     match /presence/{uid} {
       allow get: if isOwner(uid)
@@ -364,6 +366,35 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['days', 'updatedAt'])
         && request.resource.data.days is list
         && request.resource.data.days.size() <= 3
+        // Used restores stay used: days are only ever added.
+        && (resource == null
+            || request.resource.data.days.hasAll(resource.data.days))
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // What is remembered about a pair's streak. It only moves forward, never
+    // past today, and a run cannot grow faster than the days go by.
+    match /pairStreaks/{pairId} {
+      allow get: if inSpace(pairId);
+      allow list: if false;
+      allow create, update: if inSpace(pairId)
+        && request.resource.data.keys().hasOnly(['last', 'run', 'best', 'total', 'updatedAt'])
+        && request.resource.data.last is int
+        && request.resource.data.last >= 1 && request.resource.data.last <= today()
+        && request.resource.data.run is int
+        && request.resource.data.run >= 1
+        && request.resource.data.best is int
+        && request.resource.data.best >= request.resource.data.run
+        && request.resource.data.best <= 100000
+        && request.resource.data.total is int
+        && request.resource.data.total >= 0 && request.resource.data.total <= 100000
+        && (resource == null
+            || (request.resource.data.last > resource.data.last
+                && request.resource.data.best >= resource.data.best
+                && request.resource.data.total >= resource.data.total
+                && request.resource.data.run
+                   <= resource.data.run + request.resource.data.last - resource.data.last))
         && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }
@@ -376,6 +407,8 @@ service cloud.firestore {
           ['coins', 'owned', 'placed', 'scores', 'bestTeam', 'updatedAt'])
         && request.resource.data.coins is int
         && request.resource.data.coins >= 0 && request.resource.data.coins <= 1000000
+        // No single game or gift pays more than this.
+        && request.resource.data.coins <= (resource == null ? 20 : resource.data.coins) + 60
         && request.resource.data.owned is list && request.resource.data.owned.size() <= 60
         && request.resource.data.placed is list && request.resource.data.placed.size() <= 60
         && request.resource.data.scores is map
@@ -385,7 +418,8 @@ service cloud.firestore {
       allow delete: if false;
 
       // Live game documents. `sync` is the Sync Tap lobby; the others keep a
-      // JSON string for their game (room, ttt, memory, doodle, quiz).
+      // JSON string (room, pos and where for the world, life for what the
+      // pair carries around town, and ttt, memory, doodle, quiz).
       match /live/{docId} {
         allow get: if inSpace(pairId);
         allow list: if false;
@@ -398,7 +432,7 @@ service cloud.firestore {
                && (!('ready' in request.resource.data) || request.resource.data.ready is map)
                && (!('results' in request.resource.data) || request.resource.data.results is map)
                && request.resource.data.updatedAt == request.time)
-              || (docId in ['room', 'pos', 'ttt', 'memory', 'doodle', 'quiz']
+              || (docId in ['room', 'pos', 'where', 'life', 'ttt', 'memory', 'doodle', 'quiz']
                   && request.resource.data.keys().hasOnly(['data', 'v', 'updatedAt'])
                   && request.resource.data.data is string
                   && request.resource.data.data.size() <= 200000
@@ -439,6 +473,50 @@ service cloud.firestore {
           && request.resource.data.createdBy == request.auth.uid
           && request.resource.data.updatedAt == request.time;
         allow delete: if inSpace(pairId);
+      }
+
+      // Music for a film, on its way from one phone to the other: this says who
+      // sent it and how far it is, the pieces hold the file. They are removed
+      // when it has arrived. Never more than 60 pieces of 900 kB per pair.
+      match /music/{film} {
+        allow get: if inSpace(pairId);
+        allow list: if false;
+        allow create, update: if inSpace(pairId)
+          && film in ['moon']
+          && request.resource.data.keys().hasOnly(['by', 'parts', 'bytes', 'sha', 'state', 'createdAt'])
+          && ((request.resource.data.by == request.auth.uid
+               && (resource == null || resource.data.by == request.auth.uid
+                   || resource.data.state == 'got')
+               && request.resource.data.state in ['sending', 'ready']
+               && request.resource.data.parts is int
+               && request.resource.data.parts >= 1 && request.resource.data.parts <= 60
+               && request.resource.data.bytes is int
+               && request.resource.data.bytes >= 1
+               && request.resource.data.bytes <= request.resource.data.parts * 900000
+               && request.resource.data.sha is string
+               && request.resource.data.sha.matches('^[0-9a-f]{64}$')
+               && request.resource.data.createdAt == request.time)
+              // The other one says that it arrived, and nothing else.
+              || (resource != null
+                  && resource.data.by != request.auth.uid
+                  && resource.data.state == 'ready'
+                  && request.resource.data.state == 'got'
+                  && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state'])));
+        allow delete: if inSpace(pairId) && resource.data.by == request.auth.uid;
+
+        match /parts/{n} {
+          allow get: if inSpace(pairId);
+          allow list: if false;
+          allow create, update: if inSpace(pairId)
+            && n.matches('^([0-9]|[1-5][0-9])$')
+            && get(/databases/$(database)/documents/spaces/$(pairId)/music/$(film)).data.by == request.auth.uid
+            && get(/databases/$(database)/documents/spaces/$(pairId)/music/$(film)).data.state == 'sending'
+            && request.resource.data.keys().hasOnly(['data'])
+            && request.resource.data.data is bytes
+            && request.resource.data.data.size() >= 1
+            && request.resource.data.data.size() <= 900000;
+          allow delete: if inSpace(pairId);
+        }
       }
 
       match /dates/{day} {

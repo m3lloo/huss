@@ -20,6 +20,7 @@ import '../settings/sub_screen.dart';
 import 'countdowns_section.dart';
 import 'games/solo/solo_screens.dart';
 import 'together_providers.dart';
+import 'world/whereabouts.dart';
 
 /// The connection with [uid] as a couple's space: the hub for the shared
 /// room, Cuddle Catch and the date calendar. Returns `null` content while
@@ -93,6 +94,10 @@ class TogetherScreen extends ConsumerWidget {
               onHome: () => context.push('$base/home'),
             ),
             const SizedBox(height: 14),
+            InTheWorld(
+              people: [c],
+              margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+            ),
             _TileGrid([
               _Tile(
                 icon: Icons.event_rounded,
@@ -285,8 +290,8 @@ class _Couple extends StatelessWidget {
             const SizedBox(height: 14),
             FilledButton.icon(
               onPressed: onHome,
-              icon: const Icon(Icons.chair_rounded),
-              label: const Text('Our little home'),
+              icon: const Icon(Icons.public_rounded),
+              label: const Text('Our little world'),
             ),
           ],
         ),

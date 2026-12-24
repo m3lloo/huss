@@ -1,10 +1,9 @@
-import 'package:audioplayers/audioplayers.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/audio/background_music.dart';
+import '../../core/audio/huss_sound.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_colors.dart';
 
@@ -42,13 +41,7 @@ class NotificationSettingsScreen extends ConsumerWidget {
 
   Future<void> _preview() async {
     HapticFeedback.mediumImpact();
-    if (BackgroundMusic.instance.disabledForTests) return;
-    final player = AudioPlayer();
-    await player.setAudioContext(
-      AudioContextConfig(focus: AudioContextConfigFocus.mixWithOthers).build(),
-    );
-    player.onPlayerComplete.first.then((_) => player.dispose());
-    await player.play(AssetSource('sounds/huss_huss_huss.mp3'));
+    await HussSound.instance.play();
   }
 
   Future<void> _permission(BuildContext context) async {

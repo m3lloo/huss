@@ -167,6 +167,18 @@ void main() {
     expect(_button, findsNothing);
   });
 
+  testWidgets('the menu opens in a very narrow window too', (tester) async {
+    await _activity(tester);
+    tester.view.physicalSize = const Size(280, 653);
+    await _frames(tester, 10, 'narrow');
+    await tester.tap(_button);
+    await _frames(tester, 30, 'opening the menu');
+    for (final k in ReactionKind.values) {
+      final r = tester.getRect(_option(k.label));
+      expect(r.left >= 0 && r.right <= 280, isTrue);
+    }
+  });
+
   testWidgets('hold, slide to a reaction and let go', (tester) async {
     await _activity(tester);
     final g = await tester.startGesture(tester.getCenter(_button));

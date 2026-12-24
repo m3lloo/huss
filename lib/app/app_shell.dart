@@ -17,7 +17,10 @@ import '../core/widgets/block.dart';
 import '../core/widgets/offline_banner.dart';
 import '../core/widgets/ui.dart';
 import '../domain/models/connection.dart';
+import '../domain/models/presence.dart';
+import '../domain/models/shared_location.dart';
 import '../features/huss/huss_receiver.dart';
+import '../features/huss/missed_huss_dialog.dart';
 import 'session.dart';
 
 /// The four-tab frame around Home, Connections, Activity and Settings.
@@ -35,12 +38,14 @@ class _AppShellState extends ConsumerState<AppShell>
   Timer? _beat;
   late final AppSettings _settings;
   bool? _lastVisible;
+  late bool _lastPrecise;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _settings = ref.read(appSettingsProvider);
+    _lastPrecise = _settings.preciseLocation;
     _settings.addListener(_settingsChanged);
     _startBeating();
     WidgetsBinding.instance.addPostFrameCallback((_) => _offerUpdate());
@@ -60,9 +65,9 @@ class _AppShellState extends ConsumerState<AppShell>
       return; // Not an error worth showing: the Settings row can retry.
     }
     final info = status.available;
-    if (!mounted || info == null || _settings.dismissedUpdate == info.version) {
-      return;
-    }
+    if (info == null || _settings.dismissedUpdate == info.version) return;
+    await missedHussesTold();
+    if (!mounted) return;
     final go = await showUpdatePrompt(context, info);
     if (go == true) {
       if (mounted) await runUpdate(context, info);
@@ -77,6 +82,18 @@ class _AppShellState extends ConsumerState<AppShell>
 
   void _settingsChanged() {
     if (_lastVisible != _visible) _report();
+    // Turned off: what was shared is gone, so the next one has to be sent.
+    if (!_settings.shareLocation) {
+      _lastShared = null;
+      _hidden++;
+    }
+    // The exact spot goes as soon as it is no longer meant to be seen.
+    if (_lastPrecise != _settings.preciseLocation) {
+      _lastPrecise = _settings.preciseLocation;
+      _lastShared = null;
+      _hidden++;
+      if (!_away) unawaited(_shareLocation());
+    }
   }
 
   void _report([bool online = true]) {
@@ -117,28 +134,61 @@ class _AppShellState extends ConsumerState<AppShell>
     );
   }
 
-  /// While sharing is on, publish where I am. Only runs while the app is open.
+  SharedLocation? _lastShared;
+
+  /// How often the location was taken down. A write that was still on its way
+  /// then does not count as shared.
+  int _hidden = 0;
+
+  /// While sharing is on, publish where I am. Only runs while the app is open,
+  /// and only writes when I moved or the last one is getting old.
   Future<void> _shareLocation() async {
     if (!_settings.shareLocation) return;
     final uid = ref.read(sessionProvider).user?.uid;
     if (uid == null || !(ref.read(onlineProvider).value ?? true)) return;
-    final here = await LocationService.current(
-      precise: _settings.preciseLocation,
-    );
-    if (here == null || !mounted) return;
+    final precise = _settings.preciseLocation;
+    final here = await LocationService.current(precise: precise);
+    if (here == null || !mounted || _away) return;
+    // Finding out took a while: it may have been turned off since.
+    if (!_settings.shareLocation ||
+        _settings.preciseLocation != precise ||
+        ref.read(sessionProvider).user?.uid != uid) {
+      return;
+    }
+    if (!(_lastShared?.worthReplacing(here) ?? true)) return;
     try {
+      final hidden = _hidden;
       await ref.read(locationRepositoryProvider).share(uid: uid, where: here);
+      if (hidden == _hidden) _lastShared = here;
     } catch (e) {
       debugPrint('HUSS location: $e');
     }
   }
 
+  bool _away = false;
+
+  /// Friends see me on the map while HUSS is open, and not after.
+  void _hideLocation() {
+    if (!_settings.shareLocation) return;
+    final uid = ref.read(sessionProvider).user?.uid;
+    if (uid == null) return;
+    _lastShared = null;
+    _hidden++;
+    unawaited(
+      ref
+          .read(locationRepositoryProvider)
+          .stop(uid)
+          .catchError((Object e) => debugPrint('HUSS location: $e')),
+    );
+  }
+
   void _startBeating() {
+    _away = false;
     _beat?.cancel();
     _report();
     unawaited(_shareLocation());
     // Hidden people send nothing more after the first "hidden" report.
-    _beat = Timer.periodic(const Duration(seconds: 45), (_) {
+    _beat = Timer.periodic(Presence.reportEvery, (_) {
       if (_visible) _report();
       unawaited(_shareLocation());
     });
@@ -150,8 +200,11 @@ class _AppShellState extends ConsumerState<AppShell>
       _startBeating();
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
+      if (_away) return;
+      _away = true;
       _beat?.cancel();
       _report(false);
+      _hideLocation();
     }
   }
 
@@ -177,7 +230,7 @@ class _AppShellState extends ConsumerState<AppShell>
   @override
   Widget build(BuildContext context) {
     ref.listen(onlineProvider, (prev, next) {
-      if (next.value == true && prev?.value == false) _report();
+      if (next.value == true && prev?.value == false && !_away) _report();
     });
     // Keep my public "connections" number in step with the real list.
     ref.listen(connectionsProvider, (_, next) => _syncCount(next.value));

@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../core/utils/shared_clock.dart';
 import '../../domain/models/presence.dart';
 import '../../domain/repositories/presence_repository.dart';
 
@@ -9,21 +10,25 @@ class FirestorePresenceRepository implements PresenceRepository {
 
   final FirebaseFirestore _db;
 
-  /// How far the server clock is ahead of this phone. A report is stamped
-  /// with server time, so without this a phone whose clock is a couple of
-  /// minutes off would show every friend as offline (or online for too long).
-  Duration _skew = Duration.zero;
+  /// When [SharedClock.skew] was last measured. A report is stamped with server
+  /// time, so without it a phone whose clock is a couple of minutes off would
+  /// show every friend as offline (or online for too long).
   DateTime? _skewAt;
   static const _skewFor = Duration(minutes: 10);
 
   Future<void> _measureSkew(DocumentReference<Map<String, dynamic>> ref) async {
     final last = _skewAt;
-    if (last != null && DateTime.now().difference(last) < _skewFor) return;
+    // abs: the phone's clock may have been put back since.
+    if (last != null && DateTime.now().difference(last).abs() < _skewFor) {
+      return;
+    }
     _skewAt = DateTime.now();
     try {
       final snap = await ref.get(const GetOptions(source: Source.server));
       final ts = snap.data()?['lastSeen'];
-      if (ts is Timestamp) _skew = ts.toDate().difference(DateTime.now());
+      if (ts is Timestamp) {
+        SharedClock.skew = ts.toDate().difference(DateTime.now());
+      }
     } catch (_) {
       _skewAt = null; // try again with the next report
     }
@@ -63,7 +68,7 @@ class FirestorePresenceRepository implements PresenceRepository {
             // Server time, moved onto this phone's clock. A write that has
             // not reached the server yet has no time: it is "now".
             lastSeen: ts is Timestamp
-                ? ts.toDate().subtract(_skew)
+                ? ts.toDate().subtract(SharedClock.skew)
                 : DateTime.now(),
           );
         }

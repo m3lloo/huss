@@ -98,9 +98,11 @@ abstract final class LocationService {
       best = await Geolocator.getLastKnownPosition();
     } catch (_) {}
     try {
+      // The timeout is for silence; rough fixes that keep coming end here too.
+      final waited = Stopwatch()..start();
       await for (final p in stream().timeout(wait)) {
         best = better(best, p);
-        if (p.accuracy <= 30) break;
+        if (p.accuracy <= 30 || waited.elapsed >= wait) break;
       }
     } catch (_) {
       // Timed out: keep the best fix seen so far.

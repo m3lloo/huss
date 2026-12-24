@@ -312,9 +312,20 @@ const quizBank = <QuizQuestion>[
     'Treehouse',
   ]),
   QuizQuestion('Music mood?', ['Pop', 'Chill', 'Rock', 'Old love songs']),
-  QuizQuestion('Who is more likely to be late?', ['Me', 'You']),
-  QuizQuestion('Who says sorry first?', ['Me', 'You']),
-  QuizQuestion('Who plans the dates?', ['Me', 'You', 'Both of us']),
+  // Rounds being played point at places in this list: change questions where
+  // they are. "Me" and "You" as answers would mean the opposite on each phone.
+  QuizQuestion('Being on time?', ['Always early', 'Always late', 'Depends']),
+  QuizQuestion('After a fight?', [
+    'Sorry right away',
+    'A little space first',
+    'A long hug',
+    'A silly joke',
+  ]),
+  QuizQuestion('Planning a date?', [
+    'Every minute',
+    'Just the big things',
+    'See what happens',
+  ]),
   QuizQuestion('Superpower?', ['Fly', 'Read minds', 'Freeze time', 'Teleport']),
   QuizQuestion('Hot drink?', ['Coffee', 'Tea', 'Hot chocolate', 'None']),
   QuizQuestion('Celebration?', [

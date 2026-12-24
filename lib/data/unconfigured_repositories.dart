@@ -139,7 +139,8 @@ class UnconfiguredHussRepository implements HussRepository {
   }) => Future.error(_notConnected);
 
   @override
-  Stream<HussEvent> watchIncoming(String myUid) => const Stream.empty();
+  Stream<HussArrivals> watchIncoming(String myUid, {DateTime? since}) =>
+      const Stream.empty();
 
   @override
   Stream<List<HussEvent>> watchEvents(String myUid, {int? limit}) =>
@@ -152,6 +153,13 @@ class UnconfiguredHussRepository implements HussRepository {
     required String hussId,
     required ReactionKind kind,
   }) => Future.error(_notConnected);
+
+  @override
+  Future<int> countWith(String myUid, String otherUid) async => 0;
+
+  @override
+  Future<Set<int>> mutualDaysWith(String myUid, String otherUid) async =>
+      const {};
 
   @override
   Stream<List<Reaction>> watchReactions(String myUid) => Stream.value(const []);
@@ -168,29 +176,46 @@ class UnconfiguredSpaceRepository implements SpaceRepository {
   @override
   Stream<Space> watchSpace(String pairId) => Stream.error(_notConnected);
   @override
-  Future<void> savePlacement(String pairId, List<PlacedItem> placed) =>
-      Future.error(_notConnected);
+  Future<void> savePlacement(
+    String pairId,
+    List<PlacedItem> placed, {
+    String? only,
+  }) => Future.error(_notConnected);
   @override
   Future<void> buyItem(
     String pairId, {
     required String itemId,
     required int price,
+    PlacedItem? at,
   }) => Future.error(_notConnected);
+  @override
+  Future<void> editLife(
+    String pairId,
+    ({String text, int coins}) Function(String? current, int coins) change,
+  ) => Future.error(_notConnected);
+  @override
+  Future<void> saveTeamScore(String pairId, int teamScore) =>
+      Future.error(_notConnected);
   @override
   Future<void> submitRound(
     String pairId, {
     required String myUid,
     required int score,
     required int coins,
-    int? teamScore,
   }) => Future.error(_notConnected);
   @override
   Stream<SyncSession> watchSync(String pairId) => Stream.error(_notConnected);
   @override
-  Future<void> syncReady(
+  Future<int> syncReady(
     String pairId, {
     required String myUid,
     required String partnerUid,
+  }) => Future.error(_notConnected);
+  @override
+  Future<void> syncUnready(
+    String pairId, {
+    required String myUid,
+    required int round,
   }) => Future.error(_notConnected);
   @override
   Future<void> syncFinish(
@@ -218,6 +243,7 @@ class UnconfiguredSpaceRepository implements SpaceRepository {
     String pairId,
     DatePlan date, {
     required String myUid,
+    DatePlan? from,
   }) => Future.error(_notConnected);
   @override
   Future<void> deleteDate(String pairId, String day) =>

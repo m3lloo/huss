@@ -11,13 +11,22 @@ abstract class HussRepository {
     String? note,
   });
 
-  /// Each HUSS that arrives for me after this is called (the ones already
-  /// there are not replayed).
-  Stream<HussEvent> watchIncoming(String myUid);
+  /// The HUSSes for me that arrived after [since], and then each one as it
+  /// arrives. All that came in while this phone was not listening come
+  /// together. Without [since] the ones already there are history: they are not
+  /// given, only where they end.
+  Stream<HussArrivals> watchIncoming(String myUid, {DateTime? since});
 
   /// My sent and received HUSSes, newest first. With [limit], only the newest
   /// [limit] events (the Activity list pages by raising it).
   Stream<List<HussEvent>> watchEvents(String myUid, {int? limit});
+
+  /// How many HUSSes the two of us ever sent each other.
+  Future<int> countWith(String myUid, String otherUid);
+
+  /// Every UTC day number on which both of us sent one. Reads the whole
+  /// history of the pair, so it is only for filling in a missing streak.
+  Future<Set<int>> mutualDaysWith(String myUid, String otherUid);
 
   /// Reacts to a HUSS I received. One reaction per HUSS. Throws [AppFailure].
   Future<void> react({
@@ -27,9 +36,12 @@ abstract class HussRepository {
     required ReactionKind kind,
   });
 
-  /// Reactions I sent or received.
+  /// The latest reactions I sent or received.
   Stream<List<Reaction>> watchReactions(String myUid);
 }
+
+/// Most HUSSes that are counted after being away. More than that is "500+".
+const incomingWindow = 500;
 
 /// Longest note that can go with a HUSS. Enforced by the Firestore rules.
 const maxHussNote = 80;

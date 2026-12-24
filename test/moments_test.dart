@@ -134,6 +134,13 @@ void main() {
         yearly: true,
       );
       expect(today.daysUntil(now), 0);
+      const first = Countdown(
+        id: 'z',
+        title: 't',
+        day: '2028-06-11',
+        yearly: true,
+      );
+      expect(first.nextDate(now), DateTime(2028, 6, 11), reason: 'not yet');
     });
 
     test('labels read naturally', () {

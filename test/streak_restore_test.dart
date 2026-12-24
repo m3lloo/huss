@@ -65,6 +65,18 @@ void main() {
     expect(find.text('Your 5 day streak ended'), findsNothing);
   });
 
+  testWidgets('fits a phone on its side, with large text', (tester) async {
+    tester.view.physicalSize = const Size(640, 320);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _open(tester);
+    expect(tester.takeException(), isNull);
+    final save = tester.getRect(find.text('Restore streak'));
+    expect(save.bottom, lessThan(320));
+  });
+
   testWidgets('Let it go closes with false and restores nothing', (
     tester,
   ) async {

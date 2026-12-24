@@ -53,35 +53,49 @@ class FirestoreSpaceRepository implements SpaceRepository {
   );
 
   @override
-  Future<void> savePlacement(String pairId, List<PlacedItem> placed) =>
-      _edit(pairId, (s) {
-        // Only things they own can stand in the room, once each.
-        final seen = <String>{};
-        final ok = [
-          for (final p in placed)
-            if (s.owned.contains(p.id) && seen.add(p.id)) p,
-        ];
-        return s.copyWith(placed: ok);
-      });
+  Future<void> savePlacement(
+    String pairId,
+    List<PlacedItem> all, {
+    String? only,
+  }) => _edit(pairId, (s) {
+    // One piece was touched here; the others stay how the server has them,
+    // since the other person may be decorating too.
+    final placed = only == null
+        ? all
+        : [
+            for (final p in s.placed)
+              if (p.id != only) p,
+            for (final p in all)
+              if (p.id == only) p,
+          ];
+    // Only things they own can stand in the room, once each.
+    final seen = <String>{};
+    final ok = [
+      for (final p in placed)
+        if (s.owned.contains(p.id) && seen.add(p.id)) p,
+    ];
+    return s.copyWith(placed: ok);
+  });
 
   @override
   Future<void> buyItem(
     String pairId, {
     required String itemId,
     required int price,
+    PlacedItem? at,
   }) => _edit(pairId, (s) {
     if (s.owned.contains(itemId)) {
       throw const AppFailure('You already have that.');
     }
     if (s.coins < price) {
-      throw const AppFailure('Not enough coins yet. Play Cuddle Catch!');
+      throw const AppFailure('Not enough coins yet. Play a game to earn some!');
     }
     return s.copyWith(
       coins: s.coins - price,
       owned: [...s.owned, itemId],
       placed: [
         ...s.placed,
-        PlacedItem(id: itemId, x: 0.5, y: 0.7),
+        at ?? PlacedItem(id: itemId, x: 0.5, y: 0.7),
       ],
     );
   });
@@ -92,16 +106,53 @@ class FirestoreSpaceRepository implements SpaceRepository {
     required String myUid,
     required int score,
     required int coins,
-    int? teamScore,
   }) => _edit(pairId, (s) {
     return s.copyWith(
       coins: s.coins + coins,
       scores: {...s.scores, myUid: score},
-      bestTeam: teamScore != null && teamScore > s.bestTeam
-          ? teamScore
-          : s.bestTeam,
     );
   });
+
+  @override
+  Future<void> saveTeamScore(String pairId, int teamScore) => _guard(
+    () => _db.runTransaction((tx) async {
+      final ref = _space(pairId);
+      final s = Space.fromMap((await tx.get(ref)).data());
+      if (teamScore <= s.bestTeam) return;
+      tx.set(ref, _write(s.copyWith(bestTeam: teamScore)));
+    }),
+  );
+
+  @override
+  Future<void> editLife(
+    String pairId,
+    ({String text, int coins}) Function(String? current, int coins) change,
+  ) => _guard(
+    () => _db.runTransaction((tx) async {
+      final ref = _space(pairId);
+      final life = ref.collection('live').doc('life');
+      final space = Space.fromMap((await tx.get(ref)).data());
+      final snap = await tx.get(life);
+      final cur = LiveDoc.fromMap(snap.data());
+      final before = snap.exists ? cur.data : null;
+      final next = change(before, space.coins);
+      if (space.coins + next.coins < 0) {
+        throw const AppFailure(
+          'Not enough coins yet. Play a game to earn some!',
+        );
+      }
+      if (next.coins != 0) {
+        tx.set(ref, _write(space.copyWith(coins: space.coins + next.coins)));
+      }
+      if (next.text != before) {
+        tx.set(life, {
+          'data': next.text,
+          'v': cur.v + 1,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      }
+    }),
+  );
 
   DocumentReference<Map<String, dynamic>> _sync(String pairId) =>
       _space(pairId).collection('live').doc('sync');
@@ -114,7 +165,7 @@ class FirestoreSpaceRepository implements SpaceRepository {
           .handleError(_rethrow);
 
   @override
-  Future<void> syncReady(
+  Future<int> syncReady(
     String pairId, {
     required String myUid,
     required String partnerUid,
@@ -127,6 +178,24 @@ class FirestoreSpaceRepository implements SpaceRepository {
       tx.set(ref, {
         'ready': {myUid: target},
         if (startsNow) 'round': target,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      return target;
+    }),
+  );
+
+  @override
+  Future<void> syncUnready(
+    String pairId, {
+    required String myUid,
+    required int round,
+  }) => _guard(
+    () => _db.runTransaction((tx) async {
+      final ref = _sync(pairId);
+      final cur = SyncSession.fromMap((await tx.get(ref)).data());
+      if (cur.round >= round || cur.ready[myUid] != round) return;
+      tx.set(ref, {
+        'ready': {myUid: 0},
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
     }),
@@ -208,8 +277,10 @@ class FirestoreSpaceRepository implements SpaceRepository {
     String pairId,
     DatePlan date, {
     required String myUid,
+    DatePlan? from,
   }) => _guard(() async {
     final ref = _dates(pairId).doc(date.day);
+    final was = from ?? DatePlan(day: date.day);
     await _db.runTransaction((tx) async {
       final existing = await tx.get(ref);
       final data = {
@@ -221,7 +292,14 @@ class FirestoreSpaceRepository implements SpaceRepository {
         'updatedAt': FieldValue.serverTimestamp(),
       };
       if (existing.exists) {
-        tx.update(ref, data);
+        tx.update(ref, {
+          if (date.title != was.title) 'title': date.title,
+          if (date.place != was.place) 'place': date.place,
+          if (date.time != was.time) 'time': date.time,
+          if (date.notes != was.notes) 'notes': date.notes,
+          if (date.mood != was.mood) 'mood': date.mood,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
       } else {
         tx.set(ref, {
           ...data,
@@ -236,12 +314,14 @@ class FirestoreSpaceRepository implements SpaceRepository {
   Future<void> deleteDate(String pairId, String day) => _guard(() async {
     final ref = _dates(pairId).doc(day);
     final photos = await ref.collection('photos').get();
-    final batch = _db.batch();
-    for (final p in photos.docs) {
-      batch.delete(p.reference);
+    // A few at a time: more than 10 MB in one go is refused. The date itself
+    // goes last, so what is cut off can be done again.
+    final gone = [for (final p in photos.docs) p.reference, ref];
+    for (var i = 0; i < gone.length; i += 10) {
+      final batch = _db.batch();
+      gone.skip(i).take(10).forEach(batch.delete);
+      await batch.commit();
     }
-    batch.delete(ref);
-    await batch.commit();
   });
 
   @override

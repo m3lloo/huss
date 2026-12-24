@@ -21,3 +21,27 @@ class HussEvent {
   /// A short message sent along with the HUSS. Empty when there is none.
   final String note;
 }
+
+/// HUSSes that arrived for me since the last time.
+@immutable
+class HussArrivals {
+  const HussArrivals(
+    this.events,
+    this.upTo, {
+    this.missed = false,
+    this.more = false,
+  });
+
+  /// Oldest first. Empty when it is only about [upTo].
+  final List<HussEvent> events;
+
+  /// When the newest one was sent, by the server's clock. Everything up to here
+  /// has been told; ask for what comes after it the next time.
+  final DateTime upTo;
+
+  /// They came while the app was closed.
+  final bool missed;
+
+  /// There were too many to count them all.
+  final bool more;
+}

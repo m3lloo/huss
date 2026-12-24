@@ -81,3 +81,8 @@ PRE-PUSH-CHECKS.md
 
 # Local project notes for the AI skills
 .developer/
+
+# Golden test leftovers, and source audio that is not ours to publish
+test/failures/
+assets/source/
+android/.kotlin/

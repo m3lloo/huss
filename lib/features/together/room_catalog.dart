@@ -2,8 +2,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../domain/models/space.dart';
 import 'room/room3d.dart';
+import 'world/level.dart';
 
 enum RoomCategory {
   seats('Seats and beds'),
@@ -359,24 +359,33 @@ RoomItem? roomItemById(String id) {
   return null;
 }
 
-/// Where to put a newly placed piece so it does not stand on another: the
-/// spot (as 0..1 fractions of the room) with the most free floor around it.
-/// Wall pieces go along the back and left walls, away from other wall pieces.
-({double x, double y}) suggestSpot(List<PlacedItem> placed, Furniture model) {
-  final others = [
-    for (final p in placed)
-      (
-        pos: placeOf(p, furnitureFor(p.id)).pos,
-        r: furnitureFor(p.id).radius,
-        wall: furnitureFor(p.id).wall,
-      ),
-  ];
+/// Where in [area] to put a newly placed piece so it does not stand on another:
+/// the spot (as 0..1 fractions of the room) with the most free floor around it.
+/// Wall pieces go along a wall, away from its doors, windows and pictures.
+({double x, double y}) suggestSpot(Area area, Furniture model) {
+  final r = area.rect;
   final candidates = <({double x, double y})>[];
   if (model.wall) {
-    for (var i = 1; i < 10; i++) {
-      candidates.add((x: i / 10, y: 0.0));
-      candidates.add((x: 0.0, y: i / 10));
+    for (final (side, at) in [
+      (Side.north, (double k) => (x: k, y: 0.0)),
+      (Side.west, (double k) => (x: 0.0, y: k)),
+      (Side.east, (double k) => (x: 1.0, y: k)),
+      (Side.south, (double k) => (x: k, y: 1.0)),
+    ]) {
+      final line = area.line(side);
+      if (line.kind != WallKind.solid) continue;
+      for (var i = 1; i < 10; i++) {
+        final c = at(i / 10);
+        final p = WorldScene.inArea(area, c.x, c.y);
+        final u = line.alongX ? p.dx : p.dy;
+        if (line.gaps.every(
+          (g) => (g.at - u).abs() > g.width / 2 + model.radius * .8,
+        )) {
+          candidates.add(c);
+        }
+      }
     }
+    if (candidates.isEmpty) candidates.add((x: .5, y: 0));
   } else {
     for (var i = 1; i < 10; i++) {
       for (var j = 1; j < 10; j++) {
@@ -384,22 +393,35 @@ RoomItem? roomItemById(String id) {
       }
     }
   }
+  final others = [
+    for (final s in area.all)
+      if (s.model.wall == model.wall && !s.model.flat && !model.flat)
+        s.footprint(99) ?? Rect.fromLTWH(s.pos.x, s.pos.z, 0, 0),
+  ];
+  final doors = [
+    for (final side in Side.values)
+      for (final g in area.line(side).gaps)
+        if (!g.window && !g.open)
+          area.line(side).alongX
+              ? Offset(g.at, area.line(side).at)
+              : Offset(area.line(side).at, g.at),
+  ];
   var best = candidates.first;
   var bestScore = -double.infinity;
   for (final c in candidates) {
-    final pos = V3(fractionToWorld(c.x), 0, fractionToWorld(c.y));
+    final p = WorldScene.inArea(area, c.x, c.y);
     var free = double.infinity;
     for (final o in others) {
-      if (o.wall != model.wall) continue;
-      if (model.flat) continue;
-      final d = math.sqrt(
-        (pos.x - o.pos.x) * (pos.x - o.pos.x) +
-            (pos.z - o.pos.z) * (pos.z - o.pos.z),
-      );
-      free = math.min(free, d - o.r - model.radius);
+      final dx = math.max(0, math.max(o.left - p.dx, p.dx - o.right));
+      final dy = math.max(0, math.max(o.top - p.dy, p.dy - o.bottom));
+      free = math.min(free, math.sqrt(dx * dx + dy * dy) - model.radius);
     }
-    final centre = math.sqrt(pos.x * pos.x + pos.z * pos.z);
-    final score = math.min(free, 2.0) - centre * 0.05;
+    if (!model.wall && !model.flat) {
+      for (final d in doors) {
+        free = math.min(free, (d - p).distance - 1.4 - model.radius);
+      }
+    }
+    final score = math.min(free, 2.0) - (p - r.center).distance * .05;
     if (score > bestScore) {
       bestScore = score;
       best = c;

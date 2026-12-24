@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/utils/text_limit.dart';
 import '../../app/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/offline_banner.dart';
@@ -86,6 +87,7 @@ class _DailyQuestionScreenState extends ConsumerState<DailyQuestionScreen> {
                 controller: _text,
                 enabled: !_busy,
                 maxLength: maxDailyAnswer,
+                inputFormatters: const [TextLimit(maxDailyAnswer)],
                 minLines: 3,
                 maxLines: 6,
                 textCapitalization: TextCapitalization.sentences,
