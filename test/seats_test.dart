@@ -97,6 +97,47 @@ void main() {
     }
   });
 
+  test('whoever lies down fits on it, hat and all, with the face free', () {
+    final beds = [
+      for (final e in usesOf.entries)
+        if (e.value.doing == Doing.lie) e,
+    ];
+    expect(beds, hasLength(4));
+    final looks = [
+      ..._builds,
+      for (var i = 0; i < AvatarConfig.hairStyleCount; i++)
+        AvatarConfig(hair: i),
+      for (var i = 0; i < 31; i++) AvatarConfig(extras: 1 << i),
+    ];
+    for (final MapEntry(key: id, value: u) in beds) {
+      final boxes = furnitureFor(id).boxes;
+      final wide = boxes.map((b) => b.x1).reduce(math.max);
+      // The board at the head stands up higher than the pillow.
+      final board = [
+        for (final b in boxes)
+          if (b.y1 > 1.2) b.z1,
+        boxes.map((b) => b.z0).reduce(math.min),
+      ].first;
+      for (final (i, look) in looks.indexed) {
+        for (final (n, seat) in u.seats.indexed) {
+          final tuck = tuckOn(u, n, both: true);
+          expect((tuck.left, tuck.right), (0, 0));
+          final faces = actorOf(
+            doingPose(u.doing!, 1, seat, u.face, seed: n.toDouble()),
+            look,
+          ).faces(null);
+          for (final q in faces) {
+            for (var k = 0; k < q.pts.length; k += 3) {
+              final why = '$id, look $i, seat $n';
+              expect(q.pts[k + 2], greaterThan(board - .02), reason: why);
+              expect(q.pts[k].abs(), lessThan(wide + .05), reason: why);
+            }
+          }
+        }
+      }
+    }
+  });
+
   test('two people fit in a cabin of the wheel', () {
     for (final a in _builds) {
       final [p, q] = _pair(_wheel, a, a, 2);

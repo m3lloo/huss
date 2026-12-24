@@ -68,6 +68,7 @@ const _signedInRoutes = [
   '/together/u2/doodle',
   '/together/u2/quiz',
   '/together/u2/roulette',
+  '/together/u2/strips',
   '/together/u2/dates',
   '/together/u2/dates/__today__',
 ];

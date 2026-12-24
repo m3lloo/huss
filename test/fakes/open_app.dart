@@ -1,6 +1,7 @@
 // The whole app with two people in it, for tests that use it like a person.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
@@ -21,7 +22,9 @@ import 'package:huss/domain/models/user_profile.dart';
 import 'package:huss/domain/repositories/location_repository.dart';
 import 'package:huss/domain/repositories/presence_repository.dart';
 import 'package:huss/features/together/together_providers.dart';
+import 'package:huss/core/utils/shared_clock.dart';
 import 'package:huss/features/together/world/music_transfer.dart';
+import 'package:huss/features/together/world/steps.dart';
 import 'package:huss/features/together/world/world_painter.dart';
 import 'package:huss/features/together/world/world_screen.dart';
 import 'package:huss/main.dart';
@@ -118,36 +121,27 @@ class Huss {
     clock: () => now ?? DateTime.now(),
   );
 
-  /// What Bobby's phone would have written.
-  Future<void> bobbyIn(String level, {Offset? at, String doing = ''}) async {
-    final now = DateTime.now().millisecondsSinceEpoch;
-    Map<String, dynamic> old(String? cur) => cur == null || cur.isEmpty
-        ? {}
-        : jsonDecode(cur) as Map<String, dynamic>;
-    if (at != null) {
-      await space.editLive(
-        '',
-        'pos',
-        (cur) => jsonEncode({
-          ...old(cur),
-          'u2': {
-            'l': level,
-            'x': at.dx,
-            'z': at.dy,
-            'f': 0,
-            'a': doing,
-            'n': now,
-          },
-        }),
-      );
-    }
-    await space.editLive(
+  /// What Bobby's phone would have written. Without [at] they are where they
+  /// were.
+  Future<void> bobbyIn(
+    String level, {
+    Offset? at,
+    String doing = '',
+    Offset speed = Offset.zero,
+    List<Offset> way = const [],
+  }) {
+    final was = Footstep.decode(space.live['where']?.data, 'u2');
+    return space.setLive(
       '',
       'where',
-      (cur) => jsonEncode({
-        ...old(cur),
-        'u2': {'l': level, 'n': now},
-      }),
+      Footstep(
+        level: level,
+        at: math.max(SharedClock.ms, (was?.at ?? 0) + 1),
+        pos: at ?? was?.pos,
+        busy: at == null ? was?.busy ?? '' : doing,
+        speed: speed,
+        way: way,
+      ).encode('u2'),
     );
   }
 

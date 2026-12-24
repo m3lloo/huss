@@ -5,7 +5,9 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:huss/domain/models/avatar_config.dart';
+import 'package:huss/domain/world_life.dart';
 import 'package:huss/features/together/world/photobooth.dart';
+import 'package:huss/features/together/world/strip_designs.dart';
 
 const _a = AvatarConfig(skin: 2, hairColor: 1, shirt: 2, accessory: 3);
 const _b = AvatarConfig(skin: 1, hair: 5, hairColor: 6, shirt: 10, body: 1);
@@ -33,16 +35,34 @@ void main() {
       final img = await rec.endRecording().toImage(1600, 900);
       final d = await img.toByteData(format: ui.ImageByteFormat.png);
       File('$out/poses.png').writeAsBytesSync(d!.buffer.asUint8List());
-      File('$out/strip.png').writeAsBytesSync(
-        await stripPng(
-          poses: photoPoses.take(4).toList(),
-          back: backdrops.first,
-          a: _a,
-          b: _b,
-          names: 'Mello & Bobby',
-          day: '23 December 2026',
-        ),
-      );
+      // Every paper, each with another curtain.
+      final sheet = ui.PictureRecorder();
+      final all = ui.Canvas(sheet), size = stripSize(4);
+      for (final (i, p) in stripPapers.indexed) {
+        all
+          ..save()
+          ..translate((i % 7) * 260.0, (i ~/ 7) * 780.0)
+          ..scale(250 / size.width);
+        paintStrip(
+          all,
+          StripCard(
+            at: DateTime(2026, 12, 23, 12).millisecondsSinceEpoch,
+            poses: [
+              for (var k = 0; k < 4; k++)
+                photoPoses[(i * 4 + k) % photoPoses.length].name,
+            ],
+            curtain: backdrops[(i + 5) % backdrops.length].name,
+            paper: p.name,
+            a: _a,
+            b: _b,
+            names: 'Mello & Bobby',
+          ),
+        );
+        all.restore();
+      }
+      final strips = await sheet.endRecording().toImage(1820, 1560);
+      final e = await strips.toByteData(format: ui.ImageByteFormat.png);
+      File('$out/strips.png').writeAsBytesSync(e!.buffer.asUint8List());
     });
   }, skip: Platform.environment['SHOTS'] == null);
 }

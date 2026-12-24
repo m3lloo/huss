@@ -243,6 +243,17 @@ class FirestoreSpaceRepository implements SpaceRepository {
     }),
   );
 
+  int _writes = 0;
+
+  @override
+  Future<void> setLive(String pairId, String game, String data) => _guard(
+    () => _space(pairId).collection('live').doc(game).set({
+      'data': data,
+      'v': ++_writes % 1000000,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }),
+  );
+
   @override
   Future<void> submitSolo(
     String pairId, {

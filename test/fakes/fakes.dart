@@ -596,6 +596,12 @@ class FakeSpaceRepository implements SpaceRepository {
   }) async {}
   final live = <String, LiveDoc>{};
   @override
+  Future<void> setLive(String pairId, String game, String data) async {
+    live[game] = LiveDoc(v: (live[game]?.v ?? 0) + 1, data: data);
+    _liveChanges.add(game);
+  }
+
+  @override
   Stream<LiveDoc> watchLive(String pairId, String game) async* {
     yield live[game] ?? LiveDoc.empty;
     yield* _liveChanges.stream

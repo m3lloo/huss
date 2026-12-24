@@ -6,7 +6,12 @@ import 'package:huss/core/graphics/solid.dart' show V3;
 import 'package:huss/core/utils/shared_clock.dart';
 import 'package:huss/domain/models/space.dart';
 import 'package:huss/domain/world_life.dart';
+import 'package:huss/features/together/games/solo/solo_screens.dart';
+import 'package:huss/features/together/games/together_games.dart';
+import 'package:huss/features/together/games/ttt_screen.dart';
+import 'package:huss/features/together/room/room_choreo.dart' show headingOf;
 import 'package:huss/features/together/world/cinema.dart';
+import 'package:huss/features/together/world/films.dart';
 import 'package:huss/features/together/world/level.dart';
 import 'package:huss/features/together/world/photobooth.dart';
 import 'package:huss/features/together/world/places.dart';
@@ -147,93 +152,158 @@ void main() {
     expect(house.seen, 0);
   });
 
-  testWidgets('a film can be had from the seat, alone', (tester) async {
-    final h = await openApp(
-      tester,
-      _home,
-      wide,
-      before: (h) async => h.space.space = const Space(coins: 200),
-    );
-    final s = screenOf(tester);
-    await s.travelTo(tester, 'cinema');
-    final (seat, use) = find1(s, 'cineseat');
-    s.useForTest(seat, use);
+  WorldLife lifeOf(Huss h) => WorldLife.decode(h.space.live['life']?.data);
+
+  /// Tickets for [film], from [seat].
+  Future<void> tickets(
+    WidgetTester tester,
+    WorldScreenState s,
+    Standing seat, {
+    String film = 'Jump Then Fall',
+  }) async {
+    s.useForTest(seat, usesOf['cineseat']!);
     await wait(tester, .6);
-    final star = find.bySemanticsLabel(RegExp('Tickets for The Last'));
+    final row = find.bySemanticsLabel(RegExp('Tickets for $film'));
     await tester.dragUntilVisible(
-      star,
+      row,
       find.byType(ListView).last,
       const Offset(0, -80),
     );
     await wait(tester, .4);
-    await tester.tap(star);
-    await wait(tester, 1);
-    final cinema = tester.widget<CinemaView>(find.byType(CinemaView));
-    expect(cinema.film.id, 'star');
-    expect(cinema.partner, isNull);
-    expect(find.textContaining('Waiting for'), findsNothing);
-    expect(h.space.space.coins, lessThan(200));
-    await tester.pumpWidget(const SizedBox());
-  });
+    await tester.tap(row);
+    await wait(tester, 1.5);
+  }
 
-  testWidgets('nobody sees Jump Then Fall alone', (tester) async {
-    final (h, s) = await both(tester, 'cinema');
-    Ticket? ticket() =>
-        WorldLife.decode(h.space.live['life']?.data ?? '').ticket;
-    final seats = s.scene.areas
-        .expand((a) => a.all)
-        .where((x) => x.id == 'cineseat')
-        .toList();
-    s.useForTest(seats.first, usesOf['cineseat']!);
-    await wait(tester, .6);
-    expect(find.text('Only together with Bobby'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel(RegExp('Tickets for Jump')));
-    await wait(tester, 2);
-    // Bobby is in the room but has not sat down.
-    expect(find.text('Jump Then Fall is for two'), findsOneWidget);
-    await shot(tester, 'w_for_two');
-    await wait(tester, 5);
-    expect(ticket()!.held, 0);
-
-    Future<void> sits(bool on) => h.bobbyIn(
-      'cinema',
-      at: seats.last.floor,
-      doing: on ? '${seats.last.key}|0' : '',
-    );
-    await sits(true);
-    await wait(tester, 2);
-    expect(find.text('Jump Then Fall is for two'), findsNothing);
-    expect(ticket()!.held, isNull);
-    await wait(tester, 6);
-
-    // A moment out of sight is nothing; longer stops it where Bobby left.
-    await sits(false);
-    await wait(tester, 4);
-    expect(find.text('Jump Then Fall is for two'), findsNothing);
-    await wait(tester, 6);
-    expect(find.text('Jump Then Fall is for two'), findsOneWidget);
-    final held = ticket()!.held!;
-    // The clock of a test hardly moves: the film stopped where it was.
-    expect(held, inInclusiveRange(0, 60000));
-    await sits(true);
-    await wait(tester, 2);
-    expect(find.text('Jump Then Fall is for two'), findsNothing);
-    final t = ticket()!;
-    expect(t.held, isNull);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
-  });
-
-  /// Tickets for the film for two, from [seat].
-  Future<void> tickets(
-    WidgetTester tester,
-    WorldScreenState s,
-    Standing seat,
+  testWidgets('alone a film can be had, but it waits for the other one', (
+    tester,
   ) async {
-    s.useForTest(seat, usesOf['cineseat']!);
-    await wait(tester, .6);
-    await tester.tap(find.bySemanticsLabel(RegExp('Tickets for Jump')));
-    await wait(tester, 2);
+    final h = await openApp(
+      tester,
+      _home,
+      wide,
+      online: true,
+      before: (h) async => h.space.space = const Space(coins: 200),
+    );
+    final s = screenOf(tester);
+    await s.travelTo(tester, 'cinema');
+    final (seat, _) = find1(s, 'cineseat');
+    await tickets(tester, s, seat, film: 'The Last');
+    expect(tester.widget<CinemaView>(find.byType(CinemaView)).film.id, 'star');
+    expect(h.space.space.coins, 200 - ticketPrice);
+    expect(find.textContaining('when Bobby sits here too'), findsOneWidget);
+    await tester.tap(find.text('I am ready'));
+    await wait(tester, 6);
+    expect(lifeOf(h).ticket!.ready, {'u1'});
+    expect(lifeOf(h).ticket!.start, 0);
+    await shot(tester, 'w_stage_alone');
+    s.backForTest();
+    await wait(tester, 1);
+    expect(find.byType(CinemaView), findsNothing);
+    expect(lifeOf(h).ticket!.ready, isEmpty, reason: 'gone is not ready');
+    expect(lifeOf(h).ticket!.film, 'star', reason: 'the ticket stays good');
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final film in films) {
+    testWidgets('${film.name}: ready together, paused, and on again', (
+      tester,
+    ) async {
+      addTearDown(() => SharedClock.skew = Duration.zero);
+      final (h, s) = await both(tester, 'cinema');
+      final seats = [
+        for (final a in s.scene.areas)
+          for (final x in a.all)
+            if (x.id == 'cineseat') x,
+      ];
+      Future<void> sits(bool on) => h.bobbyIn(
+        'cinema',
+        at: seats.last.floor,
+        doing: on ? '${seats.last.key}|0' : '',
+      );
+      Future<void> bobby(WorldLife Function(WorldLife w) change) =>
+          h.space.setLive('', 'life', change(lifeOf(h)).encode());
+      Future<void> bobbyReady() =>
+          bobby((w) => Life.ready(w, todayKey(), film.id, 'u2').life);
+      // The film goes by the real clock, which hardly moves in a test.
+      Future<void> pass(int seconds) async {
+        SharedClock.skew += Duration(seconds: seconds);
+        await wait(tester, .3);
+      }
+
+      Ticket ticket() => lifeOf(h).ticket!;
+      final ready = find.text('I am ready');
+
+      await tickets(tester, s, seats.first, film: film.name);
+      expect(find.textContaining('when Bobby sits here too'), findsOneWidget);
+      await sits(true);
+      await wait(tester, 1);
+      expect(find.text('It begins when you are both ready.'), findsOneWidget);
+      if (film == films.first) await shot(tester, 'w_stage');
+      await tester.tap(ready);
+      await wait(tester, 2);
+      expect(ticket().idle, isTrue);
+      expect(ticket().ready, {'u1'});
+      if (film == films.first) await shot(tester, 'w_stage_me');
+
+      await bobbyReady();
+      await wait(tester, .5);
+      expect(ticket().idle, isFalse);
+      expect(find.text('Both ready!'), findsOneWidget);
+      await pass(2);
+      if (film == films.first) await shot(tester, 'w_stage_count');
+      await pass(3);
+      expect(find.text('Both ready!'), findsNothing);
+      expect(ready, findsNothing);
+      await pass(60);
+
+      // A moment out of sight is nothing; longer stops it where Bobby left.
+      await sits(false);
+      await wait(tester, 5);
+      expect(ticket().idle, isFalse);
+      await wait(tester, 5);
+      expect(find.text('Bobby left'), findsOneWidget);
+      expect(find.textContaining('paused at 1:0'), findsOneWidget);
+      final stood = ticket().held!;
+      expect(stood, inInclusiveRange(60000, 66000));
+      if (film == films.first) await shot(tester, 'w_stage_left');
+      await pass(300);
+      expect(ticket().held, stood);
+
+      await sits(true);
+      await wait(tester, 2);
+      expect(find.text('Bobby is back'), findsOneWidget);
+      expect(ticket().idle, isTrue, reason: 'not before Bobby is ready');
+      await bobbyReady();
+      await wait(tester, .5);
+      await pass(5);
+      expect(
+        ticket().at(SharedClock.ms),
+        inInclusiveRange(stood, stood + 4000),
+      );
+
+      expect(find.text('Bobby is back'), findsNothing);
+      expect(find.textContaining('paused at'), findsNothing);
+      expect(find.text('Ready'), findsNothing, reason: 'nothing over the film');
+
+      // Now I leave, with the button. It stops for Bobby at once.
+      await tester.tap(find.bySemanticsLabel('Show the buttons'));
+      await wait(tester, .5);
+      await tester.tap(find.bySemanticsLabel('Leave the film'));
+      await wait(tester, 1);
+      expect(find.byType(CinemaView), findsNothing);
+      expect((ticket().gone, ticket().idle), ('u1', true));
+      expect(ticket().held, greaterThanOrEqualTo(stood));
+      expect(s.me.busy, isNull);
+
+      // And come back to the same scene, for no more coins.
+      final coins = h.space.space.coins;
+      s.useForTest(seats.first, usesOf['cineseat']!);
+      await wait(tester, 1.5);
+      expect(find.text('Welcome back'), findsOneWidget);
+      expect(h.space.space.coins, coins);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
   }
 
   testWidgets('one cinema seat never holds the two of us', (tester) async {
@@ -247,7 +317,6 @@ void main() {
     expect(s.me.busy!.on.id, 'cineseat');
     expect(s.me.busy!.on.key, isNot(seat.key));
     expect(find.byType(CinemaView), findsOneWidget);
-    expect(find.text('Jump Then Fall is for two'), findsNothing);
 
     // Bobby sat down in mine before hearing of me: I move, the film goes on.
     final mine = s.me.busy!.on;
@@ -257,12 +326,11 @@ void main() {
     expect(s.me.busy!.on.key, isNot(mine.key));
     expect(h.space.live['pos']!.data, contains(s.me.busy!.on.key));
     expect(find.byType(CinemaView), findsOneWidget);
-    expect(find.text('Jump Then Fall is for two'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('a film for two asks to be seen online first', (tester) async {
+  testWidgets('a film asks to be seen online first', (tester) async {
     final (h, s) = await both(tester, 'cinema');
     h.settings.setShowOnline(false);
     final (seat, _) = find1(s, 'cineseat');
@@ -274,6 +342,46 @@ void main() {
     await wait(tester, 1);
     expect(find.byType(CinemaView), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the head turns to my partner calmly, never in jerks', (
+    tester,
+  ) async {
+    final (h, s) = await both(tester, 'beach');
+    final spot = s.scene.level.start;
+    await h.bobbyIn('beach', at: spot);
+    await wait(tester, 3);
+    final heads = <double>[];
+    Future<void> watch(double seconds) async {
+      for (var i = 0; i < seconds * 60; i++) {
+        await tester.pump(const Duration(microseconds: 16667));
+        heads.add(worldOf(tester).actors.first.turn);
+      }
+    }
+
+    double jerk() =>
+        [for (var i = 1; i < heads.length; i++) (heads[i] - heads[i - 1]).abs()]
+            .reduce(math.max);
+
+    // Past them and back, close by all the time.
+    final by = s.you.pos;
+    for (final side in [1.4, -1.4, 1.4]) {
+      s.me.way = [by + Offset(side, 1.2)];
+      await watch(1.6);
+    }
+    expect(jerk(), lessThan(.12));
+    // Standing there, it does look at them.
+    await watch(2);
+    expect(heads.last.abs(), greaterThan(.2));
+
+    // Right behind my back it stays on the side it is on.
+    heads.clear();
+    for (var i = 0; i < 40; i++) {
+      s.me.face = headingOf(s.me.pos, by) + math.pi + (i.isEven ? .02 : -.02);
+      await watch(.05);
+    }
+    expect(jerk(), lessThan(.12));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('leaving during a hug leaves the hug behind', (tester) async {
@@ -296,8 +404,8 @@ void main() {
     await wait(tester, .5);
     final since = s.you.since;
     expect(s.you.busy, isNotNull);
-    // My phone writes where I am, and the document comes back with theirs.
-    await h.space.editLive('', 'pos', (cur) => '$cur ');
+    // The same message once more, as after a connection that was gone.
+    await h.space.setLive('', 'where', h.space.live['where']!.data);
     await wait(tester, .5);
     expect(s.you.since, since);
   });
@@ -320,6 +428,181 @@ void main() {
     s.useForTest(bed, use);
     await wait(tester, 1);
     expect(s.me.busy!.seat, isNot(s.you.busy!.seat));
+  });
+
+  bool canStart(WidgetTester tester) => tester
+      .widget<FilledButton>(
+        find.ancestor(
+          of: find.textContaining('Start,'),
+          matching: find.bySubtype<FilledButton>(),
+        ),
+      )
+      .enabled;
+
+  testWidgets('the photobooth takes a strip of just me', (tester) async {
+    final h = await openApp(
+      tester,
+      _home,
+      wide,
+      before: (h) async => h.space.space = const Space(coins: 200),
+    );
+    final s = screenOf(tester);
+    await s.travelTo(tester, 'mall');
+    final (booth, use) = find1(s, 'photobooth');
+    // Nobody but me in our little world.
+    s.useForTest(booth, use);
+    await wait(tester, .5);
+    expect(find.bySemanticsLabel('Just me, chosen'), findsOneWidget);
+    await shot(tester, 'w_solo_booth');
+    await tester.tap(find.bySemanticsLabel('Both of us'));
+    await wait(tester, .5);
+    expect(find.textContaining('not in Our little world'), findsOneWidget);
+    expect(canStart(tester), isFalse);
+    await shot(tester, 'w_booth_missing');
+    await tester.tap(find.bySemanticsLabel('Just me'));
+    await wait(tester, .5);
+    expect(canStart(tester), isTrue);
+    await tester.tap(find.textContaining('Start,'));
+    await wait(tester, 5);
+    await shot(tester, 'w_solo_posing');
+    await wait(tester, 9);
+    expect(find.text('Look at you!'), findsOneWidget);
+    await shot(tester, 'w_solo_strip');
+    final card = lifeOf(h).gallery.single;
+    expect((card.b, card.poses.toSet().length), (null, 4));
+    expect(h.space.space.coins, 200 - soloPrice);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('no photos of two while my partner is somewhere else', (
+    tester,
+  ) async {
+    final (h, s) = await both(tester, 'mall');
+    final (booth, use) = find1(s, 'photobooth');
+    s.useForTest(booth, use);
+    await wait(tester, .5);
+    expect(find.bySemanticsLabel('Both of us, chosen'), findsOneWidget);
+    expect(canStart(tester), isTrue);
+    await h.bobbyIn('beach', at: Offset.zero);
+    await wait(tester, 1);
+    expect(find.textContaining('Meet up first'), findsOneWidget);
+    expect(canStart(tester), isFalse);
+    await h.bobbyIn('mall', at: Offset.zero);
+    await wait(tester, 1);
+    expect(canStart(tester), isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a strip from the booth hangs in the gallery of Our space', (
+    tester,
+  ) async {
+    final (h, s) = await both(tester, 'mall');
+    final (booth, use) = find1(s, 'photobooth');
+    s.useForTest(booth, use);
+    await wait(tester, .5);
+    await tester.ensureVisible(find.bySemanticsLabel('Sweethearts curtain'));
+    await wait(tester, .3);
+    await tester.tap(find.bySemanticsLabel('Sweethearts curtain'));
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel('Film roll paper'));
+    await tester.pump();
+    await tester.tap(find.textContaining('Start,'));
+    await wait(tester, 14);
+    expect(find.text('Look at you two!'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    final card = WorldLife.decode(h.space.live['life']!.data).gallery.single;
+    expect((card.curtain, card.paper), ('Sweethearts', 'Film roll'));
+    expect(card.poses.toSet(), hasLength(4));
+    expect(h.space.space.coins, lessThan(200));
+    await tester.pumpWidget(const SizedBox());
+
+    // On to Our space, on a phone held upright.
+    final again = await openApp(
+      tester,
+      '/together/u2',
+      const Size(393, 851),
+      before: (n) async => n.space.live['life'] = h.space.live['life']!,
+    );
+    await wait(tester, 1);
+    await tester.scrollUntilVisible(
+      find.text('One from the photobooth'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('One from the photobooth'));
+    await wait(tester, 1);
+    expect(find.byType(StripView), findsOneWidget);
+    await tester.tap(find.byType(StripView));
+    await wait(tester, 1);
+    await tester.tap(find.text('Delete'));
+    await wait(tester, .3);
+    expect(find.textContaining('both of you'), findsOneWidget);
+    expect(WorldLife.decode(again.space.live['life']!.data).gallery.length, 1);
+    await tester.tap(find.text('Yes, delete'));
+    await wait(tester, 1);
+    expect(WorldLife.decode(again.space.live['life']!.data).gallery, isEmpty);
+    expect(find.text('No strips yet'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the games are in the arcade, not in Our space', (tester) async {
+    await openApp(tester, '/together/u2', const Size(393, 2400));
+    await wait(tester, 1);
+    expect(find.text('Date calendar'), findsOneWidget);
+    expect(find.text('Photo strips'), findsOneWidget);
+    for (final t in [
+      for (final g in togetherGames) g.title,
+      for (final g in soloRoutes) g.game.title,
+    ]) {
+      expect(find.text(t), findsNothing, reason: t);
+    }
+    await tester.pumpWidget(const SizedBox());
+
+    await openApp(tester, _home, const Size(851, 3000));
+    final s = screenOf(tester);
+    final (machine, use) = find1(s, 'arcade2');
+    s.useForTest(machine, use);
+    await wait(tester, .5);
+    for (final t in [
+      for (final g in togetherGames) g.title,
+      for (final g in soloRoutes) g.game.title,
+    ]) {
+      expect(find.text(t), findsOneWidget, reason: t);
+    }
+    await tester.tap(find.bySemanticsLabel('Play Hearts & Stars'));
+    await wait(tester, 1.5);
+    expect(find.byType(TttScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('in bed I look down on us, and back up when I am out of it', (
+    tester,
+  ) async {
+    final (h, s) = await both(tester, 'home', at: const Offset(-10, 6));
+    final (bed, use) = find1(s, bedId);
+    final before = worldOf(tester).camera.pitch;
+    s.useForTest(bed, use);
+    final side = s.me.busy!.seat ^ 1;
+    await h.bobbyIn('home', at: bed.floor, doing: '${bed.key}|$side');
+    await wait(tester, 4);
+    final w = worldOf(tester);
+    expect(w.camera.pitch, greaterThan(.9));
+    // The faces turn to each other, and no arm is over them.
+    final [me, you] = w.actors.take(2).toList();
+    expect(me.turn * you.turn, lessThan(-.1));
+    expect(
+      [me.tuckLeft, me.tuckRight, you.tuckLeft, you.tuckRight],
+      [for (var i = 0; i < 4; i++) closeTo(0, .01)],
+    );
+    expect(tester.takeException(), isNull);
+    s.me.way = [];
+    await tester.tap(find.text('Get up'));
+    await wait(tester, 2);
+    expect(s.me.busy, isNull);
+    expect(worldOf(tester).camera.pitch, closeTo(before, .05));
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('no leaving the photobooth between paying and the photos', (
@@ -368,6 +651,57 @@ void main() {
     expect(h.space.space.placed, hasLength(1));
   });
 
+  testWidgets('a bed is not used through the arcade beside it', (tester) async {
+    PlacedItem put(Area a, String id, Offset at, int r) {
+      final (x, y) = WorldScene.fractions(a, at);
+      return PlacedItem(id: id, x: x, y: y, r: r);
+    }
+
+    await openApp(
+      tester,
+      _home,
+      wide,
+      before: (h) async {
+        final living = WorldScene(placeById('home')).areaNamed('')!;
+        h.space.space = Space(
+          coins: 200,
+          owned: const ['bed', 'arcade'],
+          placed: [
+            put(living, 'bed', const Offset(3, -8), 0),
+            put(living, 'arcade', const Offset(5.45, -8), 1),
+          ],
+        );
+      },
+    );
+    final s = screenOf(tester);
+    final bed = s.scene.find('mine/bed')!;
+    final lie = find.text('Lie down'), play = find.text('Play');
+
+    // The bed is near enough, but the machine is in between.
+    s.me.pos = const Offset(6.2, -8);
+    await wait(tester, .3);
+    expect(s.me.pos, const Offset(6.2, -8));
+    expect(s.scene.walk.gapTo(s.me.pos, bed), lessThan(1.15));
+    expect(lie, findsNothing);
+    expect(play, findsOneWidget);
+
+    // From its free side it is as before.
+    s.me.pos = const Offset(.3, -8);
+    await wait(tester, .3);
+    expect(lie, findsOneWidget);
+
+    // A tap on it goes round the machine first.
+    s.me.pos = const Offset(6.2, -8);
+    await wait(tester, 2);
+    final c = worldOf(tester).camera;
+    await tester.tapAt(c.project(bed.pos + const V3(-.3, .75, .5), wide).at);
+    await wait(tester, .2);
+    expect(s.me.busy, isNull);
+    await wait(tester, 5);
+    expect(s.me.busy?.on.key, bed.key);
+    expect(tester.takeException(), isNull);
+  });
+
   test('one day for both, whatever the time zones', () {
     final at = DateTime.utc(2026, 12, 23, 23, 30);
     expect(todayKey(at), '2026-12-23');
@@ -377,10 +711,7 @@ void main() {
   test('a phone with a wrong clock still writes the right time', () {
     addTearDown(() => SharedClock.skew = Duration.zero);
     SharedClock.skew = const Duration(minutes: 7);
-    final w = Whereabouts.of(
-      Whereabouts.write(null, 'me', 'fair', SharedClock.now()),
-      'me',
-    )!;
+    final w = Whereabouts('fair', SharedClock.ms);
     final real = DateTime.now().add(const Duration(minutes: 7));
     expect(w.fresh(real), isTrue);
     expect(w.fresh(DateTime.now()), isFalse);

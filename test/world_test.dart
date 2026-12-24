@@ -106,8 +106,66 @@ void main() {
         }
         expect(bad, isEmpty, reason: bad.join('\n'));
       });
+
+      test('nothing stands in a doorway or hangs across it', () {
+        final bad = <String>[];
+        for (final a in scene.areas) {
+          for (final d in WorldScene.doorways(a)) {
+            for (final s in a.all) {
+              if (s.model.flat) continue;
+              final f = s.footprint(Line.doorTop - .15);
+              if (f != null && f.overlaps(d.deflate(.02))) {
+                bad.add('${s.key} ${s.id} is in the door at ${d.center}');
+              }
+            }
+            for (final e in a.room.people) {
+              if (d.contains(a.rect.center + Offset(e.x, e.z))) {
+                bad.add('${e.id} stands in the door at ${d.center}');
+              }
+            }
+          }
+        }
+        expect(bad, isEmpty, reason: bad.join('\n'));
+      });
+
+      test('things are used from where a hand gets to them', () {
+        final from = scene.walk.nearest(level.start), bad = <String>[];
+        for (final (s, _) in scene.uses) {
+          final p = scene.walk.before(s, from);
+          if (scene.walk.gapTo(p, s) >= 1.15 ||
+              !scene.walk.reaches(p, s) ||
+              !scene.walk.connected(from, p)) {
+            bad.add('${s.key} ${s.id} from $p');
+          }
+        }
+        expect(bad, isEmpty, reason: bad.join('\n'));
+      });
     });
   }
+
+  test('our own furniture never ends up in a doorway', () {
+    for (final scene in [scenes['home']!, scenes['home2']!]) {
+      for (final a in scene.areas.where((a) => a.room.yours)) {
+        for (final d in WorldScene.doorways(a)) {
+          for (final id in ['bed', 'sofa', 'arcade', 'bookshelf', 'frames']) {
+            for (var r = 0; r < 4; r++) {
+              final (x, y) = WorldScene.fractions(a, d.center);
+              final s = scene.stand(
+                a,
+                PlacedItem(id: id, x: x, y: y, r: r, room: a.room.id),
+              );
+              final f = s.footprint(Line.doorTop - .15)!;
+              final why = '$id turned $r in ${a.room.id} at ${d.center}';
+              for (final other in WorldScene.doorways(a)) {
+                expect(f.overlaps(other.deflate(.03)), isFalse, reason: why);
+              }
+              expect(a.rect.inflate(.01).contains(f.center), isTrue);
+            }
+          }
+        }
+      }
+    }
+  });
 
   test('lights and flags on a string stay on their wall, off the doors', () {
     final scene = WorldScene(places.first);

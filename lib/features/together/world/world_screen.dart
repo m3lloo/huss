@@ -30,7 +30,6 @@ import '../../../domain/repositories/space_repository.dart';
 import '../../../domain/world_life.dart';
 import '../../huss/double_huss.dart' show doubleHussMoveOf;
 import '../../settings/sub_screen.dart' show showSnack;
-import '../games/solo/solo_screens.dart';
 import '../room/room3d.dart';
 import '../room/room_choreo.dart';
 import '../room_catalog.dart';
@@ -47,6 +46,7 @@ import 'photobooth.dart';
 import 'places.dart';
 import 'prize_game.dart';
 import 'sounds.dart';
+import 'steps.dart';
 import 'story.dart';
 import 'uses.dart';
 import 'whereabouts.dart';
@@ -73,6 +73,9 @@ class Walker {
   double face = 0, stride = 0, walked = 0;
   Offset speed = Offset.zero;
 
+  /// How they mean to walk, before the legs have caught up.
+  Offset wish = Offset.zero;
+
   /// The corners still to walk past.
   var way = <Offset>[];
   Busy? busy;
@@ -81,15 +84,21 @@ class Walker {
   /// How far each arm is folded in, see [tuckOn].
   double tuckLeft = 0, tuckRight = 0;
 
+  /// How far the head is turned to the other one, whether it is meant to be,
+  /// and for how long the feet have been still.
+  double glance = 0, rest = 0;
+  bool looks = false;
+
   void stop() {
     way = [];
-    speed = Offset.zero;
+    speed = wish = Offset.zero;
     stride = 0;
   }
 
   void stepTo(Offset next, double dt) {
     final went = (next - pos).distance;
     walked += went;
+    rest = 0;
     pos = next;
   }
 }
@@ -168,8 +177,8 @@ class WorldScreenState extends ConsumerState<WorldScreen>
   /// What walls get out of the way for.
   Offset _focus = Offset.zero;
 
-  double _lastTick = 0, _lastSent = -10, _lastNear = 0;
-  bool _wasMoving = false, _armed = false;
+  double _lastTick = 0, _lastNear = 0;
+  bool _armed = false;
 
   /// Where I came in, to tell walking away from the door from hanging about.
   Offset _arrivedAt = Offset.zero;
@@ -249,7 +258,7 @@ class WorldScreenState extends ConsumerState<WorldScreen>
     _heart = Timer.periodic(Whereabouts.beat, (_) {
       // Android lets this run on for a while after HUSS was left.
       final app = WidgetsBinding.instance.lifecycleState;
-      if (app != AppLifecycleState.paused) unawaited(_tellWhere());
+      if (app != AppLifecycleState.paused) unawaited(_sendPosition());
     });
     story.addListener(_onStory);
     _ticker = createTicker(_onTick)..start();
@@ -258,7 +267,7 @@ class WorldScreenState extends ConsumerState<WorldScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    unawaited(_tellWhere(gone: true));
+    unawaited(_sendPosition(gone: true));
     _ticker.dispose();
     _clock.dispose();
     _near.dispose();
@@ -283,8 +292,8 @@ class WorldScreenState extends ConsumerState<WorldScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused) unawaited(_tellWhere(gone: true));
-    if (state == AppLifecycleState.resumed) unawaited(_tellWhere());
+    if (state == AppLifecycleState.paused) unawaited(_sendPosition(gone: true));
+    if (state == AppLifecycleState.resumed) unawaited(_sendPosition());
   }
 
   void _onStory() {
@@ -333,7 +342,6 @@ class WorldScreenState extends ConsumerState<WorldScreen>
       _wantJoin = false;
       await _goToThem();
     } else {
-      unawaited(_tellWhere());
       unawaited(_sendPosition());
       _visited();
     }
@@ -345,7 +353,8 @@ class WorldScreenState extends ConsumerState<WorldScreen>
       _settings.markSeen('welcome');
       await story.play(welcome);
     }
-    if (mounted) await _readNote();
+    _awake = true;
+    if (mounted) await _readNotes();
   }
 
   Future<void> _portrait() async {
@@ -377,7 +386,9 @@ class WorldScreenState extends ConsumerState<WorldScreen>
   void _back() {
     // Paid for: stay for the photos.
     if (_full == _Full.booth && _posing) return;
-    if (_full != _Full.none) {
+    if (_full == _Full.cinema) {
+      _leaveFilm();
+    } else if (_full != _Full.none) {
       setState(() => _full = _Full.none);
     } else if (story.playing) {
       story.finish();
@@ -394,14 +405,14 @@ class WorldScreenState extends ConsumerState<WorldScreen>
   }
 
   /// The arcade machines run the solo games, which are played upright.
-  Future<void> _playGame(SoloEntry g) async {
+  Future<void> _playGame(String path) async {
     setState(() {
       _panel = null;
       _curtain = true;
     });
     await _portrait();
     if (!mounted) return;
-    await context.push('${Routes.together}/${widget.uid}/solo/${g.path}');
+    await context.push('${Routes.together}/${widget.uid}/$path');
     if (!mounted) return;
     _landscape();
     _curtainTimer = null;
@@ -463,6 +474,7 @@ class WorldScreenState extends ConsumerState<WorldScreen>
     _yaw = yaw ?? (l.outdoors || l.dim ? 0 : .35);
     _pitch = l.pitch;
     _dist = l.distance;
+    _before = null;
     _yawSpeed = 0;
     _focus = me.pos;
     camera
@@ -523,7 +535,6 @@ class WorldScreenState extends ConsumerState<WorldScreen>
       _enter(to, at: at, facing: facing ?? math.pi, yaw: yaw);
       _veil = false;
     });
-    unawaited(_tellWhere());
     unawaited(_sendPosition());
     await Future<void>.delayed(Duration(milliseconds: still ? 0 : 200));
     if (!mounted) return;
@@ -591,18 +602,15 @@ class WorldScreenState extends ConsumerState<WorldScreen>
 
   // --- the two of us ----------------------------------------------------------------
 
-  Map<String, dynamic>? _theirs;
-
-  /// When they wrote the last position that was shown here.
-  Object? _theirN;
+  /// The last I heard of them, and who walks the way it says.
+  Footstep? _theirs;
+  final _steps = StepSender(), _ghost = StepFollower();
 
   /// The photobooth is paid for and counting down.
   bool _posing = false;
   Offset? get _theirSpot {
-    final m = _theirs;
-    if (m == null || m['l'] != _theirLevel) return null;
-    final x = m['x'], z = m['z'];
-    return x is num && z is num ? Offset(x.toDouble(), z.toDouble()) : null;
+    final s = _theirs;
+    return s?.level == _theirLevel ? s?.pos : null;
   }
 
   /// Follows what the providers say about my partner.
@@ -667,9 +675,9 @@ class WorldScreenState extends ConsumerState<WorldScreen>
   }
 
   void _theirBusy() {
-    final code = _theirs?['a'];
+    final code = _theirs?.busy ?? '';
     you.busy = null;
-    if (code is! String || !code.contains('|')) return;
+    if (!code.contains('|')) return;
     final cut = code.lastIndexOf('|');
     final on = scene.find(code.substring(0, cut));
     final use = on == null ? null : usesOf[on.id];
@@ -682,33 +690,28 @@ class WorldScreenState extends ConsumerState<WorldScreen>
       ..busy = Busy(on, use, seat)
       ..way = []
       ..since = _clock.value;
-    final f = _theirs?['f'];
-    if (f is num) you.face = f.toDouble();
+    you.face = _theirs!.face;
   }
 
   /// Where my partner says they are.
   void _onPosition(LiveDoc doc) {
-    if (doc.data.isEmpty) return;
-    try {
-      final m = (jsonDecode(doc.data) as Map)[widget.uid];
-      if (m is! Map) return;
-      final first = _theirs == null;
-      _theirs = Map<String, dynamic>.from(m);
-      if (_partner != Partner.here || _act != null) return;
-      final p = _theirSpot;
-      if (p == null) return;
-      // Both of us are in this document, so my own steps bring theirs back.
-      final n = m['n'];
-      if (!first && n != null && n == _theirN) return;
-      _theirN = n;
-      if (first || (p - you.pos).distance > 11) {
-        _placePartner();
-      } else {
-        _theirBusy();
-        if (you.busy == null) you.way = scene.walk.path(you.pos, p);
-      }
-      _makeRoom();
-    } catch (_) {}
+    final s = Footstep.decode(doc.data, widget.uid);
+    if (s == null) return;
+    final last = _theirs;
+    _theirs = s;
+    if (_partner != Partner.here || _act != null) return;
+    final p = _theirSpot;
+    if (p == null || s.at == last?.at) return;
+    if (last == null || (p - you.pos).distance > 11) {
+      _placePartner();
+    } else {
+      _theirBusy();
+    }
+    if (you.busy == null) {
+      _ghost.hear(s, scene.walk);
+      _left = you.pos;
+    }
+    _makeRoom();
   }
 
   /// We both sat down on the same seat before hearing of each other: one of the
@@ -734,52 +737,45 @@ class WorldScreenState extends ConsumerState<WorldScreen>
     }
   }
 
-  Future<void> _sendPosition() async {
-    if (_me.isEmpty) return;
-    double r(double v) => double.parse(v.toStringAsFixed(2));
+  /// Messages on their way, and whether there is something newer to tell. On a
+  /// slow connection the steps in between are left out, never the last one.
+  int _onTheWay = 0;
+  bool _owed = false, _gone = false;
+
+  /// Tells where I am and where I am walking, or that I am [gone]. Once a
+  /// minute as well, because an old message means that somebody left.
+  Future<void> _sendPosition({bool gone = false}) async {
+    if (_me.isEmpty || (!_started && !gone)) return;
+    _gone = gone;
+    if (_onTheWay > 2 && !gone) {
+      _owed = true;
+      return;
+    }
+    final way = me.way, walking = me.busy == null && _act == null;
+    final step = Footstep(
+      level: gone ? '' : scene.level.id,
+      at: SharedClock.ms,
+      pos: me.pos,
+      face: me.face % (2 * math.pi),
+      busy: me.busy?.code ?? '',
+      way: walking ? [...way] : const [],
+      speed: walking && way.isEmpty ? me.wish : Offset.zero,
+    );
+    _onTheWay++;
     try {
-      await _repo.editLive(_pair, 'pos', (cur) {
-        // Looked up here, because this runs again when the other phone was
-        // first: where I am by then, never where I was.
-        final mine = {
-          'l': scene.level.id,
-          'x': r(me.pos.dx),
-          'z': r(me.pos.dy),
-          'f': r(me.face % (2 * math.pi)),
-          'a': me.busy?.code ?? '',
-          'n': SharedClock.ms,
-        };
-        var m = <String, dynamic>{};
-        try {
-          if (cur != null && cur.isNotEmpty) {
-            m = Map<String, dynamic>.from(jsonDecode(cur) as Map);
-          }
-        } catch (_) {}
-        m[_me] = mine;
-        return jsonEncode(m);
-      });
+      await _repo.setLive(
+        _pair,
+        Footstep.docOf(_me, widget.uid),
+        step.encode(_me),
+      );
     } catch (_) {
       // Walking should never show an error.
     }
-  }
-
-  bool _gone = false;
-
-  Future<void> _tellWhere({bool gone = false}) async {
-    if (_me.isEmpty || (!_started && !gone)) return;
-    _gone = gone;
-    try {
-      await _repo.editLive(
-        _pair,
-        'where',
-        (cur) => Whereabouts.write(
-          cur,
-          _me,
-          _gone ? '' : scene.level.id,
-          SharedClock.now(),
-        ),
-      );
-    } catch (_) {}
+    _onTheWay--;
+    if (_owed && mounted && !_gone) {
+      _owed = false;
+      unawaited(_sendPosition());
+    }
   }
 
   /// Tells the other phone what happened here.
@@ -805,21 +801,30 @@ class WorldScreenState extends ConsumerState<WorldScreen>
     'tucked': 'tucked you in while you were asleep. Snug.',
   };
 
-  /// What my partner did while I was away.
-  Future<void> _readNote() async {
-    final doc = ref
-        .read(liveProvider((otherUid: widget.uid, game: 'room')))
-        .value;
-    if (doc == null || doc.data.isEmpty) return;
+  /// I am in and the welcome is over; and telling what happened while I slept.
+  bool _awake = false, _waking = false;
+
+  /// What my partner did while I was asleep. Looked for again whenever news of
+  /// us comes in, because that can take longer than coming through the door.
+  Future<void> _readNotes() async {
+    if (!_awake || _waking || !_free || _curtain) return;
+    final news = [
+      for (final n in _life.notes)
+        if (n.by == widget.uid && _notes.containsKey(n.kind)) n,
+    ];
+    if (news.isEmpty) return;
+    _waking = true;
     try {
-      final m = jsonDecode(doc.data) as Map<String, dynamic>;
-      final note = _notes[m['k']];
-      final key = 'note:${widget.uid}:${m['n']}';
-      if (note == null || m['by'] == _me) return;
-      if (_settings.seenScenes.contains(key)) return;
-      _settings.markSeen(key);
-      await story.play([Beat.say('', '{you} $note')]);
-    } catch (_) {}
+      _hearts = _clock.value;
+      _heartsAt = V3(me.pos.dx, 1.8, me.pos.dy);
+      await story.play([
+        for (final n in news) Beat.say('', '{you} ${_notes[n.kind]}'),
+      ]);
+      if (!mounted) return;
+      await _change((w, _) => Life.readNotes(w, todayKey(), _me), quiet: true);
+    } finally {
+      _waking = false;
+    }
   }
 
   /// My partner did something while I am here: play it too.
@@ -883,7 +888,9 @@ class WorldScreenState extends ConsumerState<WorldScreen>
     final bed = best.id.contains('bed');
     final x = bed ? .62 : usesOf[best.id]!.seats.last.x;
     final y = bed ? .84 : usesOf[best.id]!.seats.last.y;
-    final z = bed ? 1.3 : usesOf[best.id]!.seats.last.z;
+    final z = bed
+        ? best.model.boxes.fold(0.0, (z, b) => math.max(z, b.z1)) - .06
+        : usesOf[best.id]!.seats.last.z;
     Seat at(double sx) {
       final p = best!.world(V3(sx, 0, z));
       return Seat(p.x, p.z, y, best.angle);
@@ -1057,16 +1064,17 @@ class WorldScreenState extends ConsumerState<WorldScreen>
   // --- using things -----------------------------------------------------------------
 
   /// The floor in front of [s], as near to [from] as it gets.
-  Offset _frontOf(Standing s, {Offset? from}) {
-    var out = .4;
-    for (final b in s.model.boxes) {
-      if (b.y0 < 1.6) out = math.max(out, b.z1);
+  Offset _frontOf(Standing s, {Offset? from}) =>
+      scene.walk.before(s, from ?? scene.level.start);
+
+  /// Uses [s] after walking up to it, unless something stands in between.
+  void _useFrom(Standing s, Use u) {
+    final walk = scene.walk;
+    if (walk.gapTo(me.pos, s) < 1.7 && walk.reaches(me.pos, s)) {
+      _use(s, u);
+    } else {
+      _say('Something is in the way');
     }
-    final p = s.world(V3(0, 0, out + .55));
-    return scene.walk.nearest(
-      Offset(p.x, p.z),
-      from: from ?? scene.level.start,
-    );
   }
 
   void _walkTo(Offset goal, {VoidCallback? then}) {
@@ -1084,9 +1092,22 @@ class WorldScreenState extends ConsumerState<WorldScreen>
     then?.call();
   }
 
+  /// How I looked at the world before I lay down.
+  ({double pitch, double dist})? _before;
+
+  /// Back to that when I am up again.
+  void _lookAgain() {
+    if (_before case final was?) {
+      _pitch = was.pitch;
+      _dist = was.dist;
+      _before = null;
+    }
+  }
+
   void _standUp({bool tell = true}) {
     final b = me.busy;
     if (b == null) return;
+    _lookAgain();
     me
       ..busy = null
       ..pos = _frontOf(b.on, from: me.pos);
@@ -1130,6 +1151,18 @@ class WorldScreenState extends ConsumerState<WorldScreen>
 
   @visibleForTesting
   void backForTest() => _back();
+
+  @visibleForTesting
+  void walkForTest(Offset goal) => _walkTo(goal);
+
+  /// Why there can be no photo of the two of us now, or null when there can.
+  String? get _nobodyBeside => together
+      ? null
+      : _partner == Partner.away
+      ? '${_them.displayName} is at ${placeById(_theirLevel).name}. Meet up '
+            'first for a strip of you both.'
+      : '${_them.displayName} is not in Our little world right now, so there '
+            'can be no strip of you both.';
 
   /// [s], or the nearest seat like it in the cinema when my partner is in it.
   Standing _freeSeat(Standing s) {
@@ -1188,6 +1221,13 @@ class WorldScreenState extends ConsumerState<WorldScreen>
       ..busy = Busy(s, u, seat)
       ..since = _clock.value;
     if (u.seats.isEmpty) me.face = headingOf(me.pos, Offset(s.pos.x, s.pos.z));
+    if (u.doing == Doing.lie) {
+      // From above and from the foot of the bed the faces show best.
+      _before ??= (pitch: _pitch, dist: _dist);
+      _yaw = turnToward(_yaw, s.angle + .2, 1);
+      _pitch = math.max(_pitch, .95);
+      _dist = math.min(_dist, 8.4);
+    }
     _taskSoon = u.task;
     if (u.done != null) _say(u.done!);
     unawaited(_sendPosition());
@@ -1320,29 +1360,52 @@ class WorldScreenState extends ConsumerState<WorldScreen>
     setState(() {
       _frame = Shot(head.x, head.z, b.on.angle + .7, .42, 6.2, y: 1.1);
     });
+    final snug = _life.tuckedBy(_me);
     final picked = await story.play([
-      const Beat.say(
+      Beat.say(
         '',
-        '{you} is fast asleep. One arm is hanging out of the blanket.',
+        snug
+            ? '{you} is fast asleep, all snug under the blanket.'
+            : '{you} is fast asleep. The blanket has slipped down.',
         answers: [
-          Answer('Kiss their forehead', [
+          if (!snug)
+            const Answer('Tuck them in', [
+              Beat.say('', 'You pull the blanket up to the chin...'),
+            ], id: 'tucked'),
+          const Answer('Kiss their forehead', [
             Beat.say('', 'Very, very softly. {you} smiles without waking up.'),
           ], id: 'kissed'),
-          Answer('Tuck them in', [
-            Beat.say('', 'The blanket goes up to the chin. There. Snug.'),
-          ], id: 'tucked'),
-          Answer('Let them sleep', []),
+          const Answer('Let them sleep', []),
         ],
       ),
     ]);
     if (!mounted) return;
+    if (picked.isEmpty) {
+      if (n == _sceneNo) _frame = null;
+      return;
+    }
+    final kind = picked.first;
+    // Kept with everything else the two of us have, so it is still there
+    // whenever they wake up, and both a kiss and the blanket are told.
+    final o = await _change(
+      (w, _) => Life.leaveNote(w, todayKey(), _me, kind, SharedClock.ms),
+    );
+    if (!mounted) return;
+    if (o != null) {
+      if (kind == 'tucked') _tuckedAt = _clock.value;
+      _hearts = _clock.value;
+      _heartsAt = V3(head.x, 1.6, head.z);
+      unawaited(_sounds.play('pop', volume: .5));
+      _say('${_them.displayName} will read about it when they wake up');
+      // Stay and look for a moment.
+      await Future<void>.delayed(const Duration(milliseconds: 1800));
+      if (!mounted) return;
+    }
     if (n == _sceneNo) _frame = null;
-    if (picked.isEmpty) return;
-    _hearts = _clock.value;
-    _heartsAt = V3(head.x, 1.2, head.z);
-    unawaited(_tell({'k': picked.first}));
-    _say('${_them.displayName} will read about it when they wake up');
   }
+
+  /// When I pulled the blanket up.
+  double _tuckedAt = -10;
 
   double _hearts = -10;
   V3 _heartsAt = const V3(0, 0, 0);
@@ -1534,7 +1597,7 @@ class WorldScreenState extends ConsumerState<WorldScreen>
       setState(() => _panel = Panel.tickets);
       return;
     }
-    if (filmById(t.film).forTwo && !_settings.showOnline) {
+    if (!_settings.showOnline) {
       // Their phone would never hear that I am here, and wait for ever.
       _say(
         'Turn on "Show when I am online" in Settings > Privacy first, so '
@@ -1544,12 +1607,12 @@ class WorldScreenState extends ConsumerState<WorldScreen>
     }
     final level = scene.level.id;
     final o = await _change(
-      (w, _) => Life.startFilm(
+      (w, _) => Life.sitDown(
         w,
         todayKey(),
+        _me,
         now,
         filmById(w.ticket?.film ?? t.film).length,
-        waits: filmById(w.ticket?.film ?? t.film).forTwo && !_besideMe,
       ),
     );
     if (o == null || !_stillIn(level)) return;
@@ -1563,16 +1626,30 @@ class WorldScreenState extends ConsumerState<WorldScreen>
   /// The other one has a seat in the cinema, like me.
   bool get _besideMe => together && you.busy?.use.panel == Panel.cinema;
 
-  /// The ticket of the film I am watching. One for two people stops and goes on,
-  /// which moves its beginning.
+  /// The ticket of the film I am watching, as it is now: it stops and goes on,
+  /// and before it begins it can become one for another film. The last I knew
+  /// when the other phone has already seen the end.
   Ticket get _seen {
     final now = _life.ticket, mine = _showing!;
-    return now != null &&
-            now.film == mine.film &&
-            now.start > 0 &&
-            filmById(mine.film).forTwo
-        ? now
-        : mine;
+    if (now == null || (now.film != mine.film && !mine.idle)) return mine;
+    return _showing = now;
+  }
+
+  /// I leave the cinema: the film stops for both, and waits for me.
+  void _leaveFilm() {
+    final t = _seen, stays = _besideMe ? widget.uid : null;
+    setState(() => _full = _Full.none);
+    _standUp();
+    if (Life.over(t, SharedClock.ms, filmById(t.film).length)) return;
+    final at = t.at(SharedClock.ms);
+    if (at > 0) _say('Paused. It waits for you both');
+    unawaited(
+      _change(
+        (w, _) =>
+            Life.holdFilm(w, todayKey(), t.film, at, gone: _me, stays: stays),
+        quiet: true,
+      ),
+    );
   }
 
   Future<void> _filmOver() async {
@@ -1879,7 +1956,7 @@ class WorldScreenState extends ConsumerState<WorldScreen>
     if (hit != null) {
       _walkTo(
         _frontOf(hit, from: me.pos),
-        then: () => _use(hit, usesOf[hit.id]!),
+        then: () => _useFrom(hit, usesOf[hit.id]!),
       );
       return;
     }
@@ -1906,6 +1983,8 @@ class WorldScreenState extends ConsumerState<WorldScreen>
     final fold = still ? 1.0 : 1 - math.exp(-dt * 9);
     _tuck(me, you, fold);
     _tuck(you, me, fold);
+    _lookAt(me, you, dt, still);
+    _lookAt(you, me, dt, still);
     _film(dt, still);
     final open = still ? 1.0 : 1 - math.exp(-dt * 9);
     for (final w in scene.lines) {
@@ -1955,11 +2034,10 @@ class WorldScreenState extends ConsumerState<WorldScreen>
         }
       } else {
         dir = d / d.distance;
-        // A long way is run.
-        final left = d.distance + (me.way.length - 1) * 3;
-        speed += ((left - 4) * .35).clamp(0.0, 2.4);
+        speed = paceFor(leftOf(me.pos, me.way));
       }
     }
+    me.wish = dir * speed;
     // Speeding up and slowing down takes a moment, as it does for legs.
     me.speed = Offset.lerp(
       me.speed,
@@ -1988,11 +2066,16 @@ class WorldScreenState extends ConsumerState<WorldScreen>
     me.stride = moved
         ? strideAt(me.walked) * math.min(1, me.speed.distance / 1.8)
         : me.stride * math.exp(-dt * 16);
-    if ((moved && t - _lastSent > .9) || (_wasMoving && !moved)) {
-      _lastSent = t;
-      if (together) unawaited(_sendPosition());
+    if (!moved) me.wish = Offset.zero;
+    if (together &&
+        _steps.due(
+          t,
+          moving: moved,
+          wish: me.wish,
+          goal: me.way.isEmpty ? null : me.way.last,
+        )) {
+      unawaited(_sendPosition());
     }
-    _wasMoving = moved;
     if (moved && !story.playing) _doors();
   }
 
@@ -2025,23 +2108,41 @@ class WorldScreenState extends ConsumerState<WorldScreen>
     }
   }
 
+  /// Where I last left them. Anything else that moves them (a hug, a seat, a
+  /// door) puts the one they follow there too.
+  Offset? _left;
+
   void _walkThem(double dt) {
     if (_act != null) return;
-    if (you.busy == null && you.way.isNotEmpty) {
-      final d = you.way.first - you.pos;
-      final left = d.distance + (you.way.length - 1) * 2;
-      final step = math.min(d.distance, math.max(3.2, left / 1.1) * dt);
-      if (d.distance < .06) {
-        you.way.removeAt(0);
-      } else {
-        you
-          ..stepTo(you.pos + d / d.distance * step, dt)
-          ..face = turnToward(you.face, headingOf(Offset.zero, d), dt * 12);
-      }
-      you.stride = strideAt(you.walked);
-    } else {
-      you.stride = you.stride.abs() < .01 ? 0 : you.stride * math.exp(-dt * 16);
+    if (you.busy != null || _partner != Partner.here) {
+      you.stride = 0;
+      _left = null;
+      return;
     }
+    if (_left != you.pos) _ghost.jump(you.pos);
+    _ghost.tick(dt, scene.walk);
+    final from = you.pos, next = _ghost.chase(from, dt);
+    final went = (next - from).distance;
+    if (_ghost.moving || went > .25 * dt) {
+      you
+        ..stepTo(next, dt)
+        ..stride = strideAt(you.walked + went) * math.min(1, went / dt / 1.8);
+      if (went > .25 * dt) {
+        you.face = turnToward(
+          you.face,
+          headingOf(Offset.zero, next - from),
+          dt * 12,
+        );
+      }
+    } else {
+      you
+        ..pos = next
+        ..stride *= math.exp(-dt * 16);
+      if (_theirs?.level == scene.level.id) {
+        you.face = turnToward(you.face, _theirs!.face, dt * 8);
+      }
+    }
+    _left = you.pos;
   }
 
   /// Folds arms in when somebody sits down beside them, and out again.
@@ -2057,6 +2158,42 @@ class WorldScreenState extends ConsumerState<WorldScreen>
     w
       ..tuckLeft += (to.left - w.tuckLeft) * k
       ..tuckRight += (to.right - w.tuckRight) * k;
+  }
+
+  /// How far the heads turn to each other in bed.
+  static const _abed = .55;
+
+  /// Turns the head of [w] to [other] while they stand close, and back again.
+  /// Never by the swing of the legs, which pass the middle in every step.
+  void _lookAt(Walker w, Walker other, double dt, bool still) {
+    w.rest += dt;
+    // A little more room to stop than to start, so nothing flickers there.
+    w.looks =
+        _theirLevel == scene.level.id &&
+        w.busy == null &&
+        other.busy == null &&
+        w.rest > .3 &&
+        (other.pos - w.pos).distance < (w.looks ? 3.7 : 3.2);
+    final b = w.busy, o = other.busy;
+    if (b != null &&
+        o != null &&
+        b.on.key == o.on.key &&
+        b.use.doing == Doing.lie &&
+        _theirLevel == scene.level.id) {
+      // Side by side in bed they look at each other.
+      final right = b.use.seats[o.seat].x > b.use.seats[b.seat].x;
+      w.glance +=
+          ((right ? _abed : -_abed) - w.glance) *
+          (still ? 1 : 1 - math.exp(-dt * 2));
+      return;
+    }
+    var to = w.looks ? glanceAt(w.pos, w.face, other.pos) : 0.0;
+    // Behind the back both sides are as near: stay on the one it is on.
+    if (to * w.glance < 0) {
+      final at = turnToward(0, headingOf(w.pos, other.pos) - w.face, 1);
+      if (at.abs() > 2.4) to = -to;
+    }
+    w.glance += (to - w.glance) * (still ? 1 : 1 - math.exp(-dt * 6));
   }
 
   /// Glides the camera toward where it should be.
@@ -2081,6 +2218,15 @@ class WorldScreenState extends ConsumerState<WorldScreen>
         y = 1.3 + at.y * .8,
         ease = 9.0;
     final shot = _frame, a = _act;
+    final bed = me.busy;
+    if (bed != null && bed.use.doing == Doing.lie) {
+      // On the faces, not on the feet, and gently down to there.
+      final s = bed.use.seats[bed.seat];
+      final head = bed.on.world(V3(s.x * .4, 0, s.z - 1.7));
+      look = Offset(head.x, head.z);
+      y = 1.1;
+      if (_clock.value - me.since < 1.5) ease = 2.6;
+    }
     _focus = look;
     if (shot != null) {
       look = _focus = Offset(shot.x, shot.z);
@@ -2154,6 +2300,7 @@ class WorldScreenState extends ConsumerState<WorldScreen>
           final p = cast[e.id];
           final d = (_spotOf(a, e) - me.pos).distance;
           if (p == null || d > 3.6) continue;
+          if (!scene.walk.sameSide(me.pos, _spotOf(a, e))) continue;
           near.add((
             d - 1.2,
             Prompt(
@@ -2167,18 +2314,9 @@ class WorldScreenState extends ConsumerState<WorldScreen>
         }
         for (final s in a.all) {
           final u = usesOf[s.id];
-          final f = u == null ? null : s.footprint(99);
-          if (u == null || f == null) continue;
-          final dx = math.max(
-            0,
-            math.max(f.left - me.pos.dx, me.pos.dx - f.right),
-          );
-          final dz = math.max(
-            0,
-            math.max(f.top - me.pos.dy, me.pos.dy - f.bottom),
-          );
-          final d = math.sqrt(dx * dx + dz * dz);
-          if (d > 1.15) continue;
+          if (u == null) continue;
+          final d = scene.walk.gapTo(me.pos, s);
+          if (d > 1.15 || !scene.walk.reaches(me.pos, s)) continue;
           near.add((
             d,
             Prompt(
@@ -2194,7 +2332,8 @@ class WorldScreenState extends ConsumerState<WorldScreen>
       if (_partner == Partner.asleep &&
           you.busy != null &&
           _theirLevel == scene.level.id &&
-          (you.pos - me.pos).distance < 3.4) {
+          (you.pos - me.pos).distance < 3.4 &&
+          scene.walk.sameSide(me.pos, you.pos)) {
         near.add((
           -1,
           Prompt(
@@ -2236,7 +2375,7 @@ class WorldScreenState extends ConsumerState<WorldScreen>
     return b.on.world(b.use.seats[b.seat.clamp(0, b.use.seats.length - 1)]);
   }
 
-  Pose _pose(Walker w, double t, Walker other, double seed, bool still) {
+  Pose _pose(Walker w, double t, double seed, bool still) {
     final b = w.busy;
     if (b != null) {
       var at = _actorPos(w);
@@ -2260,12 +2399,9 @@ class WorldScreenState extends ConsumerState<WorldScreen>
         seed: seed,
         tuckLeft: w.tuckLeft,
         tuckRight: w.tuckRight,
+        glance: w.glance,
       );
     }
-    final near =
-        (other.pos - w.pos).distance < 3.2 &&
-        _theirLevel == scene.level.id &&
-        other.busy == null;
     final breath = still ? 0.0 : (math.sin(t * 2.1 + seed) + 1) * .02;
     final bite = w == me ? _bite : null;
     final eating = bite != null && t - bite.$2 < 5;
@@ -2276,9 +2412,7 @@ class WorldScreenState extends ConsumerState<WorldScreen>
       swing: w.stride,
       jump: w.stride.abs() * .07 + breath,
       lean: w.stride.abs() * .04,
-      turn: near && w.stride.abs() < .1
-          ? glanceAt(w.pos, w.face, other.pos)
-          : 0,
+      turn: w.glance,
       blink: still ? 0 : blinkAt(t, seed),
       reach: eating ? 1.0 : 0,
       wrap: eating ? .6 : 0,
@@ -2287,9 +2421,16 @@ class WorldScreenState extends ConsumerState<WorldScreen>
     );
   }
 
-  /// The blanket over whoever is asleep.
+  /// The blanket over whoever is asleep: down at the waist, and up to the chin
+  /// once they are tucked in.
   Body _blanket(Busy b, double t) {
     final x = b.use.seats[b.seat].x;
+    final k = !_life.tuckedBy(_me)
+        ? 0.0
+        : Curves.easeInOut.transform(
+            t == 0 ? 1 : ((t - _tuckedAt) / 1.1).clamp(0.0, 1.0),
+          );
+    final top = .62 - .87 * k;
     final up = .03 * math.sin(t * 1.3);
     final polys = <Poly>[];
     void box(
@@ -2307,10 +2448,11 @@ class WorldScreenState extends ConsumerState<WorldScreen>
       Color(0xFF000000 | c),
       place: b.on.world,
     );
-    box(x - .78, x + .78, .8, 1.5 + up, -.35, 1.72, 0x7C8FE0);
-    box(x - .8, x + .8, .8, 1.54 + up, -.55, -.35, 0xF4F6FF);
+    box(x - 1.0, x + 1.0, .8, 1.62 + up, top, 1.75, 0x7C8FE0);
+    box(x - 1.02, x + 1.02, .8, 1.66 + up, top - .2, top, 0xF4F6FF);
     for (final z in [.1, .75, 1.4]) {
-      box(x - .79, x + .79, 1.0, 1.51 + up, z, z + .16, 0xA9B6F0);
+      if (z < top) continue;
+      box(x - 1.01, x + 1.01, 1.0, 1.63 + up, z, z + .16, 0xA9B6F0);
     }
     return Body(polys);
   }
@@ -2324,8 +2466,8 @@ class WorldScreenState extends ConsumerState<WorldScreen>
       mine = p.me;
       theirs = p.partner;
     } else {
-      mine = _pose(me, t, you, 0, still);
-      theirs = _pose(you, t, me, 1, still);
+      mine = _pose(me, t, 0, still);
+      theirs = _pose(you, t, 1, still);
     }
     final asleep = shown && _partner == Partner.asleep && you.busy != null;
     final bite = _bite;
@@ -2400,7 +2542,10 @@ class WorldScreenState extends ConsumerState<WorldScreen>
         final v = next.value;
         if (v != null) _onLive(v);
       })
-      ..listen(liveProvider((otherUid: uid, game: 'pos')), (_, next) {
+      ..listen(liveProvider((otherUid: uid, game: Footstep.docOf(uid, _me))), (
+        _,
+        next,
+      ) {
         final v = next.value;
         if (v != null) _onPosition(v);
       });
@@ -2477,7 +2622,10 @@ class WorldScreenState extends ConsumerState<WorldScreen>
       w
         ..pos = _frontOf(b.on, from: scene.level.start)
         ..busy = null;
-      if (w == me) unawaited(_sendPosition());
+      if (w == me) {
+        _lookAgain();
+        unawaited(_sendPosition());
+      }
     }
   }
 
@@ -2491,6 +2639,11 @@ class WorldScreenState extends ConsumerState<WorldScreen>
     if (live != null) {
       _life = WorldLife.decode(live.data);
       _lifeKnown = true;
+      if (_awake && _life.notes.any((n) => n.by == widget.uid)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) unawaited(_readNotes());
+        });
+      }
     }
     final s = watchPresence(ref, widget.uid);
     _follow(watchWhere(ref, widget.uid), s.presence?.isOnline(s.now) ?? false);
@@ -2606,30 +2759,44 @@ class WorldScreenState extends ConsumerState<WorldScreen>
         final t = _seen;
         final film = filmById(t.film);
         return CinemaView(
+          key: ValueKey(film.id),
           film: film,
-          partner: film.forTwo ? () => _besideMe : null,
-          partnerName: _them.displayName,
-          held: t.held,
+          ticket: t,
+          me: (id: _me, look: _mine),
+          them: (id: widget.uid, look: _them.avatar, name: _them.displayName),
+          beside: () => _besideMe,
+          onReady: (on) => _change(
+            (w, _) => Life.ready(w, todayKey(), film.id, _me, on: on),
+          ),
+          onGo: () => unawaited(
+            _change(
+              (w, _) => Life.goOn(w, todayKey(), film.id, {
+                _me,
+                widget.uid,
+              }, SharedClock.ms),
+              quiet: true,
+            ),
+          ),
           onHold: (at) => unawaited(
             _change(
-              (w, _) => Life.holdFilm(w, todayKey(), film.id, at),
+              (w, _) => Life.holdFilm(
+                w,
+                todayKey(),
+                film.id,
+                at,
+                gone: widget.uid,
+                stays: _me,
+              ),
               quiet: true,
             ),
           ),
-          onGoOn: () => unawaited(
-            _change(
-              (w, _) => Life.goOn(w, todayKey(), film.id, SharedClock.ms),
-              quiet: true,
-            ),
-          ),
-          start: t.start,
           a: meFirst ? _mine : _them.avatar,
           b: meFirst ? _them.avatar : _mine,
           nameA: meFirst ? story.me : story.you,
           nameB: meFirst ? story.you : story.me,
           company: together ? '${_them.displayName} is here with you' : null,
           onEnd: () => unawaited(_filmOver()),
-          onLeave: close,
+          onLeave: _leaveFilm,
         );
       case _Full.booth:
         return PhotoBooth(
@@ -2639,8 +2806,12 @@ class WorldScreenState extends ConsumerState<WorldScreen>
               ? '${story.me} & ${story.you}'
               : '${story.you} & ${story.me}',
           coins: space.coins,
-          onPay: () async =>
-              await _change((w, c) => Life.photos(w, todayKey(), c)) != null,
+          missing: _nobodyBeside,
+          me: (look: _mine, name: story.me),
+          onPay: (card) async =>
+              (card.b == null || together) &&
+              await _change((w, c) => Life.photos(w, todayKey(), c, card)) !=
+                  null,
           onBusy: (on) => _posing = on,
           onSound: (n) => unawaited(_sounds.play(n)),
           onClose: close,
@@ -2719,7 +2890,6 @@ class WorldScreenState extends ConsumerState<WorldScreen>
               f.id,
               nowMs: SharedClock.ms,
               lengthOf: (id) => filmById(id).length,
-              forTwo: (id) => filmById(id).forTwo,
             ),
           );
           if (o == null || !mounted) return;
@@ -2754,6 +2924,10 @@ class WorldScreenState extends ConsumerState<WorldScreen>
         ),
       ),
       Panel.arcade => ArcadePanel(
+        space: space,
+        me: _me,
+        them: widget.uid,
+        theirName: _them.displayName,
         onPlay: (g) => unawaited(_playGame(g)),
         onClose: close,
       ),

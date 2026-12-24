@@ -21,6 +21,7 @@ import '../features/onboarding/splash_screen.dart';
 import '../features/onboarding/welcome_screen.dart';
 import '../features/profile/profile_setup_screen.dart';
 import '../features/settings/settings_screen.dart';
+import '../features/together/photo_strips_screen.dart';
 import '../features/together/photo_wall_screen.dart';
 import '../features/together/daily_question_screen.dart';
 import '../features/together/date_calendar_screen.dart';
@@ -257,6 +258,13 @@ GoRouter createRouter(SessionController session) {
         pageBuilder: (c, s) => hussPage(
           key: s.pageKey,
           child: PhotoWallScreen(uid: s.pathParameters['uid'] ?? ''),
+        ),
+      ),
+      GoRoute(
+        path: '${Routes.together}/:uid/strips',
+        pageBuilder: (c, s) => hussPage(
+          key: s.pageKey,
+          child: PhotoStripsScreen(uid: s.pathParameters['uid'] ?? ''),
         ),
       ),
       GoRoute(

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../core/utils/shared_clock.dart';
 import 'models/auth_user.dart' show AppFailure;
+import 'models/avatar_config.dart';
 import 'models/space.dart' show DatePlan;
 
 // What the two of them carry around town and how it changes. Everything here is
@@ -125,7 +126,8 @@ Dish? dishById(String id) {
   return null;
 }
 
-const ticketPrice = 12, boothPrice = 6, prizePrice = 1, prizeCoins = 4;
+const ticketPrice = 12, boothPrice = 6, soloPrice = 3;
+const prizePrice = 1, prizeCoins = 4;
 const prizePlays = 5, storyCoins = 12;
 
 /// A little job for the day.
@@ -152,7 +154,7 @@ const dailyTasks = [
   DailyTask('grocery', 'Go to the grocery', 'mall'),
   DailyTask('dance', 'Hit the dance machine', 'mall'),
   DailyTask('wish', 'Make a wish at the fountain', 'mall'),
-  DailyTask('photo', 'Take a photo strip', 'mall'),
+  DailyTask('photo', 'Take a photo strip together', 'mall'),
   DailyTask('movie', 'See a film', 'mall2'),
   DailyTask('bench', 'Sit on a bench outside', 'town'),
   DailyTask('sea', 'Fish, build or sit by the fire', 'beach'),
@@ -195,16 +197,45 @@ String levelName(int level) =>
 /// A film ticket for two. [start] is when the film began, or 0 before that.
 @immutable
 class Ticket {
-  const Ticket(this.film, {this.start = 0, this.held});
+  const Ticket(
+    this.film, {
+    this.start = 0,
+    this.held,
+    this.go = 0,
+    this.ready = const {},
+    this.gone,
+  });
   final String film;
   final int start;
 
-  /// How many milliseconds in it stands still, waiting for the other one, or
-  /// null while it runs.
+  /// How many milliseconds in it stands still, or null while it runs.
   final int? held;
 
-  /// Nobody is watching it right now.
+  /// The end of the countdown: nothing moves before it, on either phone.
+  final int go;
+
+  /// Who said to be ready, while it stands still.
+  final Set<String> ready;
+
+  /// Who left, so that it stopped.
+  final String? gone;
+
+  /// Nobody is watching it right now: it has not begun, or it is paused.
   bool get idle => start == 0 || held != null;
+
+  /// How many milliseconds into the film it is at [nowMs].
+  int at(int nowMs) =>
+      held ?? (start == 0 ? 0 : math.max(0, math.max(nowMs, go) - start));
+}
+
+/// Something done for the one who was asleep, to be read after waking up.
+@immutable
+class SleepNote {
+  const SleepNote(this.by, this.kind, this.at);
+
+  /// [kind] is `kissed` or `tucked`.
+  final String by, kind;
+  final int at;
 }
 
 /// Someone asked the other to wear the matching half of a look.
@@ -216,6 +247,63 @@ class MatchAsk {
   /// Which half the asker wears (0 or 1).
   final int half;
 }
+
+/// A strip from the photobooth: not the picture, only what it takes to draw it
+/// again, which is next to nothing.
+@immutable
+class StripCard {
+  const StripCard({
+    required this.at,
+    required this.poses,
+    required this.curtain,
+    required this.paper,
+    required this.a,
+    required this.b,
+    required this.names,
+  });
+
+  /// When it was taken, in milliseconds. No two of a pair are the same.
+  final int at;
+
+  /// The poses, the curtain and the paper, by name.
+  final List<String> poses;
+  final String curtain, paper;
+
+  /// What the two of you looked like then. One of just one person has no [b].
+  final AvatarConfig a;
+  final AvatarConfig? b;
+  final String names;
+
+  static StripCard? decode(Object? v) {
+    if (v is! Map) return null;
+    final at = v['t'], poses = v['p'];
+    if (at is! num || poses is! List || poses.isEmpty) return null;
+    AvatarConfig look(Object? m) =>
+        AvatarConfig.fromMap(m is Map ? m.cast<String, dynamic>() : null);
+    return StripCard(
+      at: at.toInt(),
+      poses: [for (final p in poses.take(6)) '$p'],
+      curtain: '${v['c']}',
+      paper: '${v['s']}',
+      a: look(v['a']),
+      b: v['b'] is Map ? look(v['b']) : null,
+      names: '${v['n'] ?? ''}',
+    );
+  }
+
+  Map<String, Object> encode() => {
+    't': at,
+    'p': poses,
+    'c': curtain,
+    's': paper,
+    'a': a.toMap(),
+    'b': ?b?.toMap(),
+    'n': names,
+  };
+}
+
+/// How many strips the gallery keeps. The oldest make room.
+const galleryStrips = 60;
 
 @immutable
 class WorldLife {
@@ -234,6 +322,9 @@ class WorldLife {
     this.places = const {},
     this.friends = const {},
     this.met = const {},
+    this.gallery = const [],
+    this.notes = const [],
+    this.rest = const {},
   });
 
   final Map<String, int> pantry;
@@ -257,6 +348,20 @@ class WorldLife {
   final Map<String, int> friends;
   final Set<String> met;
   final int strips;
+
+  /// The strips from the photobooth, oldest first.
+  final List<StripCard> gallery;
+
+  /// What was done for the one who is asleep and has not been read yet.
+  final List<SleepNote> notes;
+
+  /// Whether [by] tucked the other one in, and they are still sleeping on it.
+  bool tuckedBy(String by) =>
+      notes.any((n) => n.by == by && n.kind == 'tucked');
+
+  /// What a newer version of the app wrote here. It is kept as it is, so the
+  /// phone that was not updated yet does not wipe it out.
+  final Map<String, dynamic> rest;
 
   int get level {
     var n = 1;
@@ -292,6 +397,8 @@ class WorldLife {
     int? strips,
     Map<String, int>? friends,
     Set<String>? met,
+    List<StripCard>? gallery,
+    List<SleepNote>? notes,
   }) => WorldLife(
     pantry: pantry ?? this.pantry,
     xp: xp ?? this.xp,
@@ -307,7 +414,29 @@ class WorldLife {
     strips: strips ?? this.strips,
     friends: friends ?? this.friends,
     met: met ?? this.met,
+    gallery: gallery ?? this.gallery,
+    notes: notes ?? this.notes,
+    rest: rest,
   );
+
+  static const _known = {
+    'pantry',
+    'xp',
+    'day',
+    'done',
+    'wishes',
+    'plays',
+    'ticket',
+    'ask',
+    'cooked',
+    'films',
+    'places',
+    'strips',
+    'friends',
+    'met',
+    'gallery',
+    'notes',
+  };
 
   static WorldLife decode(String? text) {
     if (text == null || text.isEmpty) return const WorldLife();
@@ -334,6 +463,12 @@ class WorldLife {
                 '${t['f']}',
                 start: (t['s'] as num?)?.toInt() ?? 0,
                 held: (t['h'] as num?)?.toInt(),
+                go: (t['g'] as num?)?.toInt() ?? 0,
+                ready: {
+                  if (t['r'] case final List all)
+                    for (final v in all) '$v',
+                },
+                gone: t['b'] as String?,
               )
             : null,
         ask: a is Map
@@ -349,6 +484,20 @@ class WorldLife {
         strips: (m['strips'] as num?)?.toInt() ?? 0,
         friends: counts('friends'),
         met: names('met'),
+        gallery: [
+          if (m['gallery'] case final List all)
+            for (final v in all) ?StripCard.decode(v),
+        ],
+        notes: [
+          if (m['notes'] case final List all)
+            for (final v in all)
+              if (v is Map && v['t'] is num)
+                SleepNote('${v['b']}', '${v['k']}', (v['t'] as num).toInt()),
+        ],
+        rest: {
+          for (final e in m.entries)
+            if (!_known.contains(e.key)) e.key: e.value,
+        },
       );
     } catch (_) {
       // A broken document must not lock anyone out of town.
@@ -357,6 +506,7 @@ class WorldLife {
   }
 
   String encode() => jsonEncode({
+    ...rest,
     'pantry': pantry,
     'xp': xp,
     'day': day,
@@ -367,7 +517,10 @@ class WorldLife {
       'ticket': {
         'f': ticket!.film,
         's': ticket!.start,
-        if (ticket!.held != null) 'h': ticket!.held,
+        'h': ?ticket!.held,
+        if (ticket!.go > 0) 'g': ticket!.go,
+        if (ticket!.ready.isNotEmpty) 'r': [...ticket!.ready],
+        'b': ?ticket!.gone,
       },
     if (ask != null) 'ask': {'by': ask!.by, 'l': ask!.look, 'h': ask!.half},
     'cooked': [...cooked],
@@ -376,6 +529,11 @@ class WorldLife {
     'strips': strips,
     'friends': friends,
     'met': [...met],
+    if (gallery.isNotEmpty) 'gallery': [for (final s in gallery) s.encode()],
+    if (notes.isNotEmpty)
+      'notes': [
+        for (final n in notes) {'b': n.by, 'k': n.kind, 't': n.at},
+      ],
   });
 }
 
@@ -504,11 +662,6 @@ abstract final class Life {
   static bool over(Ticket t, int nowMs, Duration length) =>
       t.start > 0 && t.held == null && nowMs - t.start >= length.inMilliseconds;
 
-  /// Whether [t] can be handed in for another film: it is for one that takes two
-  /// people, and it is not playing.
-  static bool swaps(Ticket? t, bool Function(String film)? forTwo) =>
-      t != null && t.idle && (forTwo?.call(t.film) ?? false);
-
   static LifeChange buyTicket(
     WorldLife w,
     String day,
@@ -516,11 +669,10 @@ abstract final class Life {
     String film, {
     required int nowMs,
     required Duration Function(String film) lengthOf,
-    bool Function(String film)? forTwo,
   }) {
     final had = w.ticket;
-    if (swaps(had, forTwo)) {
-      // The other one is not there: something else to see meanwhile.
+    if (had != null && had.idle) {
+      // It is not playing, so it can be handed in for another film.
       return (life: w.on(day)._with(ticket: () => Ticket(film)), coins: 0);
     }
     if (had != null && !over(had, nowMs, lengthOf(had.film))) {
@@ -534,16 +686,20 @@ abstract final class Life {
     );
   }
 
-  /// Starts the film for both of you, or joins it where it is. A film that
-  /// began more than [length] ago is over, so its ticket is used up. With
-  /// [waits] it stands still at its first picture until [goOn].
-  static LifeChange startFilm(
+  /// How long the countdown is once both are ready: enough for the news to reach
+  /// the slower phone, so the film begins on both at the same moment.
+  static const countdown = Duration(seconds: 4);
+
+  /// [uid] takes a seat. Nothing begins yet: that takes the two of you, see
+  /// [ready]. A film that is playing is joined where it is, and one that began
+  /// more than [length] ago is over, so its ticket is used up.
+  static LifeChange sitDown(
     WorldLife w,
     String day,
+    String uid,
     int nowMs,
-    Duration length, {
-    bool waits = false,
-  }) {
+    Duration length,
+  ) {
     final t = w.ticket;
     if (t == null) {
       throw const AppFailure('You need tickets. The booth is in the lobby.');
@@ -553,38 +709,118 @@ abstract final class Life {
         'That film is over. Get new tickets for the next.',
       );
     }
-    if (t.start > 0) return (life: w.on(day), coins: 0);
-    return (
-      life: w
-          .on(day)
-          ._with(
-            ticket: () => Ticket(t.film, start: nowMs, held: waits ? 0 : null),
-          ),
-      coins: 0,
-    );
+    // Being ready the last time does not count.
+    return ready(w, day, t.film, uid, on: false);
   }
 
-  /// One of the two is gone: [film] stops [at] milliseconds in, on both phones.
-  static LifeChange holdFilm(WorldLife w, String day, String film, int at) {
+  /// [uid] is ready for [film], or not after all.
+  static LifeChange ready(
+    WorldLife w,
+    String day,
+    String film,
+    String uid, {
+    bool on = true,
+  }) {
     final t = w.ticket, now = w.on(day);
-    if (t == null || t.film != film || t.idle) return (life: now, coins: 0);
+    if (t == null || t.film != film || !t.idle || t.ready.contains(uid) == on) {
+      return (life: now, coins: 0);
+    }
     return (
       life: now._with(
-        ticket: () => Ticket(film, start: t.start, held: math.max(0, at)),
+        ticket: () => Ticket(
+          film,
+          start: t.start,
+          held: t.held,
+          ready: on ? {...t.ready, uid} : t.ready.difference({uid}),
+          gone: t.gone,
+        ),
       ),
       coins: 0,
     );
   }
 
-  /// Both are there (again): [film] goes on from where it stopped.
-  static LifeChange goOn(WorldLife w, String day, String film, int nowMs) {
-    final held = w.ticket?.held, now = w.on(day);
-    if (held == null || w.ticket!.film != film) return (life: now, coins: 0);
+  /// All of [both] are ready: [film] begins, or goes on from where it stopped,
+  /// when the countdown is over.
+  static LifeChange goOn(
+    WorldLife w,
+    String day,
+    String film,
+    Set<String> both,
+    int nowMs,
+  ) {
+    final t = w.ticket, now = w.on(day);
+    if (t == null || t.film != film || !t.idle || !t.ready.containsAll(both)) {
+      return (life: now, coins: 0);
+    }
+    final go = nowMs + countdown.inMilliseconds;
     return (
-      life: now._with(ticket: () => Ticket(film, start: nowMs - held)),
+      life: now._with(
+        ticket: () => Ticket(film, start: go - (t.held ?? 0), go: go),
+      ),
       coins: 0,
     );
   }
+
+  /// [gone] left: [film] stops [at] milliseconds in, on both phones. Whoever
+  /// [stays] is still ready, so it goes on as soon as the other one is.
+  static LifeChange holdFilm(
+    WorldLife w,
+    String day,
+    String film,
+    int at, {
+    required String gone,
+    String? stays,
+  }) {
+    final t = w.ticket, now = w.on(day);
+    if (t == null || t.film != film) return (life: now, coins: 0);
+    final begun = !t.idle || t.held != null;
+    return (
+      life: now._with(
+        ticket: () => Ticket(
+          film,
+          start: t.start,
+          held: t.idle ? t.held : math.max(0, at),
+          ready: t.idle ? t.ready.difference({gone}) : {?stays},
+          gone: begun ? gone : null,
+        ),
+      ),
+      coins: 0,
+    );
+  }
+
+  /// [by] did something for the one who is asleep: they read it later. Twice the
+  /// same is told once.
+  static LifeChange leaveNote(
+    WorldLife w,
+    String day,
+    String by,
+    String kind,
+    int nowMs,
+  ) => (
+    life: w
+        .on(day)
+        ._with(
+          notes: [
+            for (final n in w.notes)
+              if (n.by != by || n.kind != kind) n,
+            SleepNote(by, kind, nowMs),
+          ],
+        ),
+    coins: 0,
+  );
+
+  /// [uid] woke up and read what the other one did.
+  static LifeChange readNotes(WorldLife w, String day, String uid) => (
+    life: w
+        .on(day)
+        ._with(
+          notes: [
+            for (final n in w.notes)
+              if (n.by == uid) n,
+          ],
+        ),
+    coins: 0,
+  );
 
   /// The credits have rolled on the showing that began at [start]. New tickets
   /// for the same film are not used up by a phone that was late to see the end.
@@ -619,15 +855,41 @@ abstract final class Life {
     );
   }
 
-  static LifeChange photos(WorldLife w, String day, int coins) {
-    _pay(coins, boothPrice);
+  /// A strip from the photobooth, which goes into the gallery of you both. One
+  /// of a single person costs half, and is not the job for today.
+  static LifeChange photos(WorldLife w, String day, int coins, StripCard card) {
+    final solo = card.b == null, price = solo ? soloPrice : boothPrice;
+    _pay(coins, price);
+    final all = [
+      for (final s in w.gallery)
+        if (s.at != card.at) s,
+      card,
+    ];
     return _after(
-      w.on(day)._with(strips: w.strips + 1),
-      10,
-      task: 'photo',
-      coins: -boothPrice,
+      w
+          .on(day)
+          ._with(
+            strips: w.strips + 1,
+            gallery: all.sublist(math.max(0, all.length - galleryStrips)),
+          ),
+      solo ? 3 : 10,
+      task: solo ? null : 'photo',
+      coins: -price,
     );
   }
+
+  /// Takes the strip of [at] out of the gallery.
+  static LifeChange dropStrip(WorldLife w, String day, int at) => (
+    life: w
+        .on(day)
+        ._with(
+          gallery: [
+            for (final s in w.gallery)
+              if (s.at != at) s,
+          ],
+        ),
+    coins: 0,
+  );
 
   /// One wish each a day. The fountain gives [found] coins back.
   static LifeChange wish(WorldLife w, String day, String uid, int found) {

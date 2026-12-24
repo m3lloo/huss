@@ -14,6 +14,7 @@ import '../../../domain/models/space.dart';
 import '../../../domain/repositories/film_music_repository.dart';
 import '../../../domain/world_life.dart';
 import '../games/solo/solo_screens.dart';
+import '../games/together_games.dart';
 import '../room/room3d.dart';
 import '../room_catalog.dart';
 import 'film_music.dart';
@@ -406,15 +407,21 @@ class TicketPanel extends StatelessWidget {
     final t = life.ticket;
     final now = SharedClock.ms;
     final holds = t != null && !Life.over(t, now, filmById(t.film).length);
-    final swaps = Life.swaps(t, (id) => filmById(id).forTwo);
+    // Not playing, so it can be handed in for another film.
+    final swaps = holds && t.idle;
     return SidePanel(
       title: 'Now showing',
       note: holds
           ? swaps
-                ? '${filmById(t.film).name} waits for both of you. '
-                      'You can swap the tickets for free.'
-                : 'You have tickets for ${filmById(t.film).name}. Take a seat!'
-          : 'One ticket lets both of you in, $ticketPrice coins',
+                ? t.held != null
+                      ? '${filmById(t.film).name} is paused at '
+                            '${filmTime(t.held! / 1000)}. Take a seat to go on, '
+                            'or swap the tickets for free.'
+                      : 'You have tickets for ${filmById(t.film).name}. Take '
+                            'a seat, or swap them for free.'
+                : '${filmById(t.film).name} is playing. Take a seat!'
+          : 'One ticket is for you and ${pair.theirName}, $ticketPrice coins. '
+                'The movie begins when you are both ready.',
       coins: coins,
       onClose: onClose,
       child: ListView(
@@ -465,14 +472,6 @@ class TicketPanel extends StatelessWidget {
                                   '${life.films.contains(f.id) ? ', seen' : ''}',
                                   style: _muted,
                                 ),
-                                if (f.forTwo)
-                                  Text(
-                                    'Only together with ${pair.theirName}',
-                                    style: _muted.copyWith(
-                                      color: AppColors.accent,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
                                 if (f.cues.isNotEmpty) _OwnMusic(f, pair),
                               ],
                             ),
@@ -772,26 +771,65 @@ class OutfitPanel extends StatelessWidget {
 
 /// The solo games, on the arcade machines.
 class ArcadePanel extends StatelessWidget {
-  const ArcadePanel({super.key, required this.onPlay, required this.onClose});
+  const ArcadePanel({
+    super.key,
+    required this.space,
+    required this.me,
+    required this.them,
+    required this.theirName,
+    required this.onPlay,
+    required this.onClose,
+  });
 
-  final ValueChanged<SoloEntry> onPlay;
+  final Space space;
+
+  /// Who we are in the scores.
+  final String me, them;
+  final String theirName;
+
+  /// The game to open, by its place under `/together/<uid>/`.
+  final ValueChanged<String> onPlay;
   final VoidCallback onClose;
+
+  String _solo(SoloEntry g) {
+    final mine = g.game.bestOf(space.scores, me);
+    final theirs = g.game.bestOf(space.scores, them);
+    if (mine == 0 && theirs == 0) return g.blurb;
+    return 'Best: you $mine, $theirName $theirs';
+  }
+
+  Widget _title(String text) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+    child: Semantics(header: true, child: Text(text, style: displayStyle(16))),
+  );
 
   @override
   Widget build(BuildContext context) => SidePanel(
     title: 'Arcade',
-    note: 'Every game earns coins for the purse you share',
+    note: 'All your games. The coins go to the purse you share',
     onClose: onClose,
     child: ListView(
       padding: const EdgeInsets.only(top: 6),
       children: [
+        _title('Play together'),
+        for (final g in togetherGames)
+          _Line(
+            picture: Icon(g.icon, color: g.color, size: 36),
+            title: g.title,
+            about: g.path == 'sync' && space.bestTeam > 0
+                ? 'Best sync ${space.bestTeam}%'
+                : g.blurb,
+            action: 'Play',
+            onTap: () => onPlay(g.path),
+          ),
+        _title('Play solo'),
         for (final g in soloRoutes)
           _Line(
             picture: Icon(g.icon, color: g.color, size: 36),
             title: g.game.title,
-            about: g.blurb,
+            about: _solo(g),
             action: 'Play',
-            onTap: () => onPlay(g),
+            onTap: () => onPlay('solo/${g.path}'),
           ),
       ],
     ),

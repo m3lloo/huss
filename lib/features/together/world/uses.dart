@@ -94,7 +94,7 @@ const usesOf = <String, Use>{
     'Lie down',
     Icons.bed_rounded,
     doing: Doing.lie,
-    seats: [V3(-.56, 1.12, 1.2), V3(.56, 1.12, 1.2)],
+    seats: [V3(-1.05, 1.13, 1.42), V3(1.05, 1.13, 1.42)],
   ),
   'beanbag': Use('Sit', _sit, doing: Doing.sit, seats: [V3(0, .7, .1)]),
   'armchair': Use('Sit', _sit, doing: Doing.sit, seats: [V3(0, .68, .15)]),
@@ -168,14 +168,14 @@ const usesOf = <String, Use>{
     'Lie down',
     Icons.bed_rounded,
     doing: Doing.lie,
-    seats: [V3(-.78, 1.06, 1.35), V3(.78, 1.06, 1.35)],
+    seats: [V3(-1.06, 1.1, 1.45), V3(1.06, 1.1, 1.45)],
     done: 'Five more minutes',
   ),
   'guestbed': Use(
     'Lie down',
     Icons.bed_rounded,
     doing: Doing.lie,
-    seats: [V3(0, 1.1, 1.3)],
+    seats: [V3(0, 1.13, 1.42)],
     done: 'Nap time',
   ),
   'gamechair': Use(
@@ -287,7 +287,7 @@ const usesOf = <String, Use>{
     'Lie down',
     Icons.beach_access_rounded,
     doing: Doing.lie,
-    seats: [V3(0, .8, 1.5)],
+    seats: [V3(0, .82, 1.4)],
     done: 'Soaking up the sun',
   ),
   'hammock': Use(
@@ -432,9 +432,9 @@ const usesOf = <String, Use>{
 /// the one next to your partner when they are there too ([both]), and both
 /// where there is only just room for a body.
 ({double left, double right}) tuckOn(Use u, int seat, {required bool both}) {
-  if (u.doing == Doing.ride || u.doing == Doing.lie) {
-    return (left: 1, right: 1);
-  }
+  if (u.doing == Doing.ride) return (left: 1, right: 1);
+  // In bed they lie at the sides. On the chest they would hide the face.
+  if (u.doing == Doing.lie) return (left: 0, right: 0);
   if (u.doing == Doing.swing || u.seats.length != 2) {
     return (left: 0, right: 0);
   }
@@ -447,7 +447,8 @@ const usesOf = <String, Use>{
 }
 
 /// Somebody at [at] facing [facing], [t] seconds into [d]. [tuckLeft] and
-/// [tuckRight] fold an arm in, see [tuckOn].
+/// [tuckRight] fold an arm in, see [tuckOn]. Lying down, [glance] turns the head
+/// to whoever is beside them.
 Pose doingPose(
   Doing d,
   double t,
@@ -456,6 +457,7 @@ Pose doingPose(
   double seed = 0,
   double tuckLeft = 0,
   double tuckRight = 0,
+  double glance = 0,
 }) {
   final breath = (math.sin(t * 2.1 + seed) + 1) * .02;
   final blink = blinkAt(t, seed);
@@ -518,7 +520,15 @@ Pose doingPose(
       jump: breath * .5,
       turn: .25 * math.sin(t * .4 + seed),
     ),
-    Doing.lie => pose(lean: -_pi / 2, eyes: math.sin(t * .4) > .2 ? 1 : blink),
+    // Flat on the back with the head up on the pillow, arms straight down.
+    Doing.lie => pose(
+      lean: -_pi / 2,
+      arms: -.027,
+      nod: .24 + .02 * math.sin(t * 1.1 + seed),
+      turn: glance,
+      y: breath * .4,
+      eyes: math.sin(t * .4 + seed) > .5 ? 1 : blink,
+    ),
     Doing.soak => pose(
       sit: 1,
       arms: .1 + .05 * math.sin(t * 1.4),

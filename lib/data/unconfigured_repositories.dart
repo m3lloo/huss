@@ -233,6 +233,9 @@ class UnconfiguredSpaceRepository implements SpaceRepository {
     String Function(String? current) change,
   ) => Future.error(_notConnected);
   @override
+  Future<void> setLive(String pairId, String game, String data) =>
+      Future.error(_notConnected);
+  @override
   Future<void> addCoins(String pairId, int coins) =>
       Future.error(_notConnected);
   @override

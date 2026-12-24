@@ -18,12 +18,12 @@ import '../../domain/models/connection.dart';
 import '../../domain/models/space.dart';
 import '../settings/sub_screen.dart';
 import 'countdowns_section.dart';
-import 'games/solo/solo_screens.dart';
+import 'photo_strips_screen.dart' show stripsOf;
 import 'together_providers.dart';
 import 'world/whereabouts.dart';
 
-/// The connection with [uid] as a couple's space: the hub for the shared
-/// room, Cuddle Catch and the date calendar. Returns `null` content while
+/// The connection with [uid] as a couple's space: the hub for our little world,
+/// the date calendar and the photos. The games are in the arcade of that world. Returns `null` content while
 /// loading, and shows a message if they are no longer connected.
 class PartnerGate extends ConsumerWidget {
   const PartnerGate({super.key, required this.uid, required this.builder});
@@ -81,6 +81,7 @@ class TogetherScreen extends ConsumerWidget {
             .firstOrNull;
         final counts = ref.watch(countdownsProvider(uid)).value ?? const [];
         final nextCount = nextCountdown(counts, DateTime.now());
+        final strips = stripsOf(ref, uid).length;
         final base = '${Routes.together}/$uid';
         return SubScreen(
           title: 'Us & ${c.other.displayName}',
@@ -123,6 +124,17 @@ class TogetherScreen extends ConsumerWidget {
                 onTap: () => context.push('$base/photos'),
               ),
               _Tile(
+                icon: Icons.theaters_rounded,
+                color: AppColors.warning,
+                title: 'Photo strips',
+                subtitle: switch (strips) {
+                  0 => 'From the photobooth in the mall',
+                  1 => 'One from the photobooth',
+                  _ => '$strips from the photobooth',
+                },
+                onTap: () => context.push('$base/strips'),
+              ),
+              _Tile(
                 icon: Icons.hourglass_bottom_rounded,
                 color: _sky,
                 title: 'Countdowns',
@@ -132,83 +144,6 @@ class TogetherScreen extends ConsumerWidget {
                 onTap: () => context.push('$base/dates'),
               ),
             ]),
-            const SectionLabel('Play together'),
-            _TileGrid([
-              _Tile(
-                icon: Icons.favorite_rounded,
-                color: AppColors.accent,
-                title: 'Sync Tap',
-                subtitle: space.bestTeam > 0
-                    ? 'Best sync ${space.bestTeam}%'
-                    : 'Tap to the heartbeat',
-                onTap: () => context.push('$base/sync'),
-              ),
-              _Tile(
-                icon: Icons.grid_3x3_rounded,
-                color: AppColors.warning,
-                title: 'Hearts & Stars',
-                subtitle: 'Tic-tac-toe, a turn each',
-                onTap: () => context.push('$base/ttt'),
-              ),
-              _Tile(
-                icon: Icons.style_rounded,
-                color: AppColors.success,
-                title: 'Memory Match',
-                subtitle: 'Find the pairs',
-                onTap: () => context.push('$base/memory'),
-              ),
-              _Tile(
-                icon: Icons.brush_rounded,
-                color: _sky,
-                title: 'Draw Together',
-                subtitle: 'One shared page',
-                onTap: () => context.push('$base/doodle'),
-              ),
-              _Tile(
-                icon: Icons.quiz_rounded,
-                color: _violet,
-                title: 'Match Me',
-                subtitle: 'Do your answers match?',
-                onTap: () => context.push('$base/quiz'),
-              ),
-              _Tile(
-                icon: Icons.casino_rounded,
-                color: const Color(0xFFFF8F7A),
-                title: 'Date Roulette',
-                subtitle: 'Spin for a date idea',
-                onTap: () => context.push('$base/roulette'),
-              ),
-            ]),
-            const SectionLabel('Solo games'),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-              child: Text(
-                'Play any time. The coins go to the purse you share, even when ${c.other.displayName} is away.',
-                style: TextStyle(color: AppColors.textMuted, fontSize: 14),
-              ),
-            ),
-            RowGroup(
-              children: [
-                for (var i = 0; i < soloRoutes.length; i++)
-                  InfoRow(
-                    leading: IconBubble(
-                      soloRoutes[i].icon,
-                      color: soloRoutes[i].color,
-                    ),
-                    title: soloRoutes[i].game.title,
-                    subtitle: _soloSubtitle(
-                      soloRoutes[i],
-                      space,
-                      me?.uid ?? '',
-                      c.other.uid,
-                    ),
-                    trailing: chevron,
-                    divider: i != soloRoutes.length - 1,
-                    onTap: () =>
-                        context.push('$base/solo/${soloRoutes[i].path}'),
-                  ),
-              ],
-            ),
           ],
         );
       },
@@ -386,13 +321,6 @@ class _Tile extends StatelessWidget {
       ),
     );
   }
-}
-
-String _soloSubtitle(SoloEntry e, Space space, String me, String them) {
-  final mine = e.game.bestOf(space.scores, me);
-  final theirs = e.game.bestOf(space.scores, them);
-  if (mine == 0 && theirs == 0) return e.blurb;
-  return 'Best: you $mine, them $theirs';
 }
 
 const _months = [

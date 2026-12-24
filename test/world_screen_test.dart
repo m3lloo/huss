@@ -36,20 +36,70 @@ void main() {
     await tester.tap(find.bySemanticsLabel(RegExp('^Bobby is asleep')));
     await wait(tester, 7);
     await shot(tester, 'w_bedroom');
-    // Kissing their forehead leaves a note for when they wake up.
+    // A kiss and the blanket both leave a note for when they wake up.
     expect(s.story.playing, isFalse);
+    for (final (what, kind) in [
+      ('Kiss their forehead', 'kissed'),
+      ('Tuck them in', 'tucked'),
+    ]) {
+      await tester.tap(find.text('Bobby'));
+      await wait(tester, 4);
+      await shot(tester, 'w_sleeper_$kind');
+      await tester.tap(find.text(what));
+      await wait(tester, 6);
+      while (s.story.playing) {
+        s.story.tap();
+        await wait(tester, .2);
+      }
+      await wait(tester, 2);
+      expect(
+        lifeOf(h).notes.map((n) => (n.by, n.kind)),
+        contains(('u1', kind)),
+      );
+    }
+    await shot(tester, 'w_tucked');
+    expect(lifeOf(h).tuckedBy('u1'), isTrue);
+    // Once is enough.
     await tester.tap(find.text('Bobby'));
     await wait(tester, 4);
-    await shot(tester, 'w_sleeper');
-    await tester.tap(find.text('Kiss their forehead'));
-    await wait(tester, 6);
-    while (s.story.playing) {
+    expect(find.text('Kiss their forehead'), findsOneWidget);
+    expect(find.text('Tuck them in'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('waking up I read that my partner tucked me in, once', (
+    tester,
+  ) async {
+    final h = await openApp(
+      tester,
+      _home,
+      wide,
+      before: (h) => h.space.setLive(
+        '',
+        'life',
+        Life.leaveNote(
+          const WorldLife(),
+          todayKey(),
+          'u2',
+          'tucked',
+          1,
+        ).life.encode(),
+      ),
+    );
+    final s = screenOf(tester);
+    await wait(tester, 2);
+    expect(s.story.playing, isTrue);
+    await shot(tester, 'w_woke');
+    for (var i = 0; i < 40 && s.story.playing; i++) {
       s.story.tap();
       await wait(tester, .2);
     }
-    await wait(tester, .5);
-    expect(h.space.live['room']!.data, contains('kissed'));
+    await wait(tester, 1);
+    expect(lifeOf(h).notes, isEmpty);
+    expect(s.story.playing, isFalse);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('music my partner sent is one tap away, or later', (
@@ -217,10 +267,10 @@ void main() {
     expect(seen.length, 13);
   });
 
-  testWidgets('no ticket, no film; with one it plays to the end', (
+  testWidgets('no ticket, no film; with one there is, to the end', (
     tester,
   ) async {
-    final h = await openApp(tester, _home, wide, before: rich);
+    final h = await openApp(tester, _home, wide, online: true, before: rich);
     final s = screenOf(tester);
     await s.travelTo(tester, 'mall2');
     var coins = h.space.space.coins;
@@ -243,7 +293,7 @@ void main() {
     s.useForTest(seat.$1, seat.$2);
     await wait(tester, 2);
     expect(find.byType(CinemaView), findsOneWidget);
-    expect(lifeOf(h).ticket!.start, greaterThan(0));
+    expect(lifeOf(h).ticket!.idle, isTrue);
     await shot(tester, 'w_film');
     tester.widget<CinemaView>(find.byType(CinemaView)).onEnd();
     await wait(tester, 1);
@@ -322,7 +372,11 @@ void main() {
       tester,
       _home,
       wide,
-      before: (h) async => h.space.space = const Space(coins: 2),
+      online: true,
+      before: (h) async {
+        h.space.space = const Space(coins: 2);
+        await h.bobbyIn('mall', at: Offset.zero);
+      },
     );
     final s = screenOf(tester);
     final had = h.space.space.coins;
@@ -330,7 +384,19 @@ void main() {
     final booth = s.scene.uses.firstWhere((u) => u.$2.panel?.name == 'booth');
     s.useForTest(booth.$1, booth.$2);
     await wait(tester, 1);
-    final ok = await tester.widget<PhotoBooth>(find.byType(PhotoBooth)).onPay();
+    final ok = await tester
+        .widget<PhotoBooth>(find.byType(PhotoBooth))
+        .onPay(
+          const StripCard(
+            at: 1,
+            poses: ['Jump'],
+            curtain: 'Sky',
+            paper: 'Classic',
+            a: AvatarConfig.defaults,
+            b: AvatarConfig.defaults,
+            names: 'Us',
+          ),
+        );
     await wait(tester, 1);
     expect(ok, had >= boothPrice);
     expect(h.space.space.coins, greaterThanOrEqualTo(0));

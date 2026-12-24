@@ -106,6 +106,10 @@ abstract class SpaceRepository {
     String Function(String? current) change,
   );
 
+  /// Writes [data] over the game's document without looking at it first. Quick,
+  /// and only for a document that nobody else writes in. Done once it arrived.
+  Future<void> setLive(String pairId, String game, String data);
+
   /// Records a solo run: [coins] go into the shared purse and [score] becomes
   /// my best for [scoreKey] if it beats the old one. Works whether or not my
   /// partner is online.

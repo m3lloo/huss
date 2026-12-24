@@ -432,3 +432,46 @@ final _dressing = <String, List<Box>>{
     _b(.2, .1, .8, .8, 1.9, .4, 0xE86A4C),
   ],
 };
+
+Box _at(
+  double x0,
+  double x1,
+  double y0,
+  double y1,
+  double z0,
+  double z1,
+  int c,
+) => Box(x0, x1, y0, y1, z0, z1, Color(0xFF000000 | c));
+
+/// The beds the films were made with: every shot is framed for their size. The
+/// ones in the world are bigger.
+final _filmBeds = <String, List<Box>>{
+  'bed': [
+    _at(-1.0, 1.0, 0, .45, -1.3, 1.3, 0x8B5E3C),
+    _at(-.95, .95, .45, .75, -1.25, 1.25, 0xFFFFFF),
+    _at(-.95, .95, .75, .85, -.1, 1.25, 0x5CE8C0),
+    _at(-.95, .95, .85, .9, -.1, .0, 0xBFF7E5),
+    _at(-.85, -.05, .75, 1.0, -1.15, -.55, 0xFFF3F6),
+    _at(.05, .85, .75, 1.0, -1.15, -.55, 0xFFF3F6),
+    _at(-1.0, 1.0, .45, 1.5, -1.38, -1.28, 0x6B4529),
+    _at(-1.0, 1.0, .45, .8, 1.28, 1.36, 0x6B4529),
+  ],
+  'bigbed': [
+    _at(-1.7, 1.7, 0, .42, -1.75, 1.75, 0x8A5A3A),
+    _at(-1.6, 1.6, .42, .78, -1.68, 1.68, 0xFFFFFF),
+    _at(-1.75, 1.75, .42, 2.0, -1.9, -1.72, 0x6B4129),
+    _at(-1.45, -.12, .78, 1.0, -1.6, -.85, 0xFFF3F6),
+    _at(.12, 1.45, .78, 1.0, -1.6, -.85, 0xFFF3F6),
+    _at(-1.66, 1.66, .78, .84, .7, 1.7, 0x7C8FE0),
+    _at(-1.75, 1.75, 0, .7, 1.72, 1.84, 0x6B4129),
+  ],
+  'sunbed': [
+    _at(-.6, .6, .3, .42, -.4, 1.5, 0xF6EFE4),
+    _at(-.55, .55, .42, .52, -.35, 1.45, 0x6CCBFF),
+    _at(-.6, .6, .42, 1.1, -.75, -.4, 0xF6EFE4),
+    _at(-.4, .4, .9, 1.15, -.4, -.2, 0xFFFFFF),
+    for (final x in [-.5, .5])
+      for (final z in [-.3, 1.35])
+        _at(x - .05, x + .05, 0, .3, z - .05, z + .05, 0xB9875A),
+  ],
+};

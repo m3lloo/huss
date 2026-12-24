@@ -13,13 +13,76 @@ import 'package:huss/features/together/world/whereabouts.dart';
 const _day = '2026-12-23';
 Duration _length(String id) => filmById(id).length;
 final _poor = throwsA(isA<AppFailure>());
+StripCard _card(int at, {String paper = 'Film roll'}) => StripCard(
+  at: at,
+  poses: const ['A kiss', 'Jump', 'Peace', 'Too cool'],
+  curtain: 'Sunset',
+  paper: paper,
+  a: const AvatarConfig(skin: 2, hair: 3),
+  b: const AvatarConfig(skin: 1, hair: 5, body: 1),
+  names: 'Ann & Bo',
+);
 
 void main() {
+  group('the gallery', () {
+    test('a strip is kept as it was taken, on both phones', () {
+      final w = Life.photos(const WorldLife(), _day, 20, _card(7)).life;
+      final s = WorldLife.decode(w.encode()).gallery.single;
+      expect(s.at, 7);
+      expect(s.poses, ['A kiss', 'Jump', 'Peace', 'Too cool']);
+      expect(
+        (s.curtain, s.paper, s.names),
+        ('Sunset', 'Film roll', 'Ann & Bo'),
+      );
+      expect(s.a.toMap(), const AvatarConfig(skin: 2, hair: 3).toMap());
+      expect(s.b!.toMap(), _card(7).b!.toMap());
+      // Trying again after a bad connection does not print it twice.
+      expect(Life.photos(w, _day, 20, _card(7)).life.gallery, hasLength(1));
+    });
+
+    test('the oldest make room, and it stays small enough to save', () {
+      var w = const WorldLife();
+      for (var i = 0; i < galleryStrips + 5; i++) {
+        w = Life.photos(w, _day, 20, _card(i)).life;
+      }
+      expect(w.gallery, hasLength(galleryStrips));
+      expect(w.gallery.first.at, 5);
+      // The database takes 200000 letters.
+      expect(w.encode().length, lessThan(50000));
+    });
+
+    test('one can be taken out, and the rest of the life stays', () {
+      var w = const WorldLife(xp: 40, pantry: {'rice': 2});
+      for (final at in [1, 2, 3]) {
+        w = Life.photos(w, _day, 20, _card(at)).life;
+      }
+      final o = Life.dropStrip(w, _day, 2);
+      expect(o.coins, 0);
+      expect(o.life.gallery.map((s) => s.at), [1, 3]);
+      expect((o.life.xp, o.life.pantry), (w.xp, w.pantry));
+    });
+
+    test('a broken strip is left out, and nothing else is lost', () {
+      final w = WorldLife.decode(
+        '{"xp":12,"gallery":[5,{"t":"x"},{"t":3,"p":["Jump"],"a":9}]}',
+      );
+      expect(w.xp, 12);
+      expect(w.gallery.single.at, 3);
+      expect(WorldLife.decode('{"xp":12,"gallery":"no"}').xp, 12);
+    });
+
+    test('what a newer app wrote is not wiped out by this one', () {
+      final w = WorldLife.decode('{"xp":3,"later":{"a":[1,2]}}');
+      final next = Life.visit(w, _day, 'mall').life;
+      expect(next.encode(), contains('"later":{"a":[1,2]}'));
+    });
+  });
+
   group('paying', () {
     test('nothing can be had without the coins for it', () {
       const w = WorldLife();
       expect(() => Life.order(w, _day, 13, hiromitsuMenu.first), _poor);
-      expect(() => Life.photos(w, _day, boothPrice - 1), _poor);
+      expect(() => Life.photos(w, _day, boothPrice - 1, _card(1)), _poor);
       expect(() => Life.play(w, _day, 0, 'a', won: true), _poor);
       expect(() => Life.buyGroceries(w, _day, 1, {'rice': 2}), _poor);
       expect(() => Life.buyGroceries(w, _day, 99, {}), _poor);
@@ -83,62 +146,107 @@ void main() {
     expect(() => Life.cook(o.life, _day, r), _poor);
   });
 
-  test('a ticket is for one showing', () {
-    LifeChange buy(WorldLife w, int now) =>
-        Life.buyTicket(w, _day, 50, 'star', nowMs: now, lengthOf: _length);
-    final len = _length('star');
-    var w = buy(const WorldLife(), 1000).life;
-    expect(() => buy(w, 2000), _poor, reason: 'one at a time');
-    w = Life.startFilm(w, _day, 5000, len).life;
-    // The other phone joins the same showing.
-    expect(Life.startFilm(w, _day, 9000, len).life.ticket!.start, 5000);
-    final late = 5000 + len.inMilliseconds;
-    expect(() => Life.startFilm(w, _day, late, len), _poor);
-    expect(buy(w, late).life.ticket!.start, 0);
-    final end = Life.endFilm(w, _day, 'star').life;
-    expect(end.ticket, isNull);
-    expect(end.films, {'star'});
-    // Both phones say the film ended; it counts once.
-    expect(Life.endFilm(end, _day, 'star').life.xp, end.xp);
-  });
-
-  test('a film for two waits for the other one', () {
-    bool two(String film) => film == 'moon';
-    LifeChange buy(WorldLife w, String film) => Life.buyTicket(
-      w,
-      _day,
-      50,
-      film,
-      nowMs: 1000,
-      lengthOf: _length,
-      forTwo: two,
+  test('a strip of just me costs less and is no task for two', () {
+    const solo = StripCard(
+      at: 3,
+      poses: ['Jump'],
+      curtain: 'Sunset',
+      paper: 'Film roll',
+      a: AvatarConfig(skin: 2),
+      b: null,
+      names: 'Ann',
     );
-    final len = _length('moon');
-    var w = buy(const WorldLife(), 'moon').life;
-    // Not playing, so it can be handed in for something else.
-    final other = buy(w, 'star');
-    expect(other.coins, 0);
-    expect(other.life.ticket!.film, 'star');
-    expect(() => buy(other.life, 'moon'), _poor);
-
-    w = Life.startFilm(w, _day, 5000, len, waits: true).life;
-    w = WorldLife.decode(w.encode());
-    expect(w.ticket!.held, 0);
-    // However long it waits, the ticket stays good.
-    expect(Life.over(w.ticket!, 5000 + len.inMilliseconds * 9, len), isFalse);
-    w = Life.goOn(w, _day, 'moon', 90000).life;
-    expect(w.ticket!.start, 90000);
-    expect(w.ticket!.held, isNull);
-    expect(() => buy(w, 'star'), _poor);
-    // The second phone to say so changes nothing.
-    expect(Life.goOn(w, _day, 'moon', 95000).life.ticket!.start, 90000);
-
-    w = Life.holdFilm(w, _day, 'moon', 7000).life;
-    w = Life.holdFilm(w, _day, 'moon', 8000).life;
-    expect(w.ticket!.held, 7000);
-    w = Life.goOn(w, _day, 'moon', 200000).life;
-    expect(w.ticket!.start, 193000);
+    final o = Life.photos(const WorldLife(), _day, soloPrice, solo);
+    expect(o.coins, -soloPrice);
+    expect(soloPrice, lessThan(boothPrice));
+    expect(
+      () => Life.photos(const WorldLife(), _day, soloPrice - 1, solo),
+      _poor,
+    );
+    final back = WorldLife.decode(o.life.encode()).gallery.single;
+    expect((back.b, back.names), (null, 'Ann'));
+    final two = Life.photos(const WorldLife(), _day, 20, _card(7)).life;
+    expect(two.xp, greaterThan(o.life.xp));
   });
+
+  test('what was done for a sleeper is kept until they read it', () {
+    var w = Life.leaveNote(const WorldLife(xp: 9), _day, 'a', 'kissed', 1).life;
+    expect(w.tuckedBy('a'), isFalse);
+    w = Life.leaveNote(w, _day, 'a', 'tucked', 2).life;
+    w = Life.leaveNote(w, _day, 'a', 'tucked', 3).life;
+    w = WorldLife.decode(w.encode());
+    expect(
+      [for (final n in w.notes) (n.by, n.kind)],
+      [('a', 'kissed'), ('a', 'tucked')],
+    );
+    expect((w.tuckedBy('a'), w.tuckedBy('b')), (true, false));
+    // Mine are not for me to read away.
+    expect(Life.readNotes(w, _day, 'a').life.notes, hasLength(2));
+    final read = Life.readNotes(w, _day, 'b').life;
+    expect(read.notes, isEmpty);
+    expect(read.xp, 9);
+  });
+
+  for (final film in ['star', 'moon']) {
+    test('$film begins when both are ready and stops when one leaves', () {
+      final len = _length(film);
+      LifeChange buy(WorldLife w, String film, int now) =>
+          Life.buyTicket(w, _day, 50, film, nowMs: now, lengthOf: _length);
+      WorldLife sit(WorldLife w, String uid, int now) =>
+          Life.sitDown(w, _day, uid, now, len).life;
+      WorldLife ready(WorldLife w, String uid, {bool on = true}) =>
+          Life.ready(w, _day, film, uid, on: on).life;
+      WorldLife go(WorldLife w, int now) => WorldLife.decode(
+        Life.goOn(w, _day, film, {'a', 'b'}, now).life.encode(),
+      );
+      const wait = 4000;
+      expect(Life.countdown.inMilliseconds, wait);
+      expect(() => sit(const WorldLife(), 'a', 1), _poor, reason: 'no ticket');
+
+      // Until it plays, a ticket can be handed in for another film.
+      final other = buy(const WorldLife(), 'cat', 1000).life;
+      final swap = buy(other, film, 2000);
+      expect(swap.coins, 0);
+      var w = sit(sit(swap.life, 'a', 3000), 'b', 3000);
+      expect((w.ticket!.idle, w.ticket!.at(999999)), (true, 0));
+      w = ready(w, 'a');
+      expect(go(w, 5000).ticket!.idle, isTrue, reason: 'one is not enough');
+      expect(go(ready(ready(w, 'b'), 'a', on: false), 5000).ticket!.idle, true);
+      w = go(ready(w, 'b'), 10000);
+      expect(w.ticket!.idle, isFalse);
+      // The countdown first, then it runs from the start.
+      expect(w.ticket!.at(10000 + wait - 1), 0);
+      expect(w.ticket!.at(10000 + wait + 1500), 1500);
+      // The other phone says so as well: nothing jumps.
+      expect(go(ready(w, 'b'), 11000).ticket!.start, w.ticket!.start);
+      expect(() => buy(w, 'cat', 12000), _poor);
+
+      // b leaves. Both phones may say so, only the first one counts.
+      for (final at in [7000, 8000]) {
+        w = Life.holdFilm(w, _day, film, at, gone: 'b', stays: 'a').life;
+        w = WorldLife.decode(w.encode());
+      }
+      final t = w.ticket!;
+      expect((t.idle, t.held, t.gone), (true, 7000, 'b'));
+      expect(t.ready, {'a'});
+      // However long it waits, the ticket stays good.
+      expect(Life.over(t, 5000 + len.inMilliseconds * 9, len), isFalse);
+      expect(go(w, 90000).ticket!.idle, isTrue, reason: 'b is not back');
+      w = go(ready(sit(w, 'b', 90000), 'b'), 100000);
+      expect(w.ticket!.gone, isNull);
+      expect(w.ticket!.at(100000 + wait), 7000, reason: 'the same scene');
+      expect(w.ticket!.at(100000 + wait + 900), 7900);
+
+      final late = w.ticket!.start + len.inMilliseconds;
+      expect(() => sit(w, 'a', late), _poor);
+      expect(buy(w, 'cat', late).life.ticket!.film, 'cat');
+      final end = Life.endFilm(w, _day, film).life;
+      expect(end.ticket, isNull);
+      expect(end.films, {film});
+      // Both phones say the film ended; it counts once.
+      expect(Life.endFilm(end, _day, film).life.xp, end.xp);
+    });
+  }
 
   test('wishes, prizes and jobs start again the next day', () {
     var w = Life.wish(const WorldLife(), _day, 'a', 3).life;
@@ -216,23 +324,13 @@ void main() {
   });
 
   test('where someone is goes stale by itself', () {
-    final now = DateTime(2026, 12, 23, 12);
-    var doc = Whereabouts.write(null, 'a', 'mall', now);
-    doc = Whereabouts.write(doc, 'b', 'beach', now);
-    expect(Whereabouts.of(doc, 'a')!.level, 'mall');
-    expect(Whereabouts.of(doc, 'a')!.fresh(now), isTrue);
+    final now = DateTime(2026, 12, 23, 12), ms = now.millisecondsSinceEpoch;
+    expect(Whereabouts('mall', ms).fresh(now), isTrue);
     expect(
-      Whereabouts.of(doc, 'a')!.fresh(now.add(const Duration(minutes: 3))),
+      Whereabouts('mall', ms).fresh(now.add(const Duration(minutes: 3))),
       isFalse,
     );
-    doc = Whereabouts.write(doc, 'a', '', now);
-    expect(Whereabouts.of(doc, 'a')!.fresh(now), isFalse);
-    expect(Whereabouts.of(doc, 'b')!.fresh(now), isTrue);
-    expect(Whereabouts.of('{oops', 'a'), isNull);
-    expect(
-      Whereabouts.of(Whereabouts.write('{oops', 'a', 'home', now), 'a')!.level,
-      'home',
-    );
+    expect(Whereabouts('', ms).fresh(now), isFalse, reason: 'they left');
   });
 
   test('scenes: words appear, a tap hurries, answers lead on', () async {

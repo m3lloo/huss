@@ -3,6 +3,25 @@
 Versions follow `MAJOR.MINOR.PATCH+BUILD` in `pubspec.yaml`. Bump the build number
 (`+N`) on every build you install, and the version when features change.
 
+## 1.4.0+10 - Walking together
+
+Both phones need this version: they tell each other where they are in a new way.
+
+- Fixed: walking in Our little world is in real time. When both of you walked at once, the two phones got in each other's way: steps came seconds late or not at all. Now each phone writes its own steps, and the other one shows them within about a quarter of a second, smoothly and along the same way round things.
+- The movies begin together: sit down, tap "I am ready", and when you both have, it counts down and starts at the same moment on both phones. This is so for all four, so none of them plays for one alone any more.
+- If somebody leaves the cinema the movie pauses for both and says who left and where it stopped. They come back, tap ready, and it goes on from the same scene. The ticket stays good, and before a movie begins it can be swapped for another one for free.
+- Photobooth: "Just me" takes a strip of only you, 3 coins, ten poses. It also works while your partner is away.
+- Fixed: tucking in your sleeping partner now does something. The blanket is down at first and you pull it up to the chin. The note about it (and about a kiss on the forehead) no longer gets lost before they read it.
+
+- Fixed: in Our little world a character walking close to the other one twitched its head with every step. It now turns smoothly to look at them once it stands still, and stays calm when they are right behind.
+- Fixed: every doorway in Our little world is free. The painting in the dining room, the arcade machines in the computer room, the shelf upstairs and a few pieces in the mall and the garden moved out of the way, and your own furniture slides aside when it is put in a door.
+- Fixed: things can no longer be used through a wall or through another piece of furniture, such as a bed behind an arcade machine. Tapping one walks round to it first.
+- The beds in Our little world are bigger, so nobody's head pokes through the headboard. Arms lie at the sides instead of on the chest, faces are easy to see, two in one bed look at each other, and the camera looks down on the bed.
+- Your own furniture always stays inside the walls of its room.
+- All games moved to the arcade machines in Our little world, the ones for two and the solo ones, with your best scores. Our space keeps the calendar, the question, the photos and the countdowns.
+- New in Our space: Photo strips, a gallery of every strip you take in the photobooth (the last 60), on both phones. Look at them, save, share or delete them.
+- The photobooth has 13 curtains and 12 papers to combine, with a preview. A strip of the two of you needs you both there.
+
 ## 1.3.0+9 - Our little world
 
 Before anyone uses this version: publish `firestore.rules` and `firestore.indexes.json`, then redeploy `push_worker`.

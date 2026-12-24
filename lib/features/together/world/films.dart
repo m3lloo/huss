@@ -223,6 +223,12 @@ typedef FilmCue = ({double at, String? song});
 /// The picture held up in the love story. Until there is one, the two pose.
 const filmPhoto = 'assets/film/graduation.jpg';
 
+/// "12:05" for so many seconds into a film.
+String filmTime(double seconds) {
+  final s = seconds.floor();
+  return '${s ~/ 60}:${'${s % 60}'.padLeft(2, '0')}';
+}
+
 class Film {
   Film(
     this.id,
@@ -246,10 +252,6 @@ class Film {
 
   /// Told by `a` to `b`, so it matters who is who (see [flips]).
   final bool told;
-
-  /// It is the story of the two of them, so nobody sees it alone: it only runs
-  /// while both sit in the cinema.
-  bool get forTwo => told;
 
   /// Whether the two swap parts. In a [told] film the girl of a boy and a girl
   /// is the one it is told to; any other two keep their places.
@@ -521,7 +523,12 @@ final _props = <String, List<Box>>{
 };
 
 final _made = {
-  for (final e in {..._props, ..._moonProps, ..._dressing}.entries)
+  for (final e in {
+    ..._props,
+    ..._moonProps,
+    ..._dressing,
+    ..._filmBeds,
+  }.entries)
     e.key: Furniture(e.value),
 };
 

@@ -1,11 +1,10 @@
-import 'dart:convert';
-
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router.dart';
+import '../../../app/session.dart';
 import '../../../core/motion/motion.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/shared_clock.dart';
@@ -14,10 +13,11 @@ import '../../../core/widgets/blocky_character.dart';
 import '../../../core/widgets/presence.dart';
 import '../../../domain/models/connection.dart';
 import '../together_providers.dart';
+import 'steps.dart';
 
-/// Where somebody is in the world, from the `where` document of a couple:
-/// `{uid: {l: level, n: when}}`. It is written when they change places and once
-/// a minute while they stay, so an old one means they left.
+/// Where somebody is in the world, from the last [Footstep] they wrote. They do so
+/// when something changes and once a minute while nothing does, so an old one
+/// means they left.
 @immutable
 class Whereabouts {
   const Whereabouts(this.level, this.at);
@@ -29,29 +29,6 @@ class Whereabouts {
   bool fresh(DateTime now) =>
       level.isNotEmpty &&
       (now.millisecondsSinceEpoch - at).abs() < stale.inMilliseconds;
-
-  static Whereabouts? of(String data, String uid) {
-    if (data.isEmpty) return null;
-    try {
-      final m = (jsonDecode(data) as Map)[uid];
-      if (m is! Map) return null;
-      return Whereabouts('${m['l'] ?? ''}', (m['n'] as num?)?.toInt() ?? 0);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  /// The document with [uid] now in [level] (empty when leaving).
-  static String write(String? data, String uid, String level, DateTime now) {
-    var m = <String, dynamic>{};
-    try {
-      if (data != null && data.isNotEmpty) {
-        m = Map<String, dynamic>.from(jsonDecode(data) as Map);
-      }
-    } catch (_) {}
-    m[uid] = {'l': level, 'n': now.millisecondsSinceEpoch};
-    return jsonEncode(m);
-  }
 }
 
 /// "at Hiromitsu", for a sentence.
@@ -74,9 +51,19 @@ String? watchWhere(WidgetRef ref, String uid) {
   final s = watchPresence(ref, uid);
   // Only people with the app open can be there, so nobody else costs a read.
   if (!(s.presence?.isOnline(s.now) ?? false)) return null;
-  final doc = ref.watch(liveProvider((otherUid: uid, game: 'where'))).value;
-  final w = doc == null ? null : Whereabouts.of(doc.data, uid);
-  return w != null && w.fresh(s.now.add(SharedClock.skew)) ? w.level : null;
+  final me = ref.read(sessionProvider).user?.uid ?? '';
+  // Steps come in all the time: only another place, or half a minute that went
+  // by, is news to whoever asks for this.
+  const half = 30000;
+  final said = ref.watch(
+    liveProvider((otherUid: uid, game: Footstep.docOf(uid, me))).select((doc) {
+      final s = Footstep.decode(doc.value?.data, uid);
+      return s == null ? null : (level: s.level, half: s.at ~/ half);
+    }),
+  );
+  if (said == null) return null;
+  final w = Whereabouts(said.level, said.half * half);
+  return w.fresh(s.now.add(SharedClock.skew)) ? w.level : null;
 }
 
 /// "Bobby is in your little world", with a way to join them. Nothing at all

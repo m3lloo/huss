@@ -679,7 +679,7 @@ class WorldScene {
     final model = furnitureFor(p.id), at = inArea(a, p.x, p.y), r = a.rect;
     final key = 'mine/${p.id}';
     if (!model.wall) {
-      return Standing(
+      Standing put(Offset at) => Standing(
         key,
         p.id,
         model,
@@ -687,6 +687,8 @@ class WorldScene {
         p.r * math.pi / 2,
         mine: p,
       );
+      final s = put(at);
+      return put(at + _fit(a, s));
     }
     final gap = <Side, double>{
       Side.north: at.dy - r.top,
@@ -694,14 +696,21 @@ class WorldScene {
       Side.west: at.dx - r.left,
       Side.east: r.right - at.dx,
     }..removeWhere((s, _) => a.line(s).kind != WallKind.solid);
-    final side = gap.isEmpty
-        ? Side.north
-        : gap.entries.reduce((x, y) => x.value <= y.value ? x : y).key;
+    // The nearest wall with room beside its doors.
+    final sides = gap.keys.toList()..sort((x, y) => gap[x]!.compareTo(gap[y]!));
     const t = Line.thick / 2;
-    final line = a.line(side);
-    final u = line.alongX
-        ? _onWall(model, line, at.dx, r.left, r.right)
-        : _onWall(model, line, at.dy, r.top, r.bottom);
+    double? on(Side side, {bool anywhere = false}) {
+      final l = a.line(side);
+      return l.alongX
+          ? _onWall(model, l, at.dx, r.left, r.right, anywhere: anywhere)
+          : _onWall(model, l, at.dy, r.top, r.bottom, anywhere: anywhere);
+    }
+
+    final side =
+        sides.where((x) => on(x) != null).firstOrNull ??
+        sides.firstOrNull ??
+        Side.north;
+    final u = on(side, anywhere: true)!;
     final (pos, angle) = switch (side) {
       Side.north => (V3(u, 0, r.top + t), 0.0),
       Side.south => (V3(u, 0, r.bottom - t), math.pi),
@@ -712,22 +721,23 @@ class WorldScene {
   }
 
   /// The spot nearest to [at] where [m] hangs on the wall alone: inside the
-  /// room's own stretch of it, and not across a doorway if there is space
-  /// beside it.
-  static double _onWall(
+  /// room's own stretch of it and not across a doorway. Null when there is no
+  /// space beside the doors, unless it may hang [anywhere].
+  static double? _onWall(
     Furniture m,
     Line l,
     double at,
     double from,
-    double to,
-  ) {
+    double to, {
+    bool anywhere = false,
+  }) {
     var half = 0.0, foot = double.infinity;
     for (final b in m.boxes) {
       half = math.max(half, math.max(b.x0.abs(), b.x1.abs()));
       foot = math.min(foot, b.y0);
     }
     final lo = from + Line.thick / 2 + half, hi = to - Line.thick / 2 - half;
-    if (lo >= hi) return (from + to) / 2;
+    if (lo >= hi) return anywhere ? (from + to) / 2 : null;
     final u = at.clamp(lo, hi);
     // What hangs clear above the doorways can hang anywhere.
     if (foot >= Line.doorTop - .15) return u;
@@ -744,8 +754,79 @@ class WorldScene {
       lo,
       hi,
     ].where(ok).toList();
-    if (spots.isEmpty) return u;
+    if (spots.isEmpty) return anywhere ? u : null;
     return spots.reduce((p, q) => (p - u).abs() <= (q - u).abs() ? p : q);
+  }
+
+  /// The floor before every door of [a], which stays free to walk.
+  static Iterable<Rect> doorways(Area a) sync* {
+    const deep = 1.2;
+    final r = a.rect;
+    for (final side in Side.values) {
+      final l = a.line(side);
+      if (l.kind == WallKind.none) continue;
+      for (final g in l.gaps) {
+        if (g.window || g.open) continue;
+        final from = g.at - g.width / 2, to = g.at + g.width / 2;
+        final d = l.alongX
+            ? Rect.fromLTRB(from, l.at - deep, to, l.at + deep)
+            : Rect.fromLTRB(l.at - deep, from, l.at + deep, to);
+        if (d.overlaps(r)) yield d.intersect(r);
+      }
+    }
+  }
+
+  /// How far to move [s], one of your own pieces, so it stands inside the walls
+  /// and not in a doorway: as little as possible.
+  static Offset _fit(Area a, Standing s) {
+    final whole = s.footprint(99);
+    if (whole == null) return Offset.zero;
+    final room = a.rect.deflate(Line.thick / 2);
+    double into(double lo, double hi, double from, double to) =>
+        hi - lo > to - from
+        ? (from + to - lo - hi) / 2
+        : lo < from
+        ? from - lo
+        : hi > to
+        ? to - hi
+        : 0;
+    final inside = Offset(
+      into(whole.left, whole.right, room.left, room.right),
+      into(whole.top, whole.bottom, room.top, room.bottom),
+    );
+    final low = s.footprint(Line.doorTop);
+    if (s.model.flat || s.model.height < .4 || low == null) return inside;
+    final f = low.shift(inside), all = whole.shift(inside);
+    final doors = [for (final d in doorways(a)) d.deflate(.02)];
+    bool ok(Offset by) => !doors.any((d) => d.overlaps(f.shift(by)));
+    if (ok(Offset.zero)) return inside;
+    Offset? best;
+    void attempt(Offset by) {
+      final g = all.shift(by);
+      if (g.left < room.left - .01 ||
+          g.right > room.right + .01 ||
+          g.top < room.top - .01 ||
+          g.bottom > room.bottom + .01 ||
+          !ok(by)) {
+        return;
+      }
+      if (best == null || by.distance < best!.distance) best = by;
+    }
+
+    final xs = {
+      .0,
+      for (final d in doors) ...[d.left - f.right, d.right - f.left],
+    };
+    final zs = {
+      .0,
+      for (final d in doors) ...[d.top - f.bottom, d.bottom - f.top],
+    };
+    for (final x in xs) {
+      for (final z in zs) {
+        attempt(Offset(x, z));
+      }
+    }
+    return inside + (best ?? Offset.zero);
   }
 
   Side _sideOf(Standing s) {
@@ -847,6 +928,9 @@ class WalkMap {
   static const body = .32, _cell = .3;
 
   var _blocks = <Rect>[];
+
+  /// What nobody reaches through or over: walls and high pieces.
+  var _screens = <(Rect, Standing?)>[];
   late Rect _b;
   late int _w, _h;
   late Uint8List _shut;
@@ -855,6 +939,7 @@ class WalkMap {
     final l = scene.level;
     _b = l.bounds.deflate(body + Line.thick / 2);
     _blocks = [for (final r in l.closed) r.inflate(body)];
+    _screens = [];
     final doors = <Rect>[for (final e in l.exits) _around(e.at, 1.0)];
     for (final line in scene.lines) {
       if (line.kind == WallKind.none) continue;
@@ -866,18 +951,27 @@ class WalkMap {
           ? Rect.fromLTRB(a, line.at - t, b, line.at + t)
           : Rect.fromLTRB(line.at - t, a, line.at + t, b);
       var from = line.from;
+      void wall(double a, double b) {
+        _blocks.add(along(a, b, .1).inflate(body));
+        _screens.add((along(a, b, .04), null));
+      }
+
       for (final (a, b) in gaps) {
-        if (a > from) _blocks.add(along(from, a, .1).inflate(body));
+        if (a > from) wall(from, a);
         doors.add(along(a, b, 1.1));
         from = b;
       }
-      if (line.to > from) _blocks.add(along(from, line.to, .1).inflate(body));
+      if (line.to > from) wall(from, line.to);
     }
     for (final a in scene.areas) {
       for (final s in a.all) {
         if (s.model.flat || s.model.wall || s.model.height < .4) continue;
         final f = s.footprint();
         if (f == null || f.shortestSide < .02) continue;
+        // A seat before a desk is no fence.
+        if (s.model.height >= 1 && (usesOf[s.id]?.seats.isEmpty ?? true)) {
+          _screens.add((f.deflate(math.min(.04, f.shortestSide / 4)), s));
+        }
         // Your own furniture can never shut you in.
         if (s.mine != null && doors.any((d) => d.overlaps(f))) continue;
         _blocks.add(f.inflate(body * .8));
@@ -973,6 +1067,73 @@ class WalkMap {
       if (y < _h - 1) go(k + _w);
     }
     return seen;
+  }
+
+  /// How far [p] is from the edge of [s].
+  double gapTo(Offset p, Standing s) {
+    final f = s.footprint(99);
+    return f == null ? double.infinity : (_onto(f, p) - p).distance;
+  }
+
+  static Offset _onto(Rect r, Offset p) => Offset(
+    p.dx.clamp(r.left, r.right).toDouble(),
+    p.dy.clamp(r.top, r.bottom).toDouble(),
+  );
+
+  /// Whether somebody at [p] can put a hand on [s]: no wall and nothing high
+  /// between the two.
+  bool reaches(Offset p, Standing s) {
+    final f = s.footprint(99);
+    if (f == null) return false;
+    final to = _onto(s.footprint() ?? f, p);
+    return !_screens.any((w) => w.$2 != s && _crosses(p, to, w.$1));
+  }
+
+  /// Whether no wall stands between [a] and [b].
+  bool sameSide(Offset a, Offset b) =>
+      !_screens.any((w) => w.$2 == null && _crosses(a, b, w.$1));
+
+  static bool _crosses(Offset a, Offset b, Rect r) {
+    var t0 = 0.0, t1 = 1.0;
+    final d = b - a;
+    bool cut(double p, double v, double lo, double hi) {
+      if (v.abs() < 1e-9) return p > lo && p < hi;
+      final x = (lo - p) / v, y = (hi - p) / v;
+      t0 = math.max(t0, math.min(x, y));
+      t1 = math.min(t1, math.max(x, y));
+      return t0 < t1;
+    }
+
+    return cut(a.dx, d.dx, r.left, r.right) && cut(a.dy, d.dy, r.top, r.bottom);
+  }
+
+  /// Where to stand to use [s], coming from [from]: before it, or else the
+  /// nearest spot to there from which it can be reached.
+  Offset before(Standing s, Offset from) {
+    var out = .4;
+    for (final b in s.model.boxes) {
+      if (b.y0 < 1.6) out = math.max(out, b.z1);
+    }
+    final w = s.world(V3(0, 0, out + .55)), front = Offset(w.x, w.z);
+    final at = nearest(front, from: from);
+    if (gapTo(at, s) < 1.15 && reaches(at, s)) return at;
+    final f = s.footprint(99);
+    if (f == null) return at;
+    final reach = _reach(from), round = f.inflate(1.1);
+    Offset? best;
+    var least = double.infinity;
+    final (i0, j0) = _cellOf(round.topLeft);
+    final (i1, j1) = _cellOf(round.bottomRight);
+    for (var j = j0; j <= j1; j++) {
+      for (var i = i0; i <= i1; i++) {
+        if (reach[j * _w + i] == 0) continue;
+        final p = _at(i, j), d = (p - front).distance;
+        if (d >= least || gapTo(p, s) > 1.1 || !reaches(p, s)) continue;
+        least = d;
+        best = p;
+      }
+    }
+    return best ?? at;
   }
 
   /// Whether [b] can be walked to from [a].

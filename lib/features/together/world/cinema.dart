@@ -2,61 +2,69 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/audio/background_music.dart';
+import '../../../core/motion/motion.dart';
 import '../../../core/platform/keep_awake.dart';
 import '../../../core/utils/shared_clock.dart';
+import '../../../core/widgets/blocky_character.dart';
 import '../../../core/widgets/ui.dart';
 import '../../../domain/models/avatar_config.dart';
+import '../../../domain/world_life.dart';
 import 'films.dart';
 import 'sounds.dart';
 import 'world_ui.dart';
 
-/// The film, as wide as the screen. It is always at the moment the clock says,
-/// so two phones that started together stay together.
+/// The film, as wide as the screen. It begins when both are ready, and is always
+/// at the moment the clock says, so two phones stay together.
 class CinemaView extends StatefulWidget {
   const CinemaView({
     super.key,
     required this.film,
-    required this.start,
+    required this.ticket,
+    required this.me,
+    required this.them,
     required this.a,
     required this.b,
     required this.nameA,
     required this.nameB,
     required this.company,
+    required this.beside,
+    required this.onReady,
+    required this.onGo,
+    required this.onHold,
     required this.onEnd,
     required this.onLeave,
-    this.partner,
-    this.partnerName = '',
-    this.held,
-    this.onHold,
-    this.onGoOn,
   });
 
   final Film film;
 
-  /// When the film began, in milliseconds on the [SharedClock].
-  final int start;
+  /// Whether the film stands still, who is ready, and since when it runs.
+  final Ticket ticket;
+
+  /// Me and the other one.
+  final ({String id, AvatarConfig look}) me;
+  final ({String id, AvatarConfig look, String name}) them;
   final AvatarConfig a, b;
   final String nameA, nameB;
 
   /// "Bobby is watching too", or null when alone.
   final String? company;
+
+  /// Whether the other one sits here too.
+  final bool Function() beside;
+
+  /// Says that I am ready, or not after all.
+  final Future<void> Function(bool on) onReady;
+
+  /// Both are ready and here: begins the countdown on both phones.
+  final VoidCallback onGo;
+
+  /// The other one is gone: stops at so many milliseconds, on both phones.
+  final ValueChanged<int> onHold;
   final VoidCallback onEnd, onLeave;
-
-  /// Whether the other one sits here too, for a film that is only for two. Null
-  /// for every other film.
-  final bool Function()? partner;
-  final String partnerName;
-
-  /// Where the film stands still (milliseconds) until both are here, or null.
-  final int? held;
-
-  /// Asks for the film to stop at so many milliseconds, and to go on again, on
-  /// both phones.
-  final ValueChanged<int>? onHold;
-  final VoidCallback? onGoOn;
 
   /// How long the other one may be out of sight (a slow connection) before the
   /// film stops, and how long they are back before it goes on.
@@ -75,17 +83,26 @@ class _CinemaViewState extends State<CinemaView>
   Timer? _follow, _hide;
   bool _bar = true, _ended = false;
 
-  /// Waiting for the other one, and where the film stood when that began here.
-  late bool _waits = widget.held != null || !(widget.partner?.call() ?? true);
-  late int _stood = widget.held ?? _running;
-  bool _heard = false, _asked = false;
+  /// Not moving, and what is left of the countdown in seconds.
+  late bool _waits = _still;
+  int _count = 0;
+
+  /// The other one is gone and the ticket does not say so yet. [_stood] is
+  /// where the film was when they were last seen.
+  bool _lost = false;
+  int _stood = 0;
+  bool _heard = false;
+
+  /// Whether the other one sat here a moment ago, as the stage shows it.
+  late bool _here = widget.beside();
 
   /// Since when (on the ticker) the other one is away, or back.
   Duration? _away, _back;
   Duration _again = Duration.zero;
 
-  int get _running => math.max(0, SharedClock.ms - widget.start);
-  double get _now => (_waits ? widget.held ?? _stood : _running) / 1000;
+  Ticket get _ticket => widget.ticket;
+  bool get _still => _lost || _ticket.idle || SharedClock.ms < _ticket.go;
+  double get _now => (_lost ? _stood : _ticket.at(SharedClock.ms)) / 1000;
   Duration get _at => Duration(milliseconds: (_now * 1000).round());
 
   @override
@@ -102,7 +119,8 @@ class _CinemaViewState extends State<CinemaView>
       (_) => _waits ? null : _sound.follow(_at),
     );
     _ticker = createTicker((at) {
-      if (widget.partner != null) _mind(at);
+      _mind(at);
+      _wait();
       _time.value = _now;
       _ready.tick(_now);
       if (_waits) return;
@@ -126,48 +144,56 @@ class _CinemaViewState extends State<CinemaView>
     }
   }
 
-  void _wait(bool on) {
-    if (on == _waits) return;
-    setState(() => _waits = on);
-    if (on) {
-      _sound.pause(true);
+  /// Stops or goes on when it is time to, and counts down.
+  void _wait() {
+    final left = _lost || _ticket.idle ? 0 : _ticket.go - SharedClock.ms;
+    final count = left <= 0 ? 0 : (left / 1000).ceil();
+    if (_still == _waits && count == _count) return;
+    final was = _waits;
+    setState(() {
+      _waits = _still;
+      _count = count;
+    });
+    if (count > 0 && count <= 3) HapticFeedback.selectionClick();
+    if (was == _waits) return;
+    if (_waits) {
+      if (_heard) _sound.pause(true);
+      _touch();
     } else {
       _play();
     }
   }
 
-  /// Stops the film when the other one has been away for a while, and lets it
-  /// go on when they are back.
+  /// Begins when both are ready and here. Stops when the other one has been
+  /// away for a while.
   void _mind(Duration now) {
-    if (widget.partner!()) {
+    final here = widget.beside();
+    if (here != _here) setState(() => _here = here);
+    if (here) {
       _away = null;
-      _asked = false;
       _back ??= now;
-      if (!_waits) {
-        // The other phone stopped it.
-        if (widget.held != null) _wait(true);
-        return;
-      }
-      if (now - _back! < CinemaView.settle) return;
-      if (widget.held == null) return _wait(false);
-      // Asked again now and then, in case the message was lost.
-      if (now < _again) return;
-      _again = now + const Duration(seconds: 3);
-      widget.onGoOn?.call();
     } else {
       _back = null;
       if (_away == null) {
         _away = now;
-        if (!_waits) _stood = _running;
+        _stood = _ticket.at(SharedClock.ms);
       }
-      if (widget.held != null) {
-        _wait(true);
-      } else if (!_asked && now - _away! >= CinemaView.patience) {
-        _asked = true;
-        _wait(true);
-        // Back to the last thing they saw.
-        widget.onHold?.call(_stood);
+    }
+    if (_ticket.idle) {
+      _lost = false;
+      if (here && _ticket.ready.containsAll({widget.me.id, widget.them.id})) {
+        // Asked again now and then, in case the message was lost.
+        if (now < _again) return;
+        _again = now + const Duration(seconds: 3);
+        widget.onGo();
       }
+    } else if (here) {
+      if (_lost && now - _back! >= CinemaView.settle) _lost = false;
+    } else if (now - _away! >= CinemaView.patience && now >= _again) {
+      _again = now + const Duration(seconds: 3);
+      _lost = true;
+      // Back to the last thing they saw.
+      widget.onHold(_stood);
     }
   }
 
@@ -184,7 +210,7 @@ class _CinemaViewState extends State<CinemaView>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
-    if (s == AppLifecycleState.paused) _sound.pause(true);
+    if (s == AppLifecycleState.paused && _heard) _sound.pause(true);
     if (s == AppLifecycleState.resumed && !_waits) {
       _sound.pause(false);
       unawaited(_sound.follow(_at));
@@ -254,7 +280,6 @@ class _CinemaViewState extends State<CinemaView>
               b: widget.b,
             ),
           ),
-          if (_waits) _Waiting(widget.film, widget.partnerName, _now > 1),
           Positioned.fill(
             child: Semantics(
               label: 'Show the buttons',
@@ -264,14 +289,26 @@ class _CinemaViewState extends State<CinemaView>
               ),
             ),
           ),
+          if (_waits)
+            _Stage(
+              film: widget.film,
+              ticket: _ticket,
+              at: _now,
+              count: _count,
+              lost: _lost,
+              me: widget.me,
+              them: widget.them,
+              here: _here,
+              onReady: widget.onReady,
+            ),
           SafeArea(
             minimum: const EdgeInsets.all(12),
             child: Align(
               alignment: Alignment.topCenter,
               child: IgnorePointer(
-                ignoring: !_bar,
+                ignoring: !_bar && !_waits,
                 child: AnimatedOpacity(
-                  opacity: _bar ? 1 : 0,
+                  opacity: _bar || _waits ? 1 : 0,
                   duration: const Duration(milliseconds: 250),
                   child: Row(
                     children: [
@@ -315,51 +352,236 @@ class _CinemaViewState extends State<CinemaView>
   }
 }
 
-/// Over a film that is for two, while one of them is missing.
-class _Waiting extends StatelessWidget {
-  const _Waiting(this.film, this.name, this.begun);
+/// Over a film that stands still: who is here, who is ready, and the button to
+/// say so. The film begins when both have.
+class _Stage extends StatefulWidget {
+  const _Stage({
+    required this.film,
+    required this.ticket,
+    required this.at,
+    required this.count,
+    required this.lost,
+    required this.me,
+    required this.them,
+    required this.here,
+    required this.onReady,
+  });
 
   final Film film;
-  final String name;
-  final bool begun;
+  final Ticket ticket;
+  final double at;
+  final int count;
+  final bool lost, here;
+  final ({String id, AvatarConfig look}) me;
+  final ({String id, AvatarConfig look, String name}) them;
+  final Future<void> Function(bool on) onReady;
 
   @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: Colors.black.withValues(alpha: .72),
-    child: Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32),
+  State<_Stage> createState() => _StageState();
+}
+
+class _StageState extends State<_Stage> {
+  /// What I just said, until the ticket knows.
+  bool? _said;
+
+  Future<void> _say(bool on) async {
+    HapticFeedback.selectionClick();
+    setState(() => _said = on);
+    await widget.onReady(on);
+    if (mounted) setState(() => _said = null);
+  }
+
+  /// What is going on, and what to do about it.
+  (String, String) get _words {
+    final name = widget.them.name, t = widget.ticket;
+    final begun = t.held != null || widget.lost;
+    final stood = 'The movie is paused at ${filmTime(widget.at)}.';
+    if (widget.count > 0) {
+      return (
+        widget.count > 3 ? 'Both ready!' : '${widget.count}',
+        begun || widget.at > 1 ? 'Here it goes on.' : 'Enjoy the movie.',
+      );
+    }
+    if (!begun) {
+      return (
+        widget.film.name,
+        widget.here
+            ? 'It begins when you are both ready.'
+            : 'It begins when $name sits here too and you are both ready.',
+      );
+    }
+    if (widget.here) {
+      return (
+        t.gone == widget.me.id ? 'Welcome back' : '$name is back',
+        '$stood It goes on when you are both ready.',
+      );
+    }
+    return (
+      t.gone == widget.me.id ? 'Welcome back' : '$name left',
+      '$stood It goes on when $name sits here again and is ready.',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (title, text) = _words;
+    final t = widget.ticket;
+    final counting = widget.count > 0;
+    final mine = counting || (_said ?? t.ready.contains(widget.me.id));
+    final theirs =
+        counting || (widget.here && t.ready.contains(widget.them.id));
+    const white = TextStyle(
+      color: Colors.white,
+      fontWeight: FontWeight.w600,
+      height: 1.35,
+    );
+    return ColoredBox(
+      color: Colors.black.withValues(alpha: .74),
+      child: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(24, 60, 24, 14),
+        child: Center(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: displayStyle(
+                      counting && widget.count <= 3 ? 64 : 30,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(text, textAlign: TextAlign.center, style: white),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _Seat(
+                      widget.me.look,
+                      'You',
+                      mine ? 'Ready' : 'Not ready yet',
+                      mine,
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 18),
+                      child: Icon(
+                        Icons.favorite_rounded,
+                        color: Color(0xFFFF8FC0),
+                        size: 28,
+                      ),
+                    ),
+                    _Seat(
+                      widget.them.look,
+                      widget.them.name,
+                      theirs
+                          ? 'Ready'
+                          : widget.here
+                          ? 'Not ready yet'
+                          : 'Not here',
+                      theirs,
+                      away: !widget.here && !counting,
+                    ),
+                  ],
+                ),
+                if (!counting) ...[
+                  const SizedBox(height: 16),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 340),
+                    child: mine
+                        ? OutlinedButton.icon(
+                            onPressed: _said != null ? null : () => _say(false),
+                            icon: const Icon(Icons.check_rounded),
+                            label: const Text('You are ready. Tap to wait'),
+                          )
+                        : FilledButton.icon(
+                            onPressed: _said != null || widget.lost
+                                ? null
+                                : () => _say(true),
+                            icon: const Icon(Icons.play_arrow_rounded),
+                            label: const Text('I am ready'),
+                          ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One of the two in front of the screen, with a green ring when ready.
+class _Seat extends StatelessWidget {
+  const _Seat(
+    this.look,
+    this.name,
+    this.state,
+    this.ready, {
+    this.away = false,
+  });
+
+  final AvatarConfig look;
+  final String name, state;
+  final bool ready, away;
+
+  @override
+  Widget build(BuildContext context) {
+    const green = Color(0xFF6EE7A0);
+    return MergeSemantics(
+      child: SizedBox(
+        width: 132,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.favorite_rounded,
-              color: Color(0xFFFF8FC0),
-              size: 38,
+            AnimatedContainer(
+              duration: reducedMotion(context) ? Duration.zero : Motion.base,
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(26),
+                border: Border.all(
+                  color: ready ? green : Colors.white24,
+                  width: 3,
+                ),
+              ),
+              child: Opacity(
+                opacity: away ? .35 : 1,
+                child: AvatarBadge(config: look, size: 64),
+              ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
             Text(
-              begun ? 'Waiting for $name' : '${film.name} is for two',
-              textAlign: TextAlign.center,
-              style: displayStyle(24).copyWith(color: Colors.white),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              begun
-                  ? 'The film goes on when $name sits here again.'
-                  : 'It begins when $name takes a seat in the cinema too.',
-              textAlign: TextAlign.center,
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 color: Colors.white,
-                fontWeight: FontWeight.w600,
-                height: 1.35,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            Text(
+              state,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: ready ? green : Colors.white70,
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
               ),
             ),
           ],
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Everything over the picture: subtitles, titles and credits, messages on a
