@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gal/gal.dart';
@@ -16,6 +17,8 @@ import '../../../domain/models/avatar_config.dart';
 import '../../../domain/world_life.dart';
 import '../room/room3d.dart';
 import '../room/room_choreo.dart';
+import 'booth_talk.dart';
+import 'photo_poses.dart';
 import 'strip_designs.dart';
 import 'world_ui.dart';
 
@@ -26,342 +29,28 @@ final savePictureProvider = Provider<SavePicture>(
       (png, name) => Gal.putImageBytes(png, name: name),
 );
 
-/// Something cute to do for the camera, frozen in the best moment.
-class PhotoPose {
-  const PhotoPose(this.name, this.make, {this.air = ''});
-  final String name;
-
-  /// How the two stand; a pose for just one person has no second.
-  final (Pose, Pose?) Function() make;
-
-  /// What floats around them.
-  final String air;
-}
-
-const _pi = math.pi;
-
-(Pose, Pose) _move(Interaction k, double t) {
-  final p = posesFor(
-    k,
-    t,
-    meFrom: const Offset(-1.1, 0),
-    partnerFrom: const Offset(1.1, 0),
-    meLeft: true,
-  );
-  return (p.me, p.partner);
-}
-
-final photoPoses = <PhotoPose>[
-  PhotoPose('A big hug', () => _move(Interaction.hug, 3.5), air: 'heart'),
-  PhotoPose('A kiss', () => _move(Interaction.kiss, 3.1), air: 'heart'),
-  PhotoPose(
-    'Peace',
-    () => const (
-      Pose(
-        x: -.6,
-        z: 0,
-        facing: .12,
-        arms: .82,
-        rightArm: 0,
-        roll: -.2,
-        tilt: -.05,
-        mouth: .5,
-      ),
-      Pose(
-        x: .6,
-        z: 0,
-        facing: -.12,
-        arms: .82,
-        leftArm: 0,
-        roll: .2,
-        tilt: .05,
-        blink: 1,
-      ),
-    ),
-    air: 'star',
-  ),
-  PhotoPose(
-    'Too cool',
-    () => const (
-      Pose(x: -.42, z: 0, facing: -1.0, reach: .85, wrap: 1, turn: .5),
-      Pose(x: .42, z: 0, facing: 1.0, reach: .85, wrap: 1, turn: -.5),
-    ),
-  ),
-  PhotoPose(
-    'One big heart',
-    () => const (
-      Pose(
-        x: -1.02,
-        z: 0,
-        facing: 0,
-        arms: .86,
-        leftArm: 0,
-        roll: -.15,
-        blink: 1,
-      ),
-      Pose(
-        x: 1.02,
-        z: 0,
-        facing: 0,
-        arms: .86,
-        rightArm: 0,
-        roll: .15,
-        blink: 1,
-      ),
-    ),
-    air: 'heart',
-  ),
-  PhotoPose(
-    'Piggyback',
-    () => const (
-      Pose(x: -.1, z: .3, facing: 0, reach: .5, wrap: .2, mouth: .3),
-      Pose(
-        x: .22,
-        z: -.4,
-        y: .62,
-        facing: 0,
-        reach: .55,
-        wrap: .3,
-        roll: .24,
-        mouth: .7,
-      ),
-    ),
-  ),
-  PhotoPose(
-    'Jump',
-    () => const (
-      Pose(
-        x: -.85,
-        z: 0,
-        facing: .2,
-        arms: .9,
-        jump: 1.5,
-        swing: .6,
-        mouth: .9,
-      ),
-      Pose(
-        x: .85,
-        z: 0,
-        facing: -.2,
-        arms: .9,
-        jump: 1.2,
-        swing: -.6,
-        mouth: .9,
-      ),
-    ),
-    air: 'star',
-  ),
-  PhotoPose(
-    'Silly faces',
-    () => const (
-      Pose(
-        x: -.55,
-        z: .1,
-        facing: .1,
-        tilt: .16,
-        roll: .4,
-        mouth: 1,
-        arms: .45,
-      ),
-      Pose(
-        x: .65,
-        z: -.1,
-        facing: -.1,
-        tilt: -.12,
-        roll: -.45,
-        mouth: 1,
-        blink: 1,
-        arms: .6,
-      ),
-    ),
-  ),
-  PhotoPose(
-    'Nose to nose',
-    () => const (
-      Pose(x: -.6, z: 0, facing: _pi / 2 - .25, lean: .07, reach: .5, blink: 1),
-      Pose(x: .6, z: 0, facing: -_pi / 2 + .25, lean: .07, reach: .5, blink: 1),
-    ),
-    air: 'heart',
-  ),
-  PhotoPose(
-    'Side by side',
-    () => const (
-      Pose(
-        x: -.5,
-        z: 0,
-        facing: .25,
-        sit: 1,
-        y: .78,
-        reach: .3,
-        wrap: .4,
-        roll: -.26,
-        tilt: -.05,
-        blink: 1,
-      ),
-      Pose(
-        x: .5,
-        z: 0,
-        facing: -.25,
-        sit: 1,
-        y: .78,
-        reach: .3,
-        wrap: .4,
-        roll: .26,
-        tilt: .05,
-      ),
-    ),
-  ),
-  PhotoPose(
-    'Surprise',
-    () => const (
-      Pose(x: -.55, z: .25, facing: 0, mouth: .5),
-      Pose(
-        x: .75,
-        z: -.25,
-        facing: -.1,
-        arms: .97,
-        leftArm: 0,
-        mouth: .8,
-        roll: -.12,
-      ),
-    ),
-    air: 'star',
-  ),
-];
-
-/// The same for one person alone. The names are kept in the gallery, so they
-/// never change and none is like one of [photoPoses].
-final soloPoses = <PhotoPose>[
-  PhotoPose(
-    'Hello there',
-    () => const (
-      Pose(x: 0, z: 0, facing: .1, arms: .95, leftArm: 0, roll: .1, mouth: .5),
-      null,
-    ),
-  ),
-  PhotoPose(
-    'Superstar',
-    () => const (
-      Pose(x: 0, z: 0, facing: 0, arms: .92, roll: -.12, mouth: .7),
-      null,
-    ),
-    air: 'star',
-  ),
-  PhotoPose(
-    'Cool as ice',
-    () => const (
-      Pose(x: 0, z: 0, facing: .7, reach: .85, wrap: 1, turn: -.5, tilt: -.05),
-      null,
-    ),
-  ),
-  PhotoPose(
-    'Jump for joy',
-    () => const (
-      Pose(x: 0, z: 0, facing: .1, arms: .9, jump: 1.5, swing: .6, mouth: .9),
-      null,
-    ),
-    air: 'star',
-  ),
-  PhotoPose(
-    'A wink',
-    () => const (
-      Pose(
-        x: 0,
-        z: 0,
-        facing: -.15,
-        arms: .72,
-        rightArm: 0,
-        roll: .24,
-        blink: 1,
-      ),
-      null,
-    ),
-    air: 'heart',
-  ),
-  PhotoPose(
-    'All the love',
-    () => const (
-      Pose(x: 0, z: 0, facing: 0, reach: .62, wrap: 1, nod: .06, blink: 1),
-      null,
-    ),
-    air: 'heart',
-  ),
-  PhotoPose(
-    'Silly me',
-    () => const (
-      Pose(
-        x: 0,
-        z: 0,
-        facing: .1,
-        tilt: .16,
-        roll: .42,
-        mouth: 1,
-        arms: .5,
-        swing: .3,
-      ),
-      null,
-    ),
-  ),
-  PhotoPose(
-    'Sitting pretty',
-    () => const (
-      Pose(x: 0, z: 0, y: .78, facing: .3, sit: 1, reach: .3, wrap: .4),
-      null,
-    ),
-  ),
-  PhotoPose(
-    'Ta-da',
-    () => const (
-      Pose(x: 0, z: 0, facing: .2, arms: .55, lean: .08, mouth: .8),
-      null,
-    ),
-    air: 'star',
-  ),
-  PhotoPose(
-    'Dance move',
-    () => const (
-      Pose(
-        x: 0,
-        z: 0,
-        facing: -.3,
-        arms: .9,
-        rightArm: .35,
-        swing: -.7,
-        roll: -.2,
-        tilt: .08,
-        mouth: .4,
-      ),
-      null,
-    ),
-    air: 'star',
-  ),
-];
-
-PhotoPose poseNamed(String name) => [
-  ...photoPoses,
-  ...soloPoses,
-].firstWhere((p) => p.name == name, orElse: () => _ready);
-
-/// How they stand before the flash.
-final _ready = PhotoPose(
-  'Ready',
-  () => const (
-    Pose(x: -.72, z: 0, facing: .15),
-    Pose(x: .72, z: 0, facing: -.15),
-  ),
-);
-
-/// How one person stands before the flash.
-final _readySolo = PhotoPose(
-  'Ready',
-  () => const (Pose(x: 0, z: 0, facing: 0), null),
-);
-
-/// Four different ones, never the same strip twice in a row.
-List<PhotoPose> fourPoses(math.Random r, {bool solo = false}) =>
-    ([...solo ? soloPoses : photoPoses]..shuffle(r)).take(4).toList();
-
 const _frame = Size(560, 420);
+
+/// Steps back until nothing of [actors] sticks out at the top or the sides: a
+/// tall hat or a word over somebody's head.
+void _fit(RoomCamera camera, Size size, List<Actor> actors) {
+  final all = [for (final a in actors) ...a.faces(null)];
+  for (var i = 0; i < 24; i++) {
+    final cam = camera.at(size);
+    var top = size.height, side = size.width;
+    for (final f in all) {
+      for (var k = 0; k < f.pts.length; k += 3) {
+        final at = cam.project(V3(f.pts[k], f.pts[k + 1], f.pts[k + 2]));
+        top = math.min(top, at.dy);
+        side = math.min(side, math.min(at.dx, size.width - at.dx));
+      }
+    }
+    if (top >= size.height * .03 && side >= size.width * .01) return;
+    camera
+      ..dist += .16
+      ..target += const V3(0, .055, 0);
+  }
+}
 
 /// One photo in front of the curtain: of the two of them, or without [b] of one.
 void paintPhoto(
@@ -376,23 +65,30 @@ void paintPhoto(
     ..save()
     ..clipRect(Offset.zero & size);
   paintCurtain(canvas, size, back);
-  final (p, other) = (b == null && identical(pose, _ready) ? _readySolo : pose)
-      .make();
+  final (p, other) =
+      (b == null && identical(pose, readyPose) ? readySolo : pose).make(a, b);
   final q = b == null ? null : other;
-  StagePainter(
-    camera: RoomCamera(
-      yaw: 0,
-      pitch: .06,
-      dist: b == null ? 4.9 : 5.3,
-      target: V3(
-        0,
-        1.62 +
-            (p.jump + (q?.jump ?? p.jump)) * .1 +
-            ((q?.y ?? 0) > .8 ? .3 : 0),
-        0,
-      ),
+  final actors = [actorOf(p, a), if (q != null) actorOf(q, b!)];
+  // Low when they sit on the floor, and high for whoever is carried.
+  final low = p.sit > .5 && p.y < .3, up = math.max(p.y, q?.y ?? 0);
+  final camera = RoomCamera(
+    yaw: 0,
+    pitch: .06,
+    dist: low ? 4.5 : (b == null ? 4.9 : 5.3),
+    target: V3(
+      0,
+      low
+          ? 1.2
+          : 1.62 +
+                (p.jump + (q?.jump ?? p.jump)) * .1 +
+                (up > .5 ? math.min(.3, up * .4) : 0),
+      0,
     ),
-    actors: [actorOf(p, a), if (q != null) actorOf(q, b!)],
+  );
+  if (up > .3 || [a, ?b].any((c) => c.props != 0)) _fit(camera, size, actors);
+  StagePainter(
+    camera: camera,
+    actors: actors,
     particles: [
       if (pose.air.isNotEmpty)
         for (var i = 0; i < 6; i++)
@@ -427,8 +123,10 @@ const _months = [
 ];
 
 /// The day a strip was taken, on this phone's calendar.
-String stripDay(StripCard s) {
-  final d = DateTime.fromMillisecondsSinceEpoch(s.at);
+String stripDay(StripCard s) => dayOf(s.at);
+
+String dayOf(int at) {
+  final d = DateTime.fromMillisecondsSinceEpoch(at);
   return '${d.day} ${_months[d.month - 1]} ${d.year}';
 }
 
@@ -523,10 +221,18 @@ Future<Uint8List> stripPng(StripCard s) async {
 }
 
 /// Puts [s] in the phone's photos. Says how that went.
-Future<({bool ok, String note})> saveStrip(WidgetRef ref, StripCard s) async {
+Future<({bool ok, String note})> saveStrip(WidgetRef ref, StripCard s) =>
+    savePicture(ref, () => stripPng(s), 'huss_${s.at}');
+
+/// Puts the picture that [png] makes in the phone's photos as [name].
+Future<({bool ok, String note})> savePicture(
+  WidgetRef ref,
+  Future<Uint8List> Function() png,
+  String name,
+) async {
   final save = ref.read(savePictureProvider);
   try {
-    await save(await stripPng(s), 'huss_${s.at}');
+    await save(await png(), name);
     return (ok: true, note: 'Saved to your photos');
   } on GalException catch (e) {
     return (
@@ -574,7 +280,10 @@ class _PhotoPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_PhotoPainter old) =>
-      old.pose != pose || old.back != back || old.a != a || old.b != b;
+      old.pose.name != pose.name ||
+      old.back != back ||
+      old.a != a ||
+      old.b != b;
 }
 
 class _StripPainter extends CustomPainter {
@@ -635,9 +344,82 @@ class _Sample extends CustomPainter {
   bool shouldRepaint(_Sample old) => old.back != back || old.paper != paper;
 }
 
-enum _Step { choose, shoot, done }
+/// Somebody trying on a thing for the photos, seen from where it shows best.
+class _TryOn extends CustomPainter {
+  _TryOn(this.look, this.place);
+  final AvatarConfig look;
+  final PropPlace place;
 
-/// The booth: pick a curtain and a paper, pay, strike four poses, keep the strip.
+  @override
+  void paint(Canvas canvas, Size size) {
+    final (yaw, dist, up) = switch (place) {
+      PropPlace.head => (.35, 1.9, 2.55),
+      PropPlace.eyes || PropPlace.face => (.3, 1.35, 2.3),
+      PropPlace.neck => (.25, 1.6, 1.85),
+      PropPlace.back => (math.pi - .5, 3.7, 1.75),
+      PropPlace.shoulder => (.25, 1.8, 2.2),
+      PropPlace.above => (0.0, 2.1, 2.75),
+    };
+    final side = place == PropPlace.shoulder ? .35 : 0.0;
+    StagePainter(
+      camera: RoomCamera(
+        yaw: yaw,
+        pitch: .08,
+        dist: dist,
+        target: V3(side, up, 0),
+      ),
+      actors: [actorOf(const Pose(x: 0, z: 0, facing: 0), look)],
+    ).paint(canvas, size);
+  }
+
+  @override
+  bool shouldRepaint(_TryOn old) => old.look != look || old.place != place;
+}
+
+enum _Step { choose, shoot, print, done }
+
+/// What there is to choose from: the curtain, the paper, and a tab for every
+/// place to wear something.
+sealed class _Tab {
+  const _Tab();
+  String get label;
+}
+
+class _CurtainTab extends _Tab {
+  const _CurtainTab();
+  @override
+  String get label => 'Curtain';
+}
+
+class _PaperTab extends _Tab {
+  const _PaperTab();
+  @override
+  String get label => 'Paper';
+}
+
+class _WearTab extends _Tab {
+  const _WearTab(this.place);
+  final PropPlace place;
+  @override
+  String get label => place.label;
+}
+
+const _tabs = <_Tab>[
+  _CurtainTab(),
+  _PaperTab(),
+  _WearTab(PropPlace.head),
+  _WearTab(PropPlace.eyes),
+  _WearTab(PropPlace.face),
+  _WearTab(PropPlace.neck),
+  _WearTab(PropPlace.back),
+  _WearTab(PropPlace.shoulder),
+  _WearTab(PropPlace.above),
+];
+
+/// The booth: pick a curtain and a paper, dress up, then choose a pose and
+/// press the button, four times, and keep the strip. With both of you in it,
+/// each sees at once what the other chooses, either can press the button, and
+/// the photos are taken on both phones at the same moment.
 class PhotoBooth extends ConsumerStatefulWidget {
   const PhotoBooth({
     super.key,
@@ -645,6 +427,11 @@ class PhotoBooth extends ConsumerStatefulWidget {
     required this.b,
     required this.names,
     required this.me,
+    required this.them,
+    required this.meFirst,
+    required this.theirs,
+    required this.onTalk,
+    this.live,
     required this.coins,
     required this.onPay,
     required this.onSound,
@@ -652,6 +439,7 @@ class PhotoBooth extends ConsumerStatefulWidget {
     this.missing,
     this.onBusy,
     this.random,
+    this.turned = false,
   });
 
   final AvatarConfig a, b;
@@ -659,19 +447,38 @@ class PhotoBooth extends ConsumerStatefulWidget {
 
   /// For a strip of just me.
   final ({AvatarConfig look, String name}) me;
+
+  /// The name of my partner, and whether [a] is me.
+  final String them;
+  final bool meFirst;
+
+  /// What my partner has chosen, or null while they are not in the booth.
+  final ValueListenable<BoothTalk?> theirs;
+
+  /// Tells them what I have chosen; null when I leave.
+  final ValueChanged<BoothTalk?> onTalk;
+
+  /// The strip of us both that was just printed, by whichever phone.
+  final StripCard? live;
   final int coins;
 
-  /// Pays for a strip and puts it in the gallery; false when that did not work.
-  final Future<bool> Function(StripCard card) onPay;
+  /// Pays for a strip and puts it in the gallery. Gives back the strip that was
+  /// printed, which is the one of my partner when they were first, or null when
+  /// it did not work.
+  final Future<StripCard?> Function(StripCard card) onPay;
 
   /// Why there can be no photo of the two right now: one of them is not here.
   final String? missing;
   final ValueChanged<String> onSound;
   final VoidCallback onClose;
 
-  /// Whether they are paying or posing, when it is no time to leave.
+  /// Whether the camera is counting or the strip is being printed, when it is
+  /// no time to leave.
   final ValueChanged<bool>? onBusy;
   final math.Random? random;
+
+  /// Begin with the two of us the other way round, as on our last strip.
+  final bool turned;
 
   @override
   ConsumerState<PhotoBooth> createState() => _PhotoBoothState();
@@ -682,93 +489,393 @@ class _PhotoBoothState extends ConsumerState<PhotoBooth> {
   var _step = _Step.choose;
   var _back = backdrops.first;
   var _paper = stripPapers.first;
+  _Tab _tab = _tabs.first;
+
+  /// When the curtain or the paper was last chosen by one of us.
+  int _chosen = 0;
+
+  /// What I am dressed up in, and what my partner last told.
+  int _wear = 0;
+  BoothTalk? _heard;
+  BoothTalk? get _with => widget.missing == null ? _heard : null;
+
+  /// What my partner just did.
+  String? _news;
 
   /// A strip of just me. The other one cannot be in it while they are away.
   late var _solo = widget.missing != null;
-  late var _poses = fourPoses(_random, solo: _solo);
   int get _price => _solo ? soloPrice : boothPrice;
   String? get _missing => _solo ? null : widget.missing;
 
-  /// What the strip will look like, and then the one that was paid for.
-  late var _card = _preview();
+  /// The photos while they are taken, and the last ones that are over.
+  BoothShoot? _shoot;
+  int _over = 0;
 
-  StripCard _make(Iterable<String> poses) => StripCard(
-    at: SharedClock.ms,
-    poses: [...poses],
-    curtain: _back.name,
-    paper: _paper.name,
-    a: _solo ? widget.me.look : widget.a,
-    b: _solo ? null : widget.b,
-    names: _solo ? widget.me.name : widget.names,
-  );
+  /// Whether it was me who pressed the button last: then I print the strip.
+  bool _mine = false;
 
-  /// The poses stay a surprise.
-  StripCard _preview() => _make(List.filled(4, _ready.name));
-  int _shot = 0, _count = 3;
+  /// What the strip looks like so far, and then the one that was printed.
+  late StripCard _card;
+
+  StripCard _make(Iterable<String> poses) {
+    final theirs = _with?.props ?? 0;
+    return StripCard(
+      at: SharedClock.ms,
+      poses: [...poses],
+      curtain: _back.name,
+      paper: _paper.name,
+      a: _solo
+          ? widget.me.look.dressedUp(_wear)
+          : widget.a.dressedUp(widget.meFirst ? _wear : theirs),
+      b: _solo ? null : widget.b.dressedUp(widget.meFirst ? theirs : _wear),
+      names: _solo ? widget.me.name : widget.names,
+      shoot: _solo ? 0 : _shoot?.id ?? 0,
+    );
+  }
+
+  /// With the photos that are taken, and room for the others.
+  StripCard _preview() {
+    final taken = _shoot?.taken ?? const <String>[];
+    return _make([
+      ...taken,
+      for (var i = taken.length; i < BoothShoot.photos; i++) readyPose.name,
+    ]);
+  }
+
+  /// The seconds before the flash; 0 while they choose or hold the pose.
+  int _count = 0;
   bool _flash = false, _busy = false, _saved = false;
   String? _note;
   Timer? _timer;
 
+  List<PhotoPose> get _list => _solo ? soloPoses : photoPoses;
+
+  @override
+  void initState() {
+    super.initState();
+    _heard = widget.theirs.value;
+    widget.theirs.addListener(_hear);
+    _catchUp();
+    _card = _preview();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _tell();
+      _join();
+    });
+  }
+
+  @override
+  void didUpdateWidget(PhotoBooth old) {
+    super.didUpdateWidget(old);
+    if (old.theirs != widget.theirs) {
+      old.theirs.removeListener(_hear);
+      widget.theirs.addListener(_hear);
+      _heard = widget.theirs.value;
+    }
+    if (_step != _Step.done &&
+        (old.a != widget.a ||
+            old.b != widget.b ||
+            old.missing != widget.missing)) {
+      _catchUp();
+      _card = _preview();
+    }
+    if (widget.live?.at != old.live?.at) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _printed();
+      });
+    }
+  }
+
   @override
   void dispose() {
     _timer?.cancel();
+    widget.theirs.removeListener(_hear);
+    widget.onTalk(null);
     super.dispose();
   }
 
-  Future<void> _start() async {
-    if (_busy || _missing != null) return;
-    setState(() => _busy = true);
-    widget.onBusy?.call(true);
-    final card = _make(_poses.map((p) => p.name));
-    final paid = await widget.onPay(card);
-    if (!mounted) return;
-    if (!paid) widget.onBusy?.call(false);
-    setState(() {
-      _busy = false;
-      if (!paid) return;
-      _card = card;
-      _step = _Step.shoot;
-      _shot = 0;
-      _count = 3;
-      _saved = false;
-      _note = null;
-    });
-    if (paid) _tick();
+  void _tell() => widget.onTalk(
+    BoothTalk(
+      curtain: _back.name,
+      paper: _paper.name,
+      at: _chosen,
+      props: _wear,
+      solo: _solo,
+      shoot: _shoot,
+    ),
+  );
+
+  /// Takes over the curtain and the paper my partner chose after me.
+  void _catchUp() {
+    final t = _with;
+    if (t == null || t.solo || _solo) return;
+    final mine = BoothTalk(
+      curtain: _back.name,
+      paper: _paper.name,
+      at: _chosen,
+    );
+    if (!t.newerThan(mine) || t.at == 0) return;
+    _back = curtainNamed(t.curtain);
+    _paper = paperNamed(t.paper);
+    _chosen = t.at;
   }
 
-  void _tick() {
-    _timer = Timer(const Duration(milliseconds: 750), () {
-      if (!mounted) return;
-      if (_count > 1) {
-        setState(() => _count--);
-        _tick();
-        return;
+  void _hear() {
+    final was = _heard, now = widget.theirs.value;
+    if (was == now) return;
+    _heard = now;
+    if (!mounted) return;
+    if (_step == _Step.choose || _step == _Step.shoot) {
+      setState(() {
+        _news = _tidings(was, now) ?? _news;
+        _catchUp();
+        _card = _preview();
+      });
+    }
+    _join();
+  }
+
+  /// What changed between two messages of my partner, in words.
+  String? _tidings(BoothTalk? was, BoothTalk? now) {
+    final who = widget.them;
+    if (now == null) return '$who left the booth.';
+    if (was == null) return '$who is here with you.';
+    if (now.solo != was.solo) {
+      return now.solo ? '$who wants one alone.' : '$who wants one together.';
+    }
+    if (now.props != was.props) {
+      final fresh = PhotoProp.values.where(
+        (p) => (now.props & ~was.props) & (1 << p.index) != 0,
+      );
+      return fresh.isEmpty
+          ? '$who took something off.'
+          : '$who put on: ${fresh.first.label}.';
+    }
+    if (now.solo || _solo) return null;
+    if (now.shoot case final s?) {
+      final mine = _shoot;
+      return mine == null ||
+              s.id != mine.id ||
+              s.pose == mine.pose ||
+              s.taken.length != mine.taken.length
+          ? null
+          : '$who chose ${poseTitle(s.pose)}.';
+    }
+    if (now.curtain != _back.name) return '$who chose ${now.curtain}.';
+    if (now.paper != _paper.name) return '$who chose ${now.paper} paper.';
+    return null;
+  }
+
+  // ---- the photos ---------------------------------------------------------------
+
+  /// The photos of us both that my partner began or went on with: here too.
+  void _join() {
+    final t = _with, s = t?.shoot;
+    if (s == null || t!.solo || _busy || s.id <= _over) return;
+    if (_step == _Step.print) return;
+    // I am taking some of just myself.
+    if (_solo && _shoot != null) return;
+    if (_shoot case final mine? when !s.newerThan(mine)) return;
+    // From long ago: they left in the middle of it.
+    if (s.flash > 0 && SharedClock.ms - s.flash > 60000) return;
+    if (s.flash != 0) _mine = false;
+    _solo = false;
+    _go(s);
+  }
+
+  /// Everything goes on from [s].
+  void _go(BoothShoot s) {
+    _timer?.cancel();
+    setState(() {
+      if (_step != _Step.shoot) {
+        _saved = false;
+        _note = null;
       }
-      widget.onSound('shutter');
-      HapticFeedback.mediumImpact();
+      _step = _Step.shoot;
+      _shoot = s;
+      _catchUp();
+      _card = _preview();
+    });
+    _tell();
+    _run();
+  }
+
+  void _begin() {
+    if (_busy || _missing != null || widget.coins < _price) return;
+    _news = null;
+    _mine = false;
+    // The first of the list that was not on the strip before this one.
+    final first = _list.firstWhere(
+      (p) => !_card.poses.map(poseTitle).contains(p.name),
+      orElse: () => _list.first,
+    );
+    _go(
+      BoothShoot(
+        id: math.max(SharedClock.ms, _over + 1),
+        pose: widget.turned && !_solo ? first.turned.name : first.name,
+      ),
+    );
+  }
+
+  /// Counting, or standing still for the flash.
+  bool get _posing => (_shoot?.flash ?? 0) > 0;
+
+  void _strike(PhotoPose p) {
+    final s = _shoot;
+    if (s == null || _posing) return;
+    final turned = !_solo && isTurned(s.pose);
+    HapticFeedback.selectionClick();
+    _news = null;
+    _go(s.choose(turned ? p.turned.name : p.name));
+  }
+
+  void _surprise() {
+    final s = _shoot;
+    if (s == null) return;
+    final had = {...s.taken.map(poseTitle), poseTitle(s.pose)};
+    final rest = _list.where((p) => !had.contains(p.name)).toList();
+    _strike(rest[_random.nextInt(rest.length)]);
+  }
+
+  /// The other one on the left, or doing the carrying.
+  void _turn() {
+    final s = _shoot;
+    if (s == null || _posing || _solo) return;
+    _news = null;
+    final p = poseNamed(poseTitle(s.pose));
+    _go(s.choose(isTurned(s.pose) ? p.name : p.turned.name));
+  }
+
+  void _press() {
+    final s = _shoot;
+    if (s == null || _posing || _missing != null) return;
+    _mine = true;
+    _news = null;
+    _go(s.press(SharedClock.ms));
+  }
+
+  /// What they do after [pose]: the next of the list that is not taken yet, the
+  /// same on both phones.
+  String _after(BoothShoot s) {
+    final had = {...s.taken.map(poseTitle), poseTitle(s.pose)};
+    final at = _list.indexWhere((p) => p.name == poseTitle(s.pose));
+    for (var i = 1; i <= _list.length; i++) {
+      final p = _list[(at + i) % _list.length];
+      if (!had.contains(p.name)) {
+        return isTurned(s.pose) ? p.turned.name : p.name;
+      }
+    }
+    return s.pose;
+  }
+
+  /// Counts down to the flash, holds the pose, and goes on.
+  void _run() {
+    final s = _shoot;
+    if (s == null) return;
+    if (s.done) return _finish(s);
+    if (s.flash == 0) {
+      widget.onBusy?.call(false);
       setState(() {
         _count = 0;
-        _flash = !reducedMotion(context);
+        _flash = false;
       });
-      _timer = Timer(const Duration(milliseconds: 120), () {
-        if (!mounted) return;
-        setState(() => _flash = false);
-        _timer = Timer(const Duration(milliseconds: 900), () {
-          if (!mounted) return;
-          if (_shot == _poses.length - 1) {
-            widget.onSound('chime');
-            widget.onBusy?.call(false);
-            setState(() => _step = _Step.done);
-            return;
-          }
-          setState(() {
-            _shot++;
-            _count = 3;
-          });
-          _tick();
+      return;
+    }
+    widget.onBusy?.call(true);
+    final left = s.flash - SharedClock.ms;
+    void again(int ms) =>
+        _timer = Timer(Duration(milliseconds: math.max(1, ms)), () {
+          if (mounted) _run();
         });
+    if (left > 0) {
+      setState(() => _count = math.min(3, (left / 1000).ceil()));
+      again(left - (_count - 1) * 1000);
+      return;
+    }
+    if (left > -BoothShoot.hold) {
+      final first = _count > 0;
+      if (first) {
+        widget.onSound('shutter');
+        HapticFeedback.mediumImpact();
+      }
+      setState(() {
+        _count = 0;
+        _flash = first && !reducedMotion(context);
       });
+      again(first ? 120 : BoothShoot.hold + left);
+      return;
+    }
+    setState(() {
+      _flash = false;
+      _shoot = s.keep(_after(s));
+      _card = _preview();
     });
+    _tell();
+    _run();
+  }
+
+  /// All four are taken. Whoever pressed the button prints them; the other
+  /// waits for that, and does it when nothing comes.
+  void _finish(BoothShoot s) {
+    _over = s.id;
+    setState(() => _step = _Step.print);
+    if (_mine || _solo) {
+      unawaited(_print());
+      return;
+    }
+    _printed();
+    if (_step != _Step.print) return;
+    // Leaving is fine while the other phone prints.
+    widget.onBusy?.call(false);
+    _timer = Timer(const Duration(seconds: 7), () {
+      if (mounted && _step == _Step.print) unawaited(_print());
+    });
+  }
+
+  Future<void> _print() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _note = null;
+    });
+    widget.onBusy?.call(true);
+    final card = await widget.onPay(_make(_shoot?.taken ?? const []));
+    if (!mounted) return;
+    _busy = false;
+    widget.onBusy?.call(false);
+    if (_step != _Step.print) return;
+    if (card != null) {
+      _show(card);
+    } else {
+      setState(() => _note = 'It did not print. Please try again.');
+      // Unless the other phone did it meanwhile.
+      _printed();
+    }
+  }
+
+  /// My partner's phone printed the strip we took.
+  void _printed() {
+    final card = widget.live, s = _shoot;
+    if (_step != _Step.print || _busy || _solo) return;
+    if (card == null || s == null) return;
+    final same = card.shoot != 0
+        ? card.shoot == s.id
+        : card.poses.join('/') == s.taken.join('/');
+    if (same) _show(card);
+  }
+
+  void _show(StripCard card) {
+    _timer?.cancel();
+    widget.onSound('chime');
+    widget.onBusy?.call(false);
+    setState(() {
+      _card = card;
+      _shoot = null;
+      _step = _Step.done;
+      _saved = false;
+      _note = _news = null;
+    });
+    _tell();
   }
 
   Future<void> _save() async {
@@ -780,6 +887,7 @@ class _PhotoBoothState extends ConsumerState<PhotoBooth> {
       _saved = ok;
       _note = note;
     });
+    _join();
   }
 
   Future<void> _share() async {
@@ -790,27 +898,39 @@ class _PhotoBoothState extends ConsumerState<PhotoBooth> {
       _busy = false;
       _note = note ?? _note;
     });
+    _join();
   }
 
-  void _again() => setState(() {
-    final last = _poses;
-    do {
-      _poses = fourPoses(_random, solo: _solo);
-    } while (_poses.first == last.first);
-    _step = _Step.choose;
-    _card = _preview();
-    _note = null;
-  });
+  void _again() {
+    setState(() {
+      _step = _Step.choose;
+      _shoot = null;
+      _catchUp();
+      _card = _preview();
+      _note = null;
+    });
+    _tell();
+  }
 
   void _who({required bool solo}) => _pick(() {
     _solo = solo;
-    _poses = fourPoses(_random, solo: solo);
+    _catchUp();
   });
 
-  void _pick(VoidCallback choose) => setState(() {
+  /// Chooses a curtain or a paper, for us both.
+  void _design(VoidCallback choose) => _pick(() {
     choose();
-    _card = _preview();
+    _chosen = math.max(SharedClock.ms, _chosen + 1);
   });
+
+  void _pick(VoidCallback choose) {
+    setState(() {
+      choose();
+      _news = null;
+      _card = _preview();
+    });
+    _tell();
+  }
 
   @override
   Widget build(BuildContext context) => Material(
@@ -825,8 +945,7 @@ class _PhotoBoothState extends ConsumerState<PhotoBooth> {
               final wide = box.maxWidth > box.maxHeight * 1.2;
               final picture = switch (_step) {
                 _Step.done => StripView(_card),
-                _Step.shoot => _photo(),
-                _Step.choose => Row(
+                _ => Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Flexible(child: _photo()),
@@ -835,7 +954,18 @@ class _PhotoBoothState extends ConsumerState<PhotoBooth> {
                   ],
                 ),
               };
-              final side = SingleChildScrollView(child: _side());
+              // The button to start with is always in sight.
+              final side = _step == _Step.choose || _step == _Step.shoot
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Flexible(child: SingleChildScrollView(child: _side())),
+                        const SizedBox(height: 8),
+                        _step == _Step.choose ? _startButton() : _shutter(),
+                      ],
+                    )
+                  : SingleChildScrollView(child: _side());
               return wide
                   ? Row(
                       children: [
@@ -860,7 +990,7 @@ class _PhotoBoothState extends ConsumerState<PhotoBooth> {
             },
           ),
         ),
-        if (_step != _Step.shoot && !_busy)
+        if (!_posing && !_busy)
           SafeArea(
             minimum: const EdgeInsets.all(12),
             child: Align(
@@ -884,9 +1014,10 @@ class _PhotoBoothState extends ConsumerState<PhotoBooth> {
   );
 
   Widget _photo() {
-    final p = _poses[_shot.clamp(0, _poses.length - 1)];
-    // The pose is a surprise until the flash.
-    final posing = _step == _Step.shoot && _count == 0;
+    final shoot = _shoot;
+    final pose = shoot == null
+        ? readyPose
+        : poseNamed(shoot.done ? shoot.taken.last : shoot.pose);
     return AspectRatio(
       aspectRatio: _frame.aspectRatio,
       child: ClipRRect(
@@ -894,17 +1025,21 @@ class _PhotoBoothState extends ConsumerState<PhotoBooth> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            RepaintBoundary(
-              child: CustomPaint(
-                painter: _PhotoPainter(
-                  posing ? p : _ready,
-                  _back,
-                  _card.a,
-                  _card.b,
+            // They go from one pose to the next while you look for one.
+            AnimatedSwitcher(
+              duration: Duration(
+                milliseconds: reducedMotion(context) ? 0 : 160,
+              ),
+              transitionBuilder: fadeSwitch,
+              child: RepaintBoundary(
+                key: ValueKey(pose.name),
+                child: CustomPaint(
+                  size: Size.infinite,
+                  painter: _PhotoPainter(pose, _back, _card.a, _card.b),
                 ),
               ),
             ),
-            if (_step == _Step.shoot && _count > 0)
+            if (_count > 0)
               Center(
                 child: Semantics(
                   liveRegion: true,
@@ -924,59 +1059,126 @@ class _PhotoBoothState extends ConsumerState<PhotoBooth> {
   }
 
   /// Things to choose from, in a row that slides.
-  Widget _choices(String title, List<Widget> all) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
+  Widget _row(double height, List<Widget> all, {Key? key}) => SizedBox(
+    height: height,
+    child: ListView.separated(
+      key: key,
+      scrollDirection: Axis.horizontal,
+      itemCount: all.length,
+      separatorBuilder: (_, _) => const SizedBox(width: 8),
+      itemBuilder: (_, i) => all[i],
+    ),
+  );
+
+  Widget _choice(
+    String label,
+    bool on,
+    VoidCallback choose, {
+    CustomPainter? sample,
+    Widget? child,
+  }) => Press(
+    label: '$label${on ? ', chosen' : ''}',
+    onTap: choose,
+    child: Container(
+      width: 60,
+      height: 60,
+      clipBehavior: Clip.antiAlias,
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: on ? Colors.white : Colors.white24,
+          width: on ? 3 : 1,
+        ),
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white10,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: sample == null
+          ? child
+          : RepaintBoundary(child: CustomPaint(painter: sample)),
+    ),
+  );
+
+  /// What is on the open tab, and the name of what is chosen there.
+  List<Widget> _open() {
+    final tab = _tab;
+    final (chosen, all) = switch (tab) {
+      _CurtainTab() => (
+        _back.name,
+        [
+          for (final b in backdrops)
+            _choice(
+              '${b.name} curtain',
+              b == _back,
+              () => _design(() => _back = b),
+              sample: _Sample(b),
+            ),
+        ],
+      ),
+      _PaperTab() => (
+        _paper.name,
+        [
+          for (final p in stripPapers)
+            _choice(
+              '${p.name} paper',
+              p == _paper,
+              () => _design(() => _paper = p),
+              sample: _Sample(_back, p),
+            ),
+        ],
+      ),
+      _WearTab(:final place) => _wardrobe(place),
+    };
+    return [
       Text(
-        title,
+        '${tab.label}: $chosen',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: const TextStyle(
           color: Colors.white,
           fontWeight: FontWeight.w700,
         ),
       ),
       const SizedBox(height: 6),
-      SizedBox(
-        height: 52,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: all.length,
-          separatorBuilder: (_, _) => const SizedBox(width: 8),
-          itemBuilder: (_, i) => all[i],
-        ),
-      ),
-      const SizedBox(height: 10),
-    ],
-  );
+      _row(60, all, key: ValueKey(tab.label)),
+    ];
+  }
 
-  Widget _choice(String label, bool on, _Sample sample, VoidCallback choose) =>
-      Press(
-        label: '$label${on ? ', chosen' : ''}',
-        onTap: () => _pick(choose),
-        child: Container(
-          width: 52,
-          height: 52,
-          clipBehavior: Clip.antiAlias,
-          foregroundDecoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: on ? Colors.white : Colors.white24,
-              width: on ? 3 : 1,
-            ),
+  /// Everything to wear in [place].
+  (String, List<Widget>) _wardrobe(PropPlace place) {
+    final here = PhotoProp.values.where((p) => p.place == place);
+    final on = here.where((p) => _wear & (1 << p.index) != 0).firstOrNull;
+    final look = widget.me.look;
+    return (
+      on?.label ?? 'nothing',
+      [
+        _choice(
+          'No ${place.label.toLowerCase()}',
+          on == null,
+          () => on == null ? null : _pick(() => _wear = on.toggled(_wear)),
+          child: const Icon(Icons.block_rounded, color: Colors.white70),
+        ),
+        for (final p in here)
+          _choice(
+            p.label,
+            p == on,
+            () => _pick(() => _wear = p.toggled(_wear)),
+            sample: _TryOn(look.dressedUp(1 << p.index), place),
           ),
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(14)),
-          child: CustomPaint(painter: sample),
-        ),
-      );
+      ],
+    );
+  }
 
-  /// The two of us, or just me.
-  Widget _whoButton(bool solo) {
-    final on = solo == _solo;
+  Widget _pill(String text, bool on, VoidCallback? tap, {IconData? icon}) {
+    final ink = on ? const Color(0xFF1D1622) : Colors.white;
     return Press(
-      label: '${solo ? 'Just me' : 'Both of us'}${on ? ', chosen' : ''}',
-      onTap: on ? null : () => _who(solo: solo),
+      label: '$text${on ? ', chosen' : ''}',
+      onTap: on ? null : tap,
       child: Container(
-        height: 48,
+        height: 44,
         alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
           color: on ? Colors.white : Colors.white10,
           borderRadius: BorderRadius.circular(14),
@@ -986,24 +1188,127 @@ class _PhotoBoothState extends ConsumerState<PhotoBooth> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                solo ? Icons.person_rounded : Icons.people_rounded,
-                size: 20,
-                color: on ? const Color(0xFF1D1622) : Colors.white,
-              ),
-              const SizedBox(width: 6),
+              if (icon != null) ...[
+                Icon(icon, size: 20, color: ink),
+                const SizedBox(width: 6),
+              ],
               Text(
-                solo ? 'Just me' : 'Both of us',
-                style: TextStyle(
-                  color: on ? const Color(0xFF1D1622) : Colors.white,
-                  fontWeight: FontWeight.w800,
-                ),
+                text,
+                style: TextStyle(color: ink, fontWeight: FontWeight.w800),
               ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  Widget _startButton() => FilledButton.icon(
+    onPressed: _busy || _missing != null || widget.coins < _price
+        ? null
+        : _begin,
+    icon: const Icon(Icons.photo_camera_rounded),
+    label: Text('Start, $_price coins'),
+  );
+
+  Widget _shutter() {
+    final n = (_shoot?.taken.length ?? 0) + 1;
+    return FilledButton.icon(
+      onPressed: _posing || _missing != null ? null : _press,
+      icon: const Icon(Icons.camera_rounded),
+      label: Text(_posing ? 'Hold still...' : 'Take photo $n'),
+    );
+  }
+
+  /// All the poses there are, each done by us, with its name under it.
+  Widget _poses() {
+    final s = _shoot!, now = poseTitle(s.pose), turned = isTurned(s.pose);
+    final had = {...s.taken.map(poseTitle)};
+    final text = MediaQuery.textScalerOf(context).scale(12) * 1.3;
+    return _row(68 + 4 + text, [
+      for (final p in _list)
+        Press(
+          label:
+              '${p.name} pose'
+              '${p.name == now
+                  ? ', chosen'
+                  : had.contains(p.name)
+                  ? ', taken'
+                  : ''}',
+          onTap: _posing ? null : () => _strike(p),
+          child: SizedBox(
+            width: 92,
+            child: Column(
+              children: [
+                Container(
+                  width: 92,
+                  height: 68,
+                  clipBehavior: Clip.antiAlias,
+                  foregroundDecoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: p.name == now ? Colors.white : Colors.white24,
+                      width: p.name == now ? 3 : 1,
+                    ),
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      RepaintBoundary(
+                        child: CustomPaint(
+                          painter: _PhotoPainter(
+                            turned ? p.turned : p,
+                            _back,
+                            _card.a,
+                            _card.b,
+                          ),
+                        ),
+                      ),
+                      if (had.contains(p.name))
+                        const Align(
+                          alignment: Alignment(.9, -.85),
+                          child: Icon(
+                            Icons.check_circle_rounded,
+                            size: 20,
+                            color: Colors.white,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  p.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.2,
+                    color: p.name == now ? Colors.white : Colors.white70,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+    ], key: ValueKey('poses $_solo'));
+  }
+
+  /// What there is to know before the photos.
+  String get _status {
+    if (_missing case final why?) return why;
+    if (widget.coins < _price) {
+      return 'You two have ${widget.coins} coins. Play a game to earn more.';
+    }
+    if (_news case final news?) return news;
+    if (_solo) return 'You choose the poses. Four photos on a strip.';
+    return _with == null
+        ? '${widget.them} joins in when you start.'
+        : 'You both see what you choose.';
   }
 
   Widget _side() {
@@ -1016,67 +1321,91 @@ class _PhotoBoothState extends ConsumerState<PhotoBooth> {
         _Step.choose => [
           Text('Photobooth', style: displayStyle(26, color: Colors.white)),
           const SizedBox(height: 4),
+          Semantics(liveRegion: true, child: Text(_status, style: white)),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              for (final solo in [false, true]) ...[
+                if (solo) const SizedBox(width: 8),
+                Expanded(
+                  child: _pill(
+                    solo ? 'Just me' : 'Both of us',
+                    solo == _solo,
+                    () => _who(solo: solo),
+                    icon: solo ? Icons.person_rounded : Icons.people_rounded,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          _row(44, [
+            for (final t in _tabs)
+              _pill(t.label, t == _tab, () => setState(() => _tab = t)),
+          ]),
+          const SizedBox(height: 8),
+          ..._open(),
+        ],
+        _Step.shoot => [
+          Text(
+            'Photo ${math.min(_shoot!.taken.length + 1, BoothShoot.photos)} '
+            'of ${BoothShoot.photos}',
+            style: displayStyle(26, color: Colors.white),
+          ),
+          const SizedBox(height: 4),
           Semantics(
-            liveRegion: _missing != null,
+            liveRegion: true,
             child: Text(
-              _missing ?? 'Four poses, one strip to keep.',
+              _missing ??
+                  _news ??
+                  (_posing
+                      ? poseTitle(_shoot!.pose)
+                      : 'Choose a pose, then press the button.'),
               style: white,
             ),
           ),
           const SizedBox(height: 10),
           Row(
             children: [
-              for (final solo in [false, true]) ...[
-                if (solo) const SizedBox(width: 8),
-                Expanded(child: _whoButton(solo)),
+              Expanded(
+                child: _pill(
+                  'Surprise',
+                  false,
+                  _surprise,
+                  icon: Icons.casino_rounded,
+                ),
+              ),
+              if (!_solo) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _pill(
+                    'Switch',
+                    false,
+                    _turn,
+                    icon: Icons.swap_horiz_rounded,
+                  ),
+                ),
               ],
             ],
           ),
-          const SizedBox(height: 12),
-          _choices('Curtain: ${_back.name}', [
-            for (final b in backdrops)
-              _choice(
-                '${b.name} curtain',
-                b == _back,
-                _Sample(b),
-                () => _back = b,
-              ),
-          ]),
-          _choices('Paper: ${_paper.name}', [
-            for (final p in stripPapers)
-              _choice(
-                '${p.name} paper',
-                p == _paper,
-                _Sample(_back, p),
-                () => _paper = p,
-              ),
-          ]),
-          FilledButton.icon(
-            onPressed: _busy || _missing != null || widget.coins < _price
-                ? null
-                : _start,
-            icon: const Icon(Icons.photo_camera_rounded),
-            label: Text('Start, $_price coins'),
-          ),
-          if (_missing == null && widget.coins < _price)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                'You two have ${widget.coins}. Play a game to earn more.',
-                style: white,
-              ),
-            ),
+          const SizedBox(height: 10),
+          _poses(),
         ],
-        _Step.shoot => [
-          Text(
-            'Photo ${_shot + 1} of ${_poses.length}',
-            style: displayStyle(26, color: Colors.white),
+        _Step.print => [
+          Text('All four!', style: displayStyle(26, color: Colors.white)),
+          const SizedBox(height: 4),
+          Semantics(
+            liveRegion: true,
+            child: Text(note ?? 'Your strip is coming out...', style: white),
           ),
-          const SizedBox(height: 6),
-          Text(
-            _count == 0 ? _poses[_shot].name : 'Get ready...',
-            style: white.copyWith(fontSize: 16),
-          ),
+          if (note != null) ...[
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: _busy ? null : _print,
+              icon: const Icon(Icons.print_rounded),
+              label: const Text('Print it'),
+            ),
+          ],
         ],
         _Step.done => [
           Text(

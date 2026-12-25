@@ -193,7 +193,9 @@ def drum(kind, rng):
 # --- songs ---------------------------------------------------------------------
 #
 # A tune is written note:beats, with - for a rest and | between bars. Chords are
-# one a bar, or two with a slash. A groove is 16 steps for each drum.
+# one a bar, or two with a slash. A groove is 16 steps for each drum. In a long
+# song, dress says for each part of the form what is played differently in it;
+# higher is by how many half tones.
 
 SONGS = {
     # A slow walk home: electric piano, brushes, a lazy swing.
@@ -411,6 +413,141 @@ SONGS = {
            'C#6:2 B5:1 A5:1 | B5:2 G#5:1 D#5:1 | E5:1 G#5:1 B5:1 G#5:1 | '
            'A5:3 -:1 | E5:1 A5:1 C#6:2 | B5:1.5 G#5:.5 D#5:2 | '
            'C#5:1 E5:1 A5:1 G#5:1 | F#5:2 D#5:2')),
+    # The first snow, seen from under a blanket.
+    'song_snow': dict(
+        bpm=84, beats=3, lead='bell', gain=.13, echo=.4,
+        comp=('piano', .055, 'waltz'), low='one', pads=.045, groove={},
+        form='ABAC',
+        A=('D A/F# Bm G D Em7 A7 D',
+           'F#5:1 A5:1 D6:1 | C#6:2 A5:1 | B5:1 D6:1 F#6:1 | D6:2 B5:1 | '
+           'A5:1.5 F#5:.5 D5:1 | G5:1 B5:1 E5:1 | A5:1 G5:1 E5:1 | D5:2 -:1'),
+        B=('G A F#m Bm G Em A A7',
+           'B5:1 D6:1 G6:1 | E6:2 C#6:1 | A5:1 C#6:1 F#6:1 | D6:2 B5:1 | '
+           'G5:1 B5:1 D6:1 | E6:1 B5:1 G5:1 | A5:1.5 B5:.5 C#6:1 | E6:2 -:1'),
+        C=('Bm G D A Bm G Em/A7 D',
+           'D6:2 C#6:1 | B5:2 G5:1 | F#5:1 A5:1 D6:1 | C#6:2 -:1 | '
+           'D6:1 F#6:1 E6:1 | D6:2 B5:1 | G5:1 E5:1 C#5:1 | D5:2 -:1')),
+    # Five minutes to midnight, everybody is dancing.
+    'song_party': dict(
+        bpm=118, lead='marimba', gain=.2, echo=.16,
+        comp=('rhodes', .06, 'off'), low='bounce', pads=.02,
+        groove=dict(k='x...x...x...x...', c='....x.......x...',
+                    h='..x...x...x...x.'),
+        form='ABACAB',
+        A=('C G Am F C G F/G C',
+           'E5:.5 G5:.5 C6:1 B5:.5 G5:.5 E5:1 | D5:.5 G5:.5 B5:1 D6:1 B5:1 | '
+           'C6:.5 B5:.5 A5:1 E5:1 A5:1 | A5:1 G5:.5 F5:.5 C5:2 | '
+           'E5:.5 G5:.5 C6:1 E6:1 C6:1 | D6:.5 C6:.5 B5:1 G5:1 D5:1 | '
+           'F5:.5 A5:.5 C6:1 B5:.5 D6:.5 G5:1 | C6:2 -:2'),
+        B=('F G Em Am F G C C7',
+           'A5:1 C6:1 F6:1 C6:1 | B5:1 D6:1 G6:1 D6:1 | '
+           'E6:1.5 D6:.5 B5:1 G5:1 | C6:1 A5:1 E5:2 | '
+           'F5:.5 A5:.5 C6:1 A5:.5 C6:.5 F6:1 | D6:1 B5:1 G5:1 B5:1 | '
+           'C6:1 E6:1 G6:1 E6:1 | C6:2 -:2'),
+        C=('Am F C G Am F G G7',
+           'A5:.5 A5:.5 C6:1 E6:1 C6:1 | A5:1 F5:1 A5:1 C6:1 | '
+           'G5:.5 G5:.5 C6:1 E6:1 G6:1 | D6:3 -:1 | '
+           'E6:1 C6:.5 A5:.5 E5:1 A5:1 | F5:.5 A5:.5 C6:1 F6:2 | '
+           'D6:1 B5:.5 D6:.5 G6:1 D6:1 | F6:1 D6:1 B5:1 G5:1')),
+    # Feet in the sand while the sky turns pink.
+    'song_sunset': dict(
+        bpm=88, lead='flute', gain=.13, echo=.3,
+        comp=('pluck', .085, 'bossa'), low='bounce', pads=.025,
+        groove=dict(r='x..x..x...x..x..', h='x.x.x.x.x.x.x.x.'),
+        form='ABAC',
+        A=('Fmaj7 Em7 Dm7 G7 Cmaj7 Am7 Dm7/G7 C',
+           'A5:1.5 C6:.5 E6:2 | D6:1 B5:1 G5:2 | F5:1 A5:1 C6:1 A5:1 | '
+           'B5:3 -:1 | E5:1.5 G5:.5 B5:2 | A5:1 G5:.5 E5:.5 C5:2 | '
+           'D5:1 F5:1 A5:1 G5:1 | E5:3 -:1'),
+        B=('Am7 D7 Gmaj7 Em7 Am7 D7 G G7',
+           'C6:1.5 B5:.5 A5:2 | F#5:1 A5:1 D6:2 | B5:1.5 A5:.5 G5:1 D5:1 | '
+           'E5:3 -:1 | C6:1 E6:1 D6:1 C6:1 | A5:1 F#5:1 A5:2 | '
+           'G5:2 B5:1 D6:1 | F6:2 -:2'),
+        C=('Fmaj7 G Em7 Am7 Dm7 G7 C C',
+           'E6:2 C6:1 A5:1 | D6:2 B5:1 G5:1 | G5:1 B5:1 D6:1 B5:1 | '
+           'C6:3 -:1 | F5:1 A5:1 C6:1 D6:1 | B5:1.5 A5:.5 G5:1 F5:1 | '
+           'E5:2 G5:2 | C5:3 -:1')),
+    # Waking up slowly, the curtains already gold.
+    'song_morning': dict(
+        bpm=92, swing=.58, lead='piano', gain=.19, echo=.22,
+        comp=('pluck', .08, 'strum'), low='two', pads=.03,
+        groove=dict(o='x.x.x.x.x.x.x.x.', r='....x.......x...'),
+        form='ABAC',
+        A=('G Em C D G Em C/D G',
+           'D5:.5 G5:.5 B5:1 A5:.5 G5:.5 D5:1 | E5:1 G5:1 B5:2 | '
+           'C6:1 B5:.5 A5:.5 G5:1 E5:1 | F#5:1 A5:1 D5:2 | '
+           'D5:.5 G5:.5 B5:1 D6:1 B5:1 | G5:1.5 E5:.5 B4:2 | '
+           'C5:1 E5:1 F#5:1 A5:1 | G5:3 -:1'),
+        B=('C D Bm Em C D G G7',
+           'E5:1 G5:1 C6:2 | A5:1 F#5:1 D5:2 | F#5:1 B5:1 D6:1 B5:1 | '
+           'G5:3 -:1 | E5:.5 G5:.5 C6:1 B5:1 G5:1 | '
+           'A5:1 C6:.5 B5:.5 A5:1 F#5:1 | B5:2 G5:2 | F5:2 D5:2'),
+        C=('Em C G D Em C D G',
+           'B5:1.5 A5:.5 G5:2 | E5:1 G5:1 C6:2 | B5:1 A5:.5 G5:.5 D5:2 | '
+           'A5:3 -:1 | B5:1 D6:1 B5:1 G5:1 | C6:1.5 B5:.5 A5:1 G5:1 | '
+           'F#5:1 A5:1 C6:1 F#5:1 | G5:3 -:1')),
+    # Auld Lang Syne, the old Scottish tune, five minutes of it: alone at the
+    # piano, then friend after friend joins in, and at the end the clock is
+    # past twelve and it is quiet again.
+    'song_auld': dict(
+        bpm=76, lead='piano', gain=.2, echo=.3,
+        comp=('piano', .05, 'slow'), low='one', pads=.03, groove={},
+        form='IABABMACABBAO',
+        dress=[
+            dict(lead='bell', gain=.11),
+            dict(pads=.0),
+            dict(pads=.045),
+            dict(lead='flute', gain=.14, comp=('pluck', .085, 'strum'),
+                 low='two'),
+            dict(lead='flute', gain=.14, comp=('pluck', .085, 'strum'),
+                 low='two', pads=.04, groove=dict(o='x.x.x.x.x.x.x.x.')),
+            dict(lead='bell', gain=.12, comp=('rhodes', .045, 'slow'),
+                 pads=.06),
+            dict(lead='rhodes', gain=.19, comp=('pluck', .075, 'bossa'),
+                 low='two', groove=dict(o='x.x.x.x.x.x.x.x.',
+                                        r='....x.......x...')),
+            dict(lead='rhodes', gain=.19, comp=('pluck', .08, 'strum'),
+                 low='bounce', pads=.045,
+                 groove=dict(k='x.......x.......', o='x.x.x.x.x.x.x.x.',
+                             s='....x.......x...')),
+            dict(higher=2, gain=.21, comp=('pluck', .09, 'strum'), low='bounce',
+                 pads=.05, groove=dict(k='x.......x.......', s='....x.......x...',
+                                       h='x.x.x.x.x.x.x.x.')),
+            dict(higher=2, lead='flute', gain=.15, comp=('pluck', .09, 'strum'),
+                 low='bounce', pads=.06, bells=.05,
+                 groove=dict(k='x.....x.x.......', s='....x.......x...',
+                             h='x.x.x.x.x.x.x.x.')),
+            dict(higher=2, gain=.22, comp=('pluck', .1, 'strum'), low='walk',
+                 pads=.07, bells=.06,
+                 groove=dict(k='x.....x.x.....x.', c='....x.......x...',
+                             h='x.x.x.x.x.x.x.x.')),
+            dict(higher=2, lead='bell', gain=.13, pads=.05),
+            dict(higher=2, pads=.05, comp=('bell', .03, 'slow')),
+        ],
+        I=('F Bb C7 F',
+           'A5:2 C6:2 | D6:2 C6:1 A5:1 | G5:2 E5:1 G5:1 | F5:3 C5:1'),
+        A=('F C7 F/F7 Bb F C7 Bb/C7 F',
+           'F5:1.5 F5:.5 F5:1 A5:1 | G5:1.5 F5:.5 G5:1 A5:1 | '
+           'F5:1.5 F5:.5 A5:1 C6:1 | D6:3 D6:1 | '
+           'C6:1.5 A5:.5 A5:1 F5:1 | G5:1.5 F5:.5 G5:1 A5:.5 G5:.5 | '
+           'F5:1.5 D5:.5 D5:1 C5:1 | F5:3 D6:1'),
+        B=('F/Dm Gm/C7 F/Am Bb F/Dm Gm/C7 Bb/C7 F',
+           'C6:1.5 A5:.5 A5:1 F5:1 | G5:1.5 F5:.5 G5:1 D6:1 | '
+           'C6:1.5 A5:.5 A5:1 C6:1 | D6:3 F6:1 | '
+           'C6:1.5 A5:.5 A5:1 F5:1 | G5:1.5 F5:.5 G5:1 A5:.5 G5:.5 | '
+           'F5:1.5 D5:.5 D5:1 C5:1 | F5:3 C5:1'),
+        # The same, but it leads up to a higher key.
+        C=('F/Dm Gm/C7 F/Am Bb F/Dm Gm/C7 Bb/C7 F/D7',
+           'C6:1.5 A5:.5 A5:1 F5:1 | G5:1.5 F5:.5 G5:1 D6:1 | '
+           'C6:1.5 A5:.5 A5:1 C6:1 | D6:3 F6:1 | '
+           'C6:1.5 A5:.5 A5:1 F5:1 | G5:1.5 F5:.5 G5:1 A5:.5 G5:.5 | '
+           'F5:1.5 D5:.5 D5:1 C5:1 | F5:3 D5:1'),
+        M=('Dm Bb F C7 Dm Bb Gm/C7 F',
+           'F5:1 A5:1 D6:2 | C6:1 Bb5:1 F5:2 | A5:1 C6:1 F6:2 | E6:3 -:1 | '
+           'D6:1.5 C6:.5 A5:2 | Bb5:1 A5:1 F5:2 | '
+           'G5:1 Bb5:1 E5:1 G5:1 | F5:3 C5:1'),
+        O=('F Bb/C7 F F',
+           'C6:2 A5:2 | F5:1.5 D5:.5 C5:2 | F5:4 | -:4')),
     # --- the love story in the cinema, one for each kind of chapter ---
     #
     # A letter by a pink lamp.
@@ -620,13 +757,15 @@ def compose(name):
     beat = 60 / song['bpm']
     swing = song.get('swing', .5)
     parts = {}
+    dress = song.get('dress', [{}] * len(song['form']))
+    assert len(dress) == len(song['form']), name
     for p in set(song['form']):
         chords = [[chord(c) for c in bar.split('/')] for bar in song[p][0].split()]
         tune = bars_of(song[p][1], beats)
         assert len(chords) == len(tune), f'{name} {p}: {len(chords)} {len(tune)}'
         parts[p] = list(zip(chords, tune))
-    plan = [(p, i, len(parts[p]), *bar)
-            for p in song['form'] for i, bar in enumerate(parts[p])]
+    plan = [({**song, **look}, p, *bar)
+            for p, look in zip(song['form'], dress) for bar in parts[p]]
     size = round(len(plan) * beats * beat * SR)
     rng = np.random.default_rng(len(name))
     left, right = np.zeros(size), np.zeros(size)
@@ -651,8 +790,10 @@ def compose(name):
         late = part * 2 * swing if part <= .5 else swing + (part - .5) * 2 * (1 - swing)
         return (whole + late) * beat
 
-    voice, level, style = song['comp']
-    for n, (part, i, length, chords, tune) in enumerate(plan):
+    for n, (look, part, chords, tune) in enumerate(plan):
+        voice, level, style = look['comp']
+        higher = look.get('higher', 0)
+        chords = [((root + higher) % 12, kind) for root, kind in chords]
         start = n * beats * beat
         quiet = n < 2
         share = beats / len(chords)
@@ -660,10 +801,10 @@ def compose(name):
             at = c * share
             low = 36 + root if root < 8 else 24 + root
             tones = sorted(52 + (root + k - 52) % 12 for k in kind)
-            if song['pads']:
+            if look['pads']:
                 for j, k in enumerate(tones):
                     play(start + at * beat, 'pad', k, share * beat,
-                         song['pads'], (-.5, .5, -.2, .3)[j % 4])
+                         look['pads'], (-.5, .5, -.2, .3)[j % 4])
             # The chords.
             if style == 'stab':
                 hits = [(0, 1.6), (2.5, .5)] if share > 2 else [(0, 1.4)]
@@ -716,18 +857,20 @@ def compose(name):
                 'one': [(0, low, 1.6)],
                 'drive': [(b / 2, low + (12 if b % 4 == 3 else 0), .4)
                           for b in range(8)],
-            }[song['low']]
+            }[look['low']]
             for b, k, long in line:
                 if b < share:
                     play(start + when(at + b), 'bass', k,
                          min(long, share - b) * beat, .17)
         for b, k, long in tune:
             soft = rng.uniform(.88, 1.04) * (1 if b % 2 == 0 else .9)
-            play(start + when(b), song['lead'], k, long * beat * .95,
-                 song['gain'] * soft, .12)
-            if part == 'B' and song['lead'] not in ('bell', 'flute'):
-                play(start + when(b), 'bell', k + 12, 1, .02, -.3)
-        for kind, steps in song['groove'].items():
+            play(start + when(b), look['lead'], k + higher, long * beat * .95,
+                 look['gain'] * soft, .12)
+            bells = look.get('bells', .02 if part == 'B' and look['lead']
+                             not in ('bell', 'flute') else 0)
+            if bells:
+                play(start + when(b), 'bell', k + higher + 12, 1, bells, -.3)
+        for kind, steps in look['groove'].items():
             if quiet and kind in 'ksc':
                 continue
             for q, hit in enumerate(steps):

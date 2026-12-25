@@ -19,6 +19,19 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == uid;
     }
 
+    // Whoever runs HUSS: has a document in `admins`, which only the Firebase
+    // console can create. Admins can list profiles and shared online status for
+    // the admin site. They cannot change anything or read what people share.
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    match /admins/{uid} {
+      allow get: if isOwner(uid);
+      allow list, write: if false;
+    }
+
     function optInt(a, k, n) {
       return !(k in a) || (a[k] is int && a[k] >= 0 && a[k] < n);
     }
@@ -75,10 +88,10 @@ service cloud.firestore {
     }
 
     // Public profile. No email, no device tokens. Signed-in users can read a
-    // profile by uid (needed to show connections); nobody can list them.
+    // profile by uid (needed to show connections); only an admin can list them.
     match /users/{uid} {
       allow get: if signedIn();
-      allow list: if false;
+      allow list: if isAdmin();
 
       allow create: if isOwner(uid)
         && request.resource.data.keys().hasOnly(
@@ -305,13 +318,14 @@ service cloud.firestore {
     }
 
     // Who has the app open. Written only by the owner (the app reports every
-    // 90 seconds while it is open), readable only by accepted connections and
-    // never listed. `hidden` lets someone opt out of sharing.
+    // 90 seconds while it is open), readable only by accepted connections.
+    // `hidden` lets someone opt out of sharing. Only an admin can list it, and
+    // only the people who share it.
     match /presence/{uid} {
       allow get: if isOwner(uid)
         || (signedIn()
             && get(/databases/$(database)/documents/connections/$(pairOf(request.auth.uid, uid))).data.status == 'accepted');
-      allow list: if false;
+      allow list: if isAdmin() && resource.data.hidden == false;
       allow create, update: if isOwner(uid)
         && request.resource.data.keys().hasOnly(['online', 'hidden', 'lastSeen'])
         && request.resource.data.online is bool

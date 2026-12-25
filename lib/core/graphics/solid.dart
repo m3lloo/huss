@@ -74,6 +74,46 @@ class Poly {
   int _litBy = 0;
 
   bool facing(V3 eye) => n.dot(eye) > d;
+
+  /// The same face, [by] further on.
+  Poly moved(V3 by) {
+    final at = Float64List(pts.length);
+    for (var i = 0; i < pts.length; i += 3) {
+      at[i] = pts[i] + by.x;
+      at[i + 1] = pts[i + 1] + by.y;
+      at[i + 2] = pts[i + 2] + by.z;
+    }
+    return Poly._(at, n, d + n.dot(by), argb, finish, cut)..of = of;
+  }
+
+  /// How far its middle is from [eye], squared.
+  double _off(V3 eye) {
+    var x = 0.0, y = 0.0, z = 0.0;
+    for (var i = 0; i < pts.length; i += 3) {
+      x += pts[i];
+      y += pts[i + 1];
+      z += pts[i + 2];
+    }
+    final k = 3 / pts.length;
+    x = x * k - eye.x;
+    y = y * k - eye.y;
+    z = z * k - eye.z;
+    return x * x + y * y + z * z;
+  }
+
+  /// The longest way across it, along the axes; less for one that is no loss.
+  late double wide = () {
+    var most = 0.0;
+    for (var a = 0; a < 3; a++) {
+      var lo = pts[a], hi = lo;
+      for (var i = a + 3; i < pts.length; i += 3) {
+        if (pts[i] < lo) lo = pts[i];
+        if (pts[i] > hi) hi = pts[i];
+      }
+      most = math.max(most, hi - lo);
+    }
+    return most;
+  }();
 }
 
 const _eps = 1e-5;
@@ -149,6 +189,15 @@ List<Poly> splitLevel(List<Poly> polys, double y) {
   return above;
 }
 
+/// What of [polys] is south of [z].
+List<Poly> splitSouth(List<Poly> polys, double z) {
+  final south = <Poly>[];
+  for (final q in polys) {
+    _split(q, const V3(0, 0, 1), z, <Poly>[], south, <Poly>[]);
+  }
+  return south;
+}
+
 /// A binary space partition of a set of faces.
 ///
 /// Drawing order comes from which side of each face the eye is on, and faces
@@ -158,15 +207,34 @@ List<Poly> splitLevel(List<Poly> polys, double y) {
 class SolidTree {
   SolidTree._(this._n, this._d, this._same, this._front, this._back);
 
-  static SolidTree? build(List<Poly> polys) {
+  /// With [care] it looks longer for places that cut little: for what is sorted
+  /// once and drawn many times.
+  static SolidTree? build(List<Poly> polys, {bool care = false}) {
     if (polys.isEmpty) return null;
+    if (care && polys.length > 12) {
+      if (_gap(polys) case (final n, final d)) {
+        final front = <Poly>[], back = <Poly>[];
+        for (final q in polys) {
+          _split(q, n, d, q.n.dot(n) > 0 ? back : front, front, back);
+        }
+        if (front.isNotEmpty && back.isNotEmpty) {
+          return SolidTree._(
+            n,
+            d,
+            const [],
+            build(front, care: true),
+            build(back, care: true),
+          );
+        }
+      }
+    }
     // Try a few faces as the cutting plane; prefer few cuts and even halves.
     var best = polys.first;
     if (polys.length > 3) {
       var bestScore = double.infinity;
-      final tries = polys.length > 40 ? 7 : 4;
+      final tries = care ? 14 : (polys.length > 40 ? 7 : 4);
       final step = math.max(1, polys.length ~/ tries);
-      final sample = math.max(1, polys.length ~/ 160);
+      final sample = math.max(1, polys.length ~/ (care ? 240 : 160));
       for (var c = 0; c < polys.length; c += step) {
         final q = polys[c];
         var f = 0, b = 0, cuts = 0;
@@ -189,7 +257,7 @@ class SolidTree {
             b++;
           }
         }
-        final score = cuts * 5.0 + (f - b).abs();
+        final score = cuts * (care ? 12.0 : 5.0) + (f - b).abs();
         if (score < bestScore) {
           bestScore = score;
           best = q;
@@ -204,7 +272,46 @@ class SolidTree {
         _split(q, best.n, best.d, same, front, back);
       }
     }
-    return SolidTree._(best.n, best.d, same, build(front), build(back));
+    return SolidTree._(
+      best.n,
+      best.d,
+      same,
+      build(front, care: care),
+      build(back, care: care),
+    );
+  }
+
+  /// The most even place where a flat cut goes between the faces of [polys]
+  /// without touching one, if there is any.
+  static (V3, double)? _gap(List<Poly> polys) {
+    (V3, double)? best;
+    var even = 5;
+    for (final (axis, n) in const [
+      (0, V3(1, 0, 0)),
+      (1, V3(0, 1, 0)),
+      (2, V3(0, 0, 1)),
+    ]) {
+      final spans = <(double, double)>[];
+      for (final q in polys) {
+        var lo = q.pts[axis], hi = lo;
+        for (var i = axis + 3; i < q.pts.length; i += 3) {
+          if (q.pts[i] < lo) lo = q.pts[i];
+          if (q.pts[i] > hi) hi = q.pts[i];
+        }
+        spans.add((lo, hi));
+      }
+      spans.sort((a, b) => a.$1.compareTo(b.$1));
+      var reach = spans.first.$2;
+      for (var i = 1; i < spans.length; i++) {
+        final small = math.min(i, spans.length - i);
+        if (spans[i].$1 >= reach - _eps && small > even) {
+          even = small;
+          best = (n, (spans[i].$1 + reach) / 2);
+        }
+        reach = math.max(reach, spans[i].$2);
+      }
+    }
+    return best;
   }
 
   final V3 _n;
@@ -214,6 +321,54 @@ class SolidTree {
   /// (an eye on a head) always sits on an earlier one.
   final List<Poly> _same;
   final SolidTree? _front, _back;
+
+  /// The same tree somewhere else: [put] may turn it, move it and make it
+  /// bigger or smaller, but not bend it. Only the faces to [keep] come along.
+  /// Far less work than sorting them all again.
+  SolidTree moved(V3 Function(V3) put, {bool Function(Poly)? keep}) {
+    final o = put(const V3(0, 0, 0));
+    SolidTree go(SolidTree t) {
+      final n = (put(t._n) - o).unit;
+      final same = <Poly>[];
+      for (final q in t._same) {
+        if (keep != null && !keep(q)) continue;
+        final pts = Float64List(q.pts.length);
+        for (var i = 0; i < pts.length; i += 3) {
+          final v = put(V3(q.pts[i], q.pts[i + 1], q.pts[i + 2]));
+          pts[i] = v.x;
+          pts[i + 1] = v.y;
+          pts[i + 2] = v.z;
+        }
+        final m = q.n.dot(t._n) > 0 ? n : n * -1;
+        final d = m.x * pts[0] + m.y * pts[1] + m.z * pts[2];
+        same.add(Poly._(pts, m, d, q.argb, q.finish, q.cut));
+      }
+      final front = t._front, back = t._back;
+      return SolidTree._(
+        n,
+        n.dot(put(t._n * t._d)),
+        same,
+        front == null ? null : go(front),
+        back == null ? null : go(back),
+      );
+    }
+
+    return go(this);
+  }
+
+  /// All that is in it, in no order.
+  List<Poly> get faces {
+    final out = <Poly>[];
+    void go(SolidTree? t) {
+      if (t == null) return;
+      out.addAll(t._same);
+      go(t._front);
+      go(t._back);
+    }
+
+    go(this);
+    return out;
+  }
 
   /// Visits every face that looks at [eye], far to near. [moving] faces are
   /// threaded through this (still) tree on the way.
@@ -248,10 +403,22 @@ class SolidTree {
   }
 }
 
+/// How the faces of something that moves are put in order in a [SolidRoom].
+enum FaceOrder {
+  /// Sorted into everything around it: always right.
+  exact,
+
+  /// By how far off they are: right enough for something small and far away.
+  distance,
+
+  /// The way they are given.
+  given,
+}
+
 /// Faces that move together, and the ball they fit in. Sorted through a tree as
 /// one for as long as they are all on the same side.
 class Clump {
-  Clump(this.faces) {
+  Clump(this.faces, {this.order = FaceOrder.exact, this.tree}) {
     var x0 = double.infinity, x1 = -x0, y0 = x0, y1 = -x0, z0 = x0, z1 = -x0;
     for (final q in faces) {
       final p = q.pts;
@@ -266,14 +433,375 @@ class Clump {
     }
     center = V3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
     final x = x1 - x0, y = y1 - y0, z = z1 - z0;
+    half = V3(x / 2, y / 2, z / 2);
     radius = math.sqrt(x * x + y * y + z * z) / 2 + 2 * _eps;
   }
 
-  Clump._(this.faces, this.center, this.radius);
+  Clump._(this.faces, this.center, this.radius)
+    : half = V3(radius, radius, radius),
+      order = FaceOrder.exact,
+      tree = null;
 
   final List<Poly> faces;
+
+  /// The [faces], put in order already.
+  final SolidTree? tree;
+  final FaceOrder order;
   late final V3 center;
   late final double radius;
+
+  /// From the middle to the sides of the box they fit in.
+  late final V3 half;
+
+  bool _apart(Clump o) =>
+      (center.x - o.center.x).abs() >= half.x + o.half.x - _eps ||
+      (center.y - o.center.y).abs() >= half.y + o.half.y - _eps ||
+      (center.z - o.center.z).abs() >= half.z + o.half.z - _eps;
+
+  /// For two that are [_apart]: 1 when this one can hide [o] from [eye], -1 when
+  /// [o] can hide this one, 0 when neither can.
+  int _before(Clump o, V3 eye) {
+    var mine = true, theirs = true;
+    void along(double a, double ha, double b, double hb, double e) {
+      if ((a - b).abs() < ha + hb - _eps) return;
+      final below = a < b;
+      // Behind a wall between the two, seen from the eye, nothing hides what
+      // is on the eye's own side of it.
+      if (below ? e <= b - hb : e >= b + hb) theirs = false;
+      if (below ? e >= a + ha : e <= a - ha) mine = false;
+    }
+
+    along(center.x, half.x, o.center.x, o.half.x, eye.x);
+    along(center.y, half.y, o.center.y, o.half.y, eye.y);
+    along(center.z, half.z, o.center.z, o.half.z, eye.z);
+    return mine == theirs
+        ? 0
+        : mine
+        ? 1
+        : -1;
+  }
+}
+
+/// [clumps], with those that touch taken together.
+List<Clump> _together(List<Clump> clumps) {
+  final all = [...clumps];
+  for (var i = 0; i < all.length; i++) {
+    for (var j = i + 1; j < all.length; j++) {
+      if (all[i]._apart(all[j])) continue;
+      // Bigger now, so it may touch one that was clear of it before.
+      all[i] = Clump([...all[i].faces, ...all[j].faces]);
+      all.removeAt(j);
+      j = i;
+    }
+  }
+  return all;
+}
+
+/// Something in a [SolidRoom] to draw in one go: things that stand still, and
+/// what moves among them.
+class _Item {
+  _Item(this.still, this.moving, this.boxes) : faces = null, put = null;
+
+  /// Near enough will do for these [faces]: see [SolidRoom.draw].
+  _Item.rough(Clump box, List<Poly> this.faces, this.put)
+    : still = const [],
+      moving = const [],
+      boxes = [box];
+
+  final List<int> still;
+  final List<Clump> moving, boxes;
+  final List<Poly>? faces;
+  final void Function(Poly)? put;
+  bool get rough => faces != null;
+
+  /// Whether a part of this can hide a part of [o], and the other way round.
+  (bool, bool) against(_Item o, V3 eye) {
+    if ((rough || o.rough) && !boxes.first._apart(o.boxes.first)) {
+      final a = boxes.first.center - eye, b = o.boxes.first.center - eye;
+      final mine = a.dot(a) < b.dot(b);
+      return (mine, !mine);
+    }
+    var mine = false, theirs = false;
+    for (final a in boxes) {
+      for (final b in o.boxes) {
+        final k = a._before(b, eye);
+        if (k > 0) mine = true;
+        if (k < 0) theirs = true;
+      }
+    }
+    return (mine, theirs);
+  }
+}
+
+/// A room full of things. Each has a box it fits in, and things whose boxes are
+/// clear of each other are drawn whole, the hidden one first: exact as well, and
+/// without cutting anything. Only what overlaps shares a tree.
+class SolidRoom {
+  /// The faces of each thing. One that is loose is taken apart where nothing is
+  /// cut by it, because other things move between its parts.
+  SolidRoom(Iterable<({List<Poly> faces, bool loose})> things)
+    : things = [
+        ..._together([
+          for (final t in things)
+            if (!t.loose && t.faces.isNotEmpty) Clump(t.faces),
+        ]),
+        for (final t in things)
+          if (t.loose) ..._divide(Clump(t.faces)),
+      ];
+
+  /// In parts; with [most] faces in each at the most, cutting them if need be.
+  static List<Clump> _divide(Clump c, [int most = 1 << 30]) {
+    if (c.faces.length <= most && most < 1 << 30) return [c];
+    // The most even place between two parts, or along the side of one.
+    (int, double)? best;
+    var even = 7;
+    for (var axis = 0; axis < 3; axis++) {
+      final spans = <(double, double)>[];
+      for (final q in c.faces) {
+        var lo = q.pts[axis], hi = lo;
+        for (var i = axis + 3; i < q.pts.length; i += 3) {
+          if (q.pts[i] < lo) lo = q.pts[i];
+          if (q.pts[i] > hi) hi = q.pts[i];
+        }
+        spans.add((lo, hi));
+      }
+      spans.sort((a, b) => a.$1.compareTo(b.$1));
+      var reach = spans.first.$2;
+      for (var i = 1; i < spans.length; i++) {
+        final small = math.min(i, spans.length - i);
+        if (spans[i].$1 >= reach - _eps && small > even) {
+          even = small;
+          best = (axis, spans[i].$1);
+        }
+        reach = math.max(reach, spans[i].$2);
+      }
+    }
+    if (best == null && most < 1 << 30) {
+      final h = c.half;
+      final axis = h.x >= h.z && h.x >= h.y ? 0 : (h.z >= h.y ? 2 : 1);
+      final (mid, long) = [
+        (c.center.x, h.x),
+        (c.center.y, h.y),
+        (c.center.z, h.z),
+      ][axis];
+      if (long > .8) best = (axis, mid);
+    }
+    if (best == null) return [c];
+    final n = const [V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1)][best.$1];
+    final lo = <Poly>[], hi = <Poly>[], on = <Poly>[];
+    for (final q in c.faces) {
+      _split(q, n, best.$2, on, hi, lo);
+    }
+    // A face in the plane itself goes with the side it is the end of.
+    for (final q in on) {
+      (q.n.dot(n) > 0 ? lo : hi).add(q);
+    }
+    if (lo.isEmpty || hi.isEmpty) return [c];
+    return [..._divide(Clump(lo), most), ..._divide(Clump(hi), most)];
+  }
+
+  final List<Clump> things;
+  final _trees = <String, SolidTree?>{};
+
+  /// Huge things in little parts, for when they are far off.
+  final _parts = <int, List<Clump>>{};
+  static const huge = 1200;
+  List<Clump> _partsOf(int i) => _parts[i] ??= _divide(things[i], 50);
+
+  /// Whether [thing] is [huge] and far off: then so is what moves in it.
+  static bool afar(Clump thing, double least) =>
+      least >= .2 && thing.faces.length > huge;
+
+  /// The tree of [ids], leaving out faces smaller than [least].
+  SolidTree? tree(List<int> ids, double least) => _trees.putIfAbsent(
+    '$least/${ids.join(',')}',
+    () => SolidTree.build([
+      for (final i in ids)
+        for (final q in things[i].faces)
+          if (least == 0 || q.wide >= least) q,
+    ]),
+  );
+
+  /// Draws it all, and [moving] with it, as seen from [eye]. What is not
+  /// [seen] is left out; [least] is the smallest face worth drawing.
+  void draw(
+    V3 eye, {
+    required bool Function(Clump thing) seen,
+    required double Function(Clump thing) least,
+    required void Function(Poly) still,
+    required List<Clump> moving,
+    required void Function(Poly) live,
+  }) {
+    final shown = <int>[], far = <_Item>[];
+    for (var i = 0; i < things.length; i++) {
+      if (!seen(things[i])) continue;
+      final size = least(things[i]);
+      if (!afar(things[i], size)) {
+        shown.add(i);
+        continue;
+      }
+      for (final part in _partsOf(i)) {
+        if (!seen(part)) continue;
+        final faces = [
+          for (final q in part.faces)
+            if (q.wide >= size && q.facing(eye)) q,
+        ];
+        if (faces.isNotEmpty) far.add(_Item.rough(part, faces, still));
+      }
+    }
+    // What comes with its own tree is one more thing in the room, for as long as
+    // it is clear of all the others.
+    final sorted = <Clump>[], loose = <Clump>[];
+    for (final c in moving) {
+      if (c.order != FaceOrder.exact) continue;
+      if (c.tree == null) {
+        loose.add(c);
+      } else if (seen(c)) {
+        final clear =
+            shown.every((i) => c._apart(things[i])) && sorted.every(c._apart);
+        (clear ? sorted : loose).add(c);
+      }
+    }
+    Clump thing(int i) =>
+        i < things.length ? things[i] : sorted[i - things.length];
+    shown.addAll([for (var i = 0; i < sorted.length; i++) things.length + i]);
+    final among = <int, List<Clump>>{}, free = <Clump>[];
+    // What moves inside the box of a thing goes through its tree; what sticks
+    // out of it is cut off, and clear of it.
+    void place(Clump c, int from) {
+      for (var k = from; k < shown.length; k++) {
+        final box = thing(shown[k]);
+        if (c._apart(box)) continue;
+        var rest = c.faces;
+        for (final (n, at, h) in [
+          (const V3(1, 0, 0), box.center.x, box.half.x),
+          (const V3(0, 0, 1), box.center.z, box.half.z),
+          (const V3(0, 1, 0), box.center.y, box.half.y),
+        ]) {
+          for (final side in const [1.0, -1.0]) {
+            final out = <Poly>[], inside = <Poly>[];
+            for (final q in rest) {
+              _split(q, n * side, side * at + h, inside, out, inside);
+            }
+            rest = inside;
+            if (out.isNotEmpty) place(Clump(out), k + 1);
+            if (rest.isEmpty) return;
+          }
+        }
+        (among[shown[k]] ??= []).add(Clump(rest));
+        return;
+      }
+      free.add(c);
+    }
+
+    for (final c in _together(loose)) {
+      place(c, 0);
+    }
+
+    final items = [
+      for (final i in shown) _Item([i], among[i] ?? const [], [thing(i)]),
+      for (final c in free) _Item(const [], [c], [c]),
+      ...far,
+      for (final c in moving)
+        if (c.order != FaceOrder.exact && seen(c))
+          _Item.rough(c, c.faces, live),
+    ];
+    void one(_Item x) {
+      if (x.faces case final faces?) {
+        if (x.boxes.first.order != FaceOrder.given) {
+          final off = {for (final q in faces) q: q._off(eye)};
+          faces.sort((a, b) => off[b]!.compareTo(off[a]!));
+        }
+        faces.forEach(x.put!);
+        return;
+      }
+      if (x.still.isEmpty) {
+        SolidTree.visit(null, eye, live, [
+          for (final c in x.moving) ...c.faces,
+        ]);
+        return;
+      }
+      if (x.still.first >= things.length) {
+        visitClumps(thing(x.still.first).tree, eye, live, x.moving, live);
+        return;
+      }
+      final size = x.still.map((i) => least(things[i])).reduce(math.min);
+      visitClumps(tree(x.still, size), eye, still, x.moving, live);
+    }
+
+    // front[a] holds what a can hide: that has to be there before it.
+    final front = <_Item, Set<_Item>>{for (final x in items) x: {}};
+    void compare(_Item a, _Item b) {
+      final (ab, ba) = a.against(b, eye);
+      if (ab) front[a]!.add(b);
+      if (ba) front[b]!.add(a);
+    }
+
+    for (var i = 0; i < items.length; i++) {
+      for (var j = i + 1; j < items.length; j++) {
+        compare(items[i], items[j]);
+      }
+    }
+    while (items.isNotEmpty) {
+      final far = items.indexWhere((x) => front[x]!.isEmpty);
+      if (far >= 0) {
+        final x = items.removeAt(far);
+        one(x);
+        front.remove(x);
+        for (final s in front.values) {
+          s.remove(x);
+        }
+        continue;
+      }
+      // Each hides a bit of the next one, all the way round: take those together.
+      final round = <_Item>[items.first];
+      while (true) {
+        final next = front[round.last]!.first;
+        final at = round.indexOf(next);
+        if (at >= 0) {
+          round.removeRange(0, at);
+          break;
+        }
+        round.add(next);
+      }
+      if (round.any((x) => x.rough)) {
+        double off(_Item x) {
+          final d = x.boxes.first.center - eye;
+          return d.dot(d);
+        }
+
+        front[round.reduce((a, b) => off(a) > off(b) ? a : b)]!.clear();
+        continue;
+      }
+      items.removeWhere(round.contains);
+      for (final x in round) {
+        front.remove(x);
+      }
+      for (final s in front.values) {
+        s.removeAll(round);
+      }
+      final all = _Item(
+        [
+          for (final x in round)
+            for (final i in x.still)
+              if (i < things.length) i,
+        ]..sort(),
+        [
+          for (final x in round) ...[
+            ...x.moving,
+            for (final i in x.still)
+              if (i >= things.length) thing(i),
+          ],
+        ],
+        [for (final x in round) ...x.boxes],
+      );
+      front[all] = {};
+      for (final x in items) {
+        compare(all, x);
+      }
+      items.add(all);
+    }
+  }
 }
 
 /// [SolidTree.visit] with the moving faces in [clumps]: the same picture, for
@@ -373,6 +901,9 @@ class SolidBatch {
   final Size? size;
   final int _key;
 
+  /// How much snow lies on what never moves, 0 to 1.
+  double snow = 0;
+
   final SolidCamera camera;
   final V3 light;
   final double ambient, diffuse;
@@ -404,6 +935,15 @@ class SolidBatch {
         ((r > 255 ? 255 : r) << 16) |
         ((g > 255 ? 255 : g) << 8) |
         (b > 255 ? 255 : b);
+  }
+
+  static int _mix(int argb, int to, double k) {
+    int part(int shift) {
+      final a = (argb >> shift) & 255;
+      return (a + (((to >> shift) & 255) - a) * k).round() << shift;
+    }
+
+    return (argb & 0xFF000000) | part(16) | part(8) | part(0);
   }
 
   static const _near = 0.12;
@@ -469,7 +1009,8 @@ class SolidBatch {
     if (s != null && (x1 < 0 || y1 < 0 || x0 > s.width || y0 > s.height)) {
       return;
     }
-    final lit = q._litBy == _key ? q._lit : null;
+    final key = snow > 0 ? _key ^ 0x2A5A : _key;
+    final lit = q._litBy == key ? q._lit : null;
     if (lit != null) {
       _sc.setRange(0, count, lit);
     } else {
@@ -479,10 +1020,15 @@ class SolidBatch {
         Finish.glow => 1.0 + 0.06 * dot,
         Finish.flat => 1.0,
       };
+      var argb = q.argb;
+      if (snow > 0 && still && q.finish == Finish.lit && q.n.y > .45) {
+        // Less of it on what is low: that is mostly stepped on.
+        argb = _mix(argb, 0xF4F8FF, snow * (p[1] < .3 ? .4 : 1) * q.n.y);
+      }
       for (var i = 0; i < count; i++) {
         if (q.finish == Finish.lit) {
           final h = (p[i * 3 + 1] / groundHeight).clamp(0.0, 1.0);
-          _sc[i] = _scale(q.argb, k * (1 - groundShade * (1 - h)));
+          _sc[i] = _scale(argb, k * (1 - groundShade * (1 - h)));
         } else {
           _sc[i] = _scale(q.argb, k);
         }
@@ -490,7 +1036,7 @@ class SolidBatch {
       if (still) {
         q
           .._lit = Int32List.fromList(Int32List.sublistView(_sc, 0, count))
-          .._litBy = _key;
+          .._litBy = key;
       }
     }
     // Neighbouring faces overlap by a hair, so no background shows between.

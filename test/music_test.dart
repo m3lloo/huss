@@ -10,7 +10,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('every song is in the app', () {
-    expect(SongQueue.songs.toSet(), hasLength(12));
+    expect(SongQueue.songs.toSet(), hasLength(17));
     for (final s in SongQueue.songs) {
       expect(File('assets/sounds/$s.ogg').existsSync(), isTrue, reason: s);
     }
@@ -26,9 +26,12 @@ void main() {
         expect(q.current, isNot(heard.last));
         heard.add(q.current);
       }
-      expect(heard.take(12).toSet(), SongQueue.songs.toSet());
-      for (var i = 12; i + 11 <= heard.length; i += 11) {
-        expect(heard.sublist(i, i + 11).toSet(), hasLength(11));
+      // The New Year one has its own time of the year.
+      final songs = {...SongQueue.songs}..remove(SongQueue.newYear);
+      final n = songs.length - 1;
+      expect(heard.take(n + 1).toSet(), songs);
+      for (var i = n + 1; i + n <= heard.length; i += n) {
+        expect(heard.sublist(i, i + n).toSet(), hasLength(n));
       }
     }
   });

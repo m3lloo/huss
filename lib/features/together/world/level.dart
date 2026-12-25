@@ -4,10 +4,12 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/graphics/solid.dart';
+import '../../../core/theme/new_year.dart';
 import '../../../domain/models/avatar_config.dart';
 import '../../../domain/models/space.dart';
 import '../room/room3d.dart';
 import '../room/room_choreo.dart';
+import 'new_year_models.dart';
 import 'props.dart' show signFont;
 import 'uses.dart';
 
@@ -82,11 +84,29 @@ enum Side { north, south, west, east }
 /// of the room, turned [r] quarters. With one its back is to that wall, [x]
 /// along from the middle and [z] out from it.
 class Put {
-  const Put(this.id, this.x, this.z, [this.r = 0]) : side = null;
-  const Put.n(this.id, this.x, [this.z = 0]) : side = Side.north, r = 0;
-  const Put.s(this.id, this.x, [this.z = 0]) : side = Side.south, r = 2;
-  const Put.w(this.id, this.x, [this.z = 0]) : side = Side.west, r = 1;
-  const Put.e(this.id, this.x, [this.z = 0]) : side = Side.east, r = 3;
+  const Put(this.id, this.x, this.z, [this.r = 0]) : side = null, there = false;
+
+  /// At [x], [z] of the place itself, wherever its room is.
+  const Put.at(this.id, this.x, this.z, [this.r = 0])
+    : side = null,
+      there = true;
+  const Put.n(this.id, this.x, [this.z = 0])
+    : side = Side.north,
+      there = false,
+      r = 0;
+  const Put.s(this.id, this.x, [this.z = 0])
+    : side = Side.south,
+      there = false,
+      r = 2;
+  const Put.w(this.id, this.x, [this.z = 0])
+    : side = Side.west,
+      there = false,
+      r = 1;
+  const Put.e(this.id, this.x, [this.z = 0])
+    : side = Side.east,
+      there = false,
+      r = 3;
+  final bool there;
   final String id;
   final double x, z;
   final int r;
@@ -101,6 +121,7 @@ class Extra {
     this.facing,
     this.config, {
     this.sit = 0,
+    this.nod = 0,
     this.id = 'vendor',
   });
 
@@ -109,8 +130,8 @@ class Extra {
   final double x, z, facing;
   final AvatarConfig config;
 
-  /// Seat height, or 0 when standing.
-  final double sit;
+  /// Seat height, or 0 when standing; and how far down they look.
+  final double sit, nod;
 }
 
 class Room extends Plan {
@@ -223,13 +244,23 @@ class Level {
 
 /// Something that moves by itself: traffic, a turning wheel, the waves.
 abstract class Mover {
+  /// Whether anything within a distance of a spot can be seen now, so the rest
+  /// need not be worked out. Everything counts as seen while this is null.
+  bool Function(V3 at, double within)? sees;
+
   /// Where it is at [t], [dt] after the last time. It minds [people].
   List<Body> at(double t, double dt, List<Offset> people);
 }
 
 /// Faces that move, with the ground they cover.
 class Body {
-  Body(this.polys) {
+  Body(
+    this.polys, {
+    this.simple = false,
+    this.within,
+    this.layered = false,
+    this.tree,
+  }) {
     var a = double.infinity, b = -a, c = a, d = -a;
     for (final q in polys) {
       final p = q.pts;
@@ -246,6 +277,21 @@ class Body {
     z1 = d;
   }
   final List<Poly> polys;
+
+  /// Its faces in order already, for things of many little parts.
+  final SolidTree? tree;
+
+  /// From far off it can be drawn without sorting it into what is around it.
+  /// Not while somebody sits in it.
+  bool simple;
+
+  /// Flat and upright, facing south, its faces given from the back to the
+  /// front.
+  final bool layered;
+
+  /// The ground of the thing it moves in and out of, if there is one: near
+  /// enough to that is near enough to this.
+  final Rect? within;
   late final double x0, x1, z0, z1;
 }
 
@@ -377,16 +423,9 @@ class Standing {
 List<Poly> modelFaces(Furniture m, V3 Function(V3) place) {
   final out = <Poly>[];
   for (final b in m.boxes) {
-    addBox(
-      out,
-      V3(b.x0, b.y0, b.z0),
-      V3(b.x1, b.y1, b.z1),
-      b.color,
-      finish: b.glow ? Finish.glow : Finish.lit,
-      place: place,
-      bottom: b.y0 > 1.4,
-    );
+    addBlock(out, b, place: place, bottom: b.y0 > 1.4);
   }
+  if (m.shape != null) out.addAll(m.shape!(place));
   for (final s in m.signs) {
     final cell = s.size / 5;
     var wide = -cell;
@@ -422,7 +461,8 @@ List<Poly> modelFaces(Furniture m, V3 Function(V3) place) {
             s.color,
             Finish.flat,
           );
-          if (q != null) out.add(q);
+          // The whole word can be read from afar, or none of it.
+          if (q != null) out.add(q..wide = s.size * 1.2);
         }
       }
       x += cell * (rows[0].length + 1);
@@ -452,24 +492,50 @@ class Area {
 
   Iterable<Standing> get all => fixed.followedBy(mine);
 
-  SolidTree? _tree;
-  bool _built = false;
-  SolidTree? get tree {
-    if (!_built) {
-      _built = true;
-      _tree = SolidTree.build([
-        for (final s in all)
-          if (!s.model.wall && !s.model.flat)
-            ...s.tall ? [for (final q in s.faces) q..of = s] : s.faces,
-        for (final p in room.people) ..._person(p),
-      ]);
+  SolidRoom? _solids;
+
+  /// Everything that stands here, sorted once.
+  SolidRoom get solids => _solids ??= SolidRoom([
+    for (final s in all)
+      if (!s.model.wall && !s.model.flat)
+        (
+          faces: s.tall ? [for (final q in s.faces) q..of = s] : s.faces,
+          loose: s.model.loose,
+        ),
+    for (final p in room.people)
+      if (p != away) (faces: _person(p), loose: false),
+  ]);
+
+  /// Does the slow work beforehand, a bit at a time.
+  Iterable<void> prepare() sync* {
+    for (var i = 0; i < solids.things.length; i++) {
+      solids.tree([i], 0);
+      if (solids.things[i].faces.length > 400) yield null;
     }
-    return _tree;
+    yield null;
   }
 
+  /// From how far off the smallest faces are left out, and how small.
+  static List<(double, double)> farther = const [(26, .2), (38, .34), (54, .5)];
+
+  /// Everything here in one, for a test to compare with.
+  @visibleForTesting
+  void takeTogether() => _solids = SolidRoom([
+    (faces: [for (final t in solids.things) ...t.faces], loose: false),
+  ]);
+
   void changed() {
-    _built = false;
+    _solids = null;
     shadows = null;
+  }
+
+  /// Whoever of the people here is not on their spot now, but walking about.
+  Extra? get away => _away;
+  Extra? _away;
+  set away(Extra? e) {
+    if (e == _away) return;
+    _away = e;
+    _solids = null;
   }
 
   List<Poly> _person(Extra e) => actorOf(
@@ -481,6 +547,7 @@ class Area {
       sit: e.sit > 0 ? 1 : 0,
       knee: e.sit > .5 ? 1 : 0,
       reach: e.sit > 0 ? .3 : 0,
+      nod: e.nod,
     ),
     e.config,
   ).faces(null);
@@ -491,6 +558,9 @@ class Area {
   // The floor, laid once: rectangles and their colours by day and by night.
   Float32List? tiles;
   Int32List? day, night;
+
+  /// The same, wet or white.
+  final looks = <int, Int32List>{};
 
   double get top =>
       all.fold<double>(Line.tall, (h, s) => math.max(h, s.model.height));
@@ -610,7 +680,10 @@ class WorldScene {
         s.lo.add(Stretch(area, r.left, r.right));
         w.hi.add(Stretch(area, r.top, r.bottom));
         e.lo.add(Stretch(area, r.top, r.bottom));
-        for (final (i, p) in room.puts.indexed) {
+        final extra = NewYear.season()
+            ? newYearPuts['${level.id}/${room.id}'] ?? const <Put>[]
+            : const <Put>[];
+        for (final (i, p) in [...room.puts, ...extra].indexed) {
           final model = furnitureFor(p.id);
           final (pos, angle) = _spot(area, p, model);
           final s = Standing('${room.id}/$i', p.id, model, pos, angle);
@@ -624,6 +697,7 @@ class WorldScene {
 
   (V3, double) _spot(Area a, Put p, Furniture m) {
     final r = a.rect, c = r.center;
+    if (p.there) return (V3(p.x, 0, p.z), p.r * math.pi / 2);
     if (p.side == null) {
       return (V3(c.dx + p.x, 0, c.dy + p.z), p.r * math.pi / 2);
     }
@@ -884,12 +958,18 @@ class WorldScene {
   }
 
   /// Fades out whatever stands between the camera at [eye] and somebody at
-  /// [focus], and the rest back in; [k] is how far to go this time.
-  void clearView(V3 eye, Offset focus, double k) {
+  /// [focus], and the rest back in; [k] is how far to go this time. [keep] is
+  /// what they are on, which stays.
+  void clearView(
+    V3 eye,
+    Offset focus,
+    double k, {
+    Set<Standing> keep = const {},
+  }) {
     for (final a in areas) {
       for (final s in a.all) {
         if (!s.tall) continue;
-        final to = s.between(eye, focus) ? 0.0 : 1.0;
+        final to = !keep.contains(s) && s.between(eye, focus) ? 0.0 : 1.0;
         s.seen += (to - s.seen) * k;
         if ((to - s.seen).abs() < .02) s.seen = to;
       }

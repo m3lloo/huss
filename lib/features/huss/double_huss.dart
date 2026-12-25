@@ -186,6 +186,7 @@ class DoubleHussStage extends StatelessWidget {
       meLeft: true,
       meFacing: 0.35,
       partnerFacing: -0.35,
+      room: roomFor(move, mine, theirs),
     );
     final mid = Offset(
       (poses.me.x + poses.partner.x) / 2,

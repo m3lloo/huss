@@ -22,7 +22,9 @@ import 'films.dart';
 import 'food.dart';
 import 'music_transfer.dart';
 import 'places.dart';
+import 'rides.dart' show rides;
 import 'story.dart';
+import 'uses.dart' show usesOf;
 import 'world_ui.dart';
 
 // Every counter and list of the world: what the side panel shows.
@@ -120,12 +122,17 @@ class _Buy extends StatelessWidget {
 Widget _food(String id) => RepaintBoundary(
   child: CustomPaint(
     size: Size.infinite,
-    painter: FurniturePainter(foodFor(id)),
+    painter: FurniturePainter(
+      foodFor(id),
+      near: true,
+      tree: () => mealFor(id).tree,
+    ),
   ),
 );
 
-/// Hiromitsu, the cafe and the snack stands.
-class MenuPanel extends StatelessWidget {
+/// Hiromitsu, the cafe and every stall: what there is, group by group, and for
+/// what is eaten on the way whether it is for one or for two.
+class MenuPanel extends StatefulWidget {
   const MenuPanel({
     super.key,
     required this.title,
@@ -135,36 +142,116 @@ class MenuPanel extends StatelessWidget {
     required this.busy,
     required this.onOrder,
     required this.onClose,
+    this.forTwo = false,
   });
 
   final String title, note;
   final List<Dish> menu;
   final int coins;
   final bool busy;
-  final ValueChanged<Dish> onOrder;
+
+  /// What is picked at first: two of everything, or one.
+  final bool forTwo;
+  final void Function(Dish dish, {required bool two}) onOrder;
   final VoidCallback onClose;
 
   @override
-  Widget build(BuildContext context) => SidePanel(
-    title: title,
-    note: note,
-    coins: coins,
-    onClose: onClose,
-    child: ListView(
-      padding: const EdgeInsets.only(top: 6, bottom: 6),
-      children: [
-        for (final d in menu)
-          _Line(
-            picture: _food(d.id),
-            title: d.name,
-            about: d.about,
-            action: 'Order',
-            price: d.price,
-            onTap: busy || coins < d.price ? null : () => onOrder(d),
+  State<MenuPanel> createState() => _MenuPanelState();
+}
+
+class _MenuPanelState extends State<MenuPanel> {
+  late bool _two = widget.forTwo;
+  String _group = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final w = widget;
+    final groups = {for (final d in w.menu) d.group};
+    final list = [
+      for (final d in w.menu)
+        if (_group.isEmpty || d.group == _group) d,
+    ];
+    // Plates are always for two, so there is nothing to choose.
+    final choice = list.any((d) => !d.seated);
+    return SidePanel(
+      title: w.title,
+      note: w.note,
+      coins: w.coins,
+      onClose: w.onClose,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (groups.length > 1)
+            SizedBox(
+              height: 48,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                children: [
+                  for (final g in ['', ...groups])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        label: Text(g.isEmpty ? 'All' : g),
+                        selected: _group == g,
+                        showCheckmark: false,
+                        onSelected: (_) {
+                          HapticFeedback.selectionClick();
+                          setState(() => _group = g);
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          if (choice)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 2, 10, 4),
+              child: SegmentedButton<bool>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(
+                    value: false,
+                    icon: Icon(Icons.person_rounded),
+                    label: Text('Just me'),
+                  ),
+                  ButtonSegment(
+                    value: true,
+                    icon: Icon(Icons.group_rounded),
+                    label: Text('For two'),
+                  ),
+                ],
+                selected: {_two},
+                onSelectionChanged: (v) {
+                  HapticFeedback.selectionClick();
+                  setState(() => _two = v.first);
+                },
+              ),
+            ),
+          Expanded(
+            child: ListView.builder(
+              // Every group from its top.
+              key: ValueKey(_group),
+              padding: const EdgeInsets.only(top: 4, bottom: 6),
+              itemCount: list.length,
+              itemBuilder: (context, i) {
+                final d = list[i], price = d.priceFor(two: _two);
+                final can = !w.busy && w.coins >= price;
+                return _Line(
+                  picture: _food(d.id),
+                  title: !d.seated && _two ? '${d.name} x2' : d.name,
+                  about: d.about,
+                  action: 'Order',
+                  price: price,
+                  onTap: can ? () => w.onOrder(d, two: _two) : null,
+                );
+              },
+            ),
           ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 /// The stove at home: recipes, and what is in the pantry for them.
@@ -201,29 +288,30 @@ class KitchenPanel extends StatelessWidget {
           label: const Text('Go to the grocery'),
         ),
       ),
-      child: ListView(
+      child: ListView.builder(
         padding: const EdgeInsets.only(top: 6),
-        children: [
-          for (final r in list)
-            _Line(
-              picture: _food(r.dish),
-              title: r.name,
-              about: '',
-              action: 'Cook',
-              onTap: busy || !_can(r) ? null : () => onCook(r),
-              extra: Padding(
-                padding: const EdgeInsets.only(top: 3),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 2,
-                  children: [
-                    for (final n in r.needs)
-                      _Needed(groceryById(n), life.pantry[n] ?? 0),
-                  ],
-                ),
+        itemCount: list.length,
+        itemBuilder: (context, i) {
+          final r = list[i];
+          return _Line(
+            picture: _food(r.dish),
+            title: r.name,
+            about: '',
+            action: 'Cook',
+            onTap: busy || !_can(r) ? null : () => onCook(r),
+            extra: Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 2,
+                children: [
+                  for (final n in r.needs)
+                    _Needed(groceryById(n), life.pantry[n] ?? 0),
+                ],
               ),
             ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -326,7 +414,18 @@ class _GroceryPanelState extends State<GroceryPanel> {
       child: ListView(
         padding: const EdgeInsets.only(top: 6),
         children: [
-          for (final g in groceries)
+          for (final (i, g) in groceries.indexed) ...[
+            if (i == 0 || groceries[i - 1].group != g.group)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 2),
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    g.group,
+                    style: _bold.copyWith(color: AppColors.accent),
+                  ),
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 2, 8, 2),
               child: Row(
@@ -373,6 +472,7 @@ class _GroceryPanelState extends State<GroceryPanel> {
                 ],
               ),
             ),
+          ],
         ],
       ),
     );
@@ -830,6 +930,54 @@ class ArcadePanel extends StatelessWidget {
             about: _solo(g),
             action: 'Play',
             onTap: () => onPlay('solo/${g.path}'),
+          ),
+      ],
+    ),
+  );
+}
+
+/// The board at the entrance of the fair: every ride, and the way to it.
+class RidesPanel extends StatelessWidget {
+  const RidesPanel({super.key, required this.onGo, required this.onClose});
+
+  /// Goes to the ride with this id.
+  final ValueChanged<String> onGo;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) => SidePanel(
+    title: 'Rides',
+    note: 'All of them are free tonight',
+    onClose: onClose,
+    child: ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 12, 12),
+      children: [
+        for (final MapEntry(key: id, value: r) in rides.entries)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(
+              children: [
+                Icon(usesOf[id]!.icon, color: AppColors.accent),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(r.name, style: _bold),
+                      Text(r.about, style: _muted),
+                    ],
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => onGo(id),
+                  child: Semantics(
+                    label: 'Go to ${r.name}',
+                    excludeSemantics: true,
+                    child: const Text('Go'),
+                  ),
+                ),
+              ],
+            ),
           ),
       ],
     ),

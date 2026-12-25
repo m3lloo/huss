@@ -32,6 +32,7 @@ class Scene extends StatelessWidget {
         tint: color ?? AppColors.accent,
         dark: AppPalette.current.dark,
         floor: floor,
+        sparkle: AppPalette.current.newYear,
       ),
       child: child,
     ),
@@ -44,9 +45,13 @@ class _ScenePainter extends CustomPainter {
     required this.tint,
     required this.dark,
     required this.floor,
+    this.sparkle = false,
   });
 
   final Color base, tint;
+
+  /// Gold in the air.
+  final bool sparkle;
   final bool dark;
   final double floor;
 
@@ -71,6 +76,31 @@ class _ScenePainter extends CustomPainter {
         Paint()..color = tint.withValues(alpha: dark ? 0.035 : 0.05),
       );
     }
+    if (sparkle) {
+      final gold = Paint();
+      for (var i = 0; i < 46; i++) {
+        double dice(int k) {
+          final x = math.sin(i * 91.7 + k * 47.3) * 43758.5453;
+          return x - x.floorToDouble();
+        }
+
+        final s = 1.6 + dice(3) * 3.2;
+        gold.color = Color.lerp(
+          tint,
+          Colors.white,
+          dice(4) * .5,
+        )!.withValues(alpha: .25 + .5 * dice(5));
+        canvas.drawRect(
+          Rect.fromLTWH(
+            dice(1) * size.width,
+            dice(2) * dice(6) * horizon,
+            s,
+            s,
+          ),
+          gold,
+        );
+      }
+    }
     canvas.restore();
     canvas.drawRect(
       Rect.fromLTRB(0, horizon, size.width, size.height),
@@ -87,5 +117,6 @@ class _ScenePainter extends CustomPainter {
       old.base != base ||
       old.tint != tint ||
       old.dark != dark ||
-      old.floor != floor;
+      old.floor != floor ||
+      old.sparkle != sparkle;
 }

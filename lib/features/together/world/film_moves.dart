@@ -37,7 +37,7 @@ part of 'films.dart';
 
   // The feet slow down as they arrive.
   final gone = Curves.easeInOutSine.transform((t / 1.45).clamp(0.0, 1.0));
-  final gap = .33 + .115 * see - .012 * squeeze * tight;
+  final gap = .39 + .06 * see - .008 * squeeze * tight;
   final apart = far + (gap - far) * gone;
   final step = far < .4
       ? 0.0
@@ -51,21 +51,23 @@ part of 'films.dart';
     // One hand strokes the back, then the other one's does.
     final pat = tight * _ease(.75, 1, math.sin(h * .8 + (first ? 0 : _pi)));
     final beat = pat * math.sin(h * 7);
-    final reach = first ? 1.04 : .66;
+    // One holds the other round the waist, who has both arms round a neck.
+    final reach = first ? .5 : 1.42;
     return Actor(
       config: k,
       pos: V3(mid.dx + dir.dx, 0, mid.dy + dir.dy),
       facing: face,
       swing: step,
-      arms: .42 * open * (1 - close),
-      reach: (.3 * open) * (1 - close) + (reach - .1 * see) * close,
-      wrap: (.95 + .05 * squeeze) * close - .2 * see,
+      arms: (first ? .08 : .2) * open * (1 - close),
+      // The arms are where they belong before the two are close.
+      reach: reach * _ease(.35, 1.0, t) - .06 * see * close,
+      wrap: first ? 0 : (.1 + .05 * squeeze) * close,
       leftArm: 1 - .05 * pat + .05 * (first ? beat : 0),
       rightArm: 1 - .05 * pat + .05 * (first ? 0 : beat),
       tilt: first ? rock : -rock,
-      lean: .02 * tight + .014 * squeeze * tight + .058 * see,
-      roll: .25 * tight + .03 * math.sin(h * .5 + seed) * see,
-      nod: .1 * tight + .15 * see,
+      lean: .006 * squeeze * tight + .03 * see,
+      roll: .2 * tight + .03 * math.sin(h * .5 + seed) * see,
+      nod: .04 * tight + .13 * see,
       // On tiptoe, or off the ground altogether.
       jump: first ? 0 : .05 * squeeze * tight + .5 * up,
       foot: first ? 0 : math.max(.9 * up, .7 * _hump(1.6, 4.2, h)),
@@ -153,7 +155,7 @@ _Touch _touchOf(
     hold: near * math.max(mine.tender * yours.tender, mine.hurt * yours.hurt),
     comfort: near * hurt * math.max(.0, 1 - mine.cold),
     // As far as the arms must go to meet half way.
-    reach: (math.asin(((far - .1) / 2 / .98).clamp(0.0, 1.0)) / 1.5).clamp(
+    reach: (math.asin(((far - .3) / 2 / .98).clamp(0.0, 1.0)) / 1.5).clamp(
       .3,
       1.0,
     ),

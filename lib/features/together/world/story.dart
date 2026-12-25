@@ -522,6 +522,353 @@ const cast = <String, Townsperson>{
     ],
     ['Mustard? Of course mustard.'],
   ),
+  'slide': Townsperson(
+    'Luna',
+    slideGirl,
+    [
+      [
+        Beat.say(
+          'Luna',
+          'Two on a raft, legs straight, and hold on to each other. That last one is not a rule. It is advice.',
+        ),
+        Beat.say(
+          'Luna',
+          'Do you want to know how long it is?',
+          answers: [
+            Answer('How long?', [
+              Beat.say(
+                'Luna',
+                'Long enough to stop screaming and start laughing.',
+              ),
+            ]),
+            Answer('Surprise me', [
+              Beat.say(
+                'Luna',
+                'Six colours, five bends. Now you know nothing.',
+              ),
+            ]),
+          ],
+        ),
+      ],
+      [
+        Beat.say(
+          'Luna',
+          'I paint one colour every spring. By the time I get to purple, the red needs me again.',
+        ),
+      ],
+    ],
+    [
+      'The belt takes you up. The rest you do yourselves.',
+      'Everybody says once. Nobody goes once.',
+    ],
+  ),
+  'comet': Townsperson(
+    'Dario',
+    cometGuard,
+    [
+      [
+        Beat.say(
+          'Dario',
+          'Welcome to the Comet! One loop, two hills, and no refunds on dignity.',
+        ),
+        Beat.say(
+          'Dario',
+          'Front row or back row?',
+          answers: [
+            Answer('Front row', [
+              Beat.say(
+                'Dario',
+                'Brave. You will see everything, and you will wish you had not.',
+              ),
+            ]),
+            Answer('Back row', [
+              Beat.say(
+                'Dario',
+                'Wise. It is faster at the back. Everybody thinks it is the front.',
+              ),
+            ]),
+          ],
+        ),
+      ],
+      [
+        Beat.say(
+          'Dario',
+          'I have ridden it four thousand times. I still hold my breath at the top.',
+        ),
+        Beat.say(
+          'Dario',
+          'Not because I am scared. You can see the sea from there, and I do not want to miss it.',
+        ),
+      ],
+      [
+        Beat.say(
+          'Dario',
+          'Two people held hands through the whole loop yesterday. Knuckles white as chalk.',
+        ),
+        Beat.say(
+          'Dario',
+          'I asked which of them was frightened. They both pointed at the other one.',
+        ),
+      ],
+    ],
+    [
+      'Hats off, please. We have a box of eleven already.',
+      'Keep your arms wherever you like. Just keep them.',
+    ],
+  ),
+  'striker': Townsperson(
+    'Big Otto',
+    strikerMan,
+    [
+      [
+        Beat.say(
+          'Big Otto',
+          'Step up, swing the hammer, ring the bell! It is not about being strong.',
+        ),
+        Beat.say(
+          'Big Otto',
+          'It is about the moment. Strong people miss the moment all day long.',
+        ),
+      ],
+      [
+        Beat.say(
+          'Big Otto',
+          'My mother rang that bell when she was seventy one. She had just heard a joke about my father.',
+        ),
+        Beat.say(
+          'Big Otto',
+          'So, who is the strong one of you two?',
+          answers: [
+            Answer('Me, clearly', [
+              Beat.say(
+                'Big Otto',
+                'Mm hm. That is what {you} will say as well.',
+              ),
+            ]),
+            Answer('{you}, no question', [
+              Beat.say('Big Otto', 'Good answer. That is a strong answer.'),
+            ]),
+          ],
+        ),
+      ],
+    ],
+    [
+      'The hammer is heavier than it looks. So is everything.',
+      'Aim for the bell, not for my foot.',
+    ],
+  ),
+  'ducks': Townsperson(
+    'Marisol',
+    duckLady,
+    [
+      [
+        Beat.say(
+          'Marisol',
+          'Every duck has a number under it. Not one of them will tell you what it is.',
+        ),
+        Beat.say('Marisol', 'Wait until one looks at you. That is your duck.'),
+      ],
+      [
+        Beat.say(
+          'Marisol',
+          'There were thirty ducks in spring. Now there are thirty one.',
+        ),
+        Beat.say(
+          'Marisol',
+          'I did not buy another duck. I have decided not to think about it.',
+        ),
+      ],
+    ],
+    [
+      'Gently. They have had a long day of going in circles.',
+      'The yellow one is the yellow one. You will know.',
+    ],
+  ),
+  'guide': Townsperson(
+    'Remy',
+    fairGuide,
+    [
+      [
+        Beat.say(
+          'Remy',
+          'First time at the big fair? Start with the carousel, finish with the wheel.',
+        ),
+        Beat.say('Remy', 'The other way round your stomach writes me letters.'),
+      ],
+      [
+        Beat.say(
+          'Remy',
+          'Stand at the board and you can go straight to any ride. I painted it myself.',
+        ),
+        Beat.say(
+          'Remy',
+          'What did you like best so far?',
+          answers: [
+            Answer('The loud ones', [
+              Beat.say(
+                'Remy',
+                'The Comet, then the drop tower. Eat afterwards. Please, afterwards.',
+              ),
+            ]),
+            Answer('The slow ones', [
+              Beat.say(
+                'Remy',
+                'The wheel at sunset. Do not say much. It does the talking.',
+              ),
+            ]),
+            Answer('The food', [
+              Beat.say(
+                'Remy',
+                'Then you have understood the fair better than most.',
+              ),
+            ]),
+          ],
+        ),
+      ],
+      [
+        Beat.say(
+          'Remy',
+          'When we close I walk round once and switch off the lamps, one by one.',
+        ),
+        Beat.say(
+          'Remy',
+          'The wheel is always last. I like to leave something up there for whoever is still awake.',
+        ),
+      ],
+    ],
+    [
+      'Lost? The wheel is north. The churros are where everybody is.',
+      'Nine rides. I counted them again this morning.',
+    ],
+  ),
+  'churros': Townsperson(
+    'Mateo',
+    churroMan,
+    [
+      [
+        Beat.say(
+          'Mateo',
+          'Churros, hot churros! They come in twos because I cut them in twos.',
+        ),
+        Beat.say(
+          'Mateo',
+          'My father sold them one by one. He was a lonely man until he bought better scissors.',
+        ),
+      ],
+      [
+        Beat.say(
+          'Mateo',
+          'Chocolate on the inside, sugar on the outside, and a little on your nose.',
+        ),
+        Beat.say(
+          'Mateo',
+          '{you} will not tell you about the nose. That is how you find out what somebody is made of.',
+        ),
+      ],
+    ],
+    [
+      'Blow first. BLOW first.',
+      'No, that is not too much sugar. That is the right word for it: sugar.',
+    ],
+  ),
+  'drinks': Townsperson(
+    'Suki',
+    juiceLady,
+    [
+      [
+        Beat.say(
+          'Suki',
+          'Lemonade, boba, melon soda, iced tea. All cold, all today.',
+        ),
+        Beat.say(
+          'Suki',
+          'Pearls or no pearls?',
+          answers: [
+            Answer('Pearls', [
+              Beat.say(
+                'Suki',
+                'Chew them. I had someone swallow them whole once and rattle all the way home.',
+              ),
+            ]),
+            Answer('No pearls', [
+              Beat.say('Suki', 'More for the next one. I respect that.'),
+            ]),
+          ],
+        ),
+      ],
+      [
+        Beat.say(
+          'Suki',
+          'A drink is only half empty when somebody else has a straw in it.',
+        ),
+        Beat.say('Suki', 'Then it is all gone, usually. But nobody minds.'),
+      ],
+    ],
+    [
+      'The pink one is not on the menu. It is simply pink.',
+      'Shake it before the pearls fall asleep.',
+    ],
+  ),
+  'griller': Townsperson(
+    'Hugo',
+    grillMan,
+    [
+      [
+        Beat.say(
+          'Hugo',
+          'Sausages, skewers, corn. The smoke is free, and so is the advice.',
+        ),
+        Beat.say(
+          'Hugo',
+          'The advice is: never argue hungry. Come here first, then argue.',
+        ),
+      ],
+      [
+        Beat.say(
+          'Hugo',
+          'You have to turn everything at the right moment. Not too early, not too late.',
+        ),
+        Beat.say(
+          'Hugo',
+          'People ask me how I know. I listen. It sounds happy when it is ready.',
+        ),
+      ],
+    ],
+    [
+      'Mind the sauce. It minds nobody.',
+      'That one has your name on it. Well. It has a stripe on it.',
+    ],
+  ),
+  'popcorn': Townsperson(
+    'Nena',
+    popcornLady,
+    [
+      [
+        Beat.say(
+          'Nena',
+          'Sweet on the left, salty on the right. Mixed is for people who trust each other.',
+        ),
+        Beat.say(
+          'Nena',
+          'Take the big bucket. Two hands always meet at the bottom of a big bucket.',
+        ),
+      ],
+      [
+        Beat.say(
+          'Nena',
+          'I count the ones that do not pop. Forty tonight. I give them a second chance.',
+        ),
+        Beat.say(
+          'Nena',
+          'Most of them take it, you know. They only needed longer.',
+        ),
+      ],
+    ],
+    [
+      'Listen. That is the best sound at the whole fair.',
+      'If you drop some, the ducks will hear about it.',
+    ],
+  ),
   'candy': Townsperson(
     'Lulu',
     ticketLady,
@@ -542,16 +889,6 @@ const cast = <String, Townsperson>{
     ],
     ['Careful, it sticks to noses.'],
   ),
-};
-
-/// Who is at a counter, by the thing they stand behind.
-const keeperOf = <String, String>{
-  'sushibar': 'chef',
-  'cafebar': 'barista',
-  'checkout': 'grocer',
-  'shopdesk': 'tailor',
-  'ticketbooth': 'tickets',
-  'catalog': 'sofas',
 };
 
 const welcome = <Beat>[
@@ -590,6 +927,30 @@ const welcome = <Beat>[
     '',
     'Walk with the stick or tap where you want to go. Tap things and people to use them. Have fun, you two.',
   ),
+];
+
+/// Coming home around New Year, once a year.
+List<Beat> newYearScene(int year, {required bool here}) => [
+  Beat(
+    title: 'Happy New Year! $year',
+    text: here
+        ? 'A whole new year, and nobody has walked in it yet.'
+        : 'The last days of a year. The street is full of lights already.',
+    from: const Shot(3.2, -.4, .3, .5, 15),
+    to: const Shot(7.6, .2, 0, .26, 7),
+    seconds: 5,
+  ),
+  Beat.say(
+    '',
+    here ? 'Happy New Year, {me} and {you}. May it be a good one.' : 'Look up when it gets dark, {you} and {me}. There are fireworks now and then.',
+  ),
+];
+
+/// What everybody in town says these days.
+const newYearTalk = [
+  'Happy New Year, you two!',
+  'Have you made a wish for the new year yet? Do not tell me. Tell {you}.',
+  'My plan for next year? The same as this one, but with better shoes.',
 ];
 
 /// Coming to a place for the first time.
@@ -675,12 +1036,76 @@ const arrivals = <String, List<Beat>>{
     Beat(
       title: 'Starlight Fair',
       text: 'It was only meant to stay a week. Then the wheel broke, and nobody minded.',
-      from: Shot(-8, -8, .6, .15, 24, y: 6),
-      to: Shot(-3, -3, -.1, .3, 20, y: 3.5),
+      from: Shot(-3, -14, .5, .1, 34, y: 9),
+      to: Shot(0, -10, -.1, .16, 28, y: 6),
       seconds: 6,
+    ),
+    Beat(
+      text: 'So it grew instead. The Comet has a loop now.',
+      from: Shot(-30, -16, .5, .16, 34, y: 7),
+      to: Shot(-34, -17, .1, .1, 30, y: 7),
+      seconds: 5,
     ),
   ],
 };
+
+/// What whoever brings the food says, and the thanks they get. `{n}` is the dish.
+const servedTalk = <String, List<List<Beat>>>{
+  'chef': [
+    [
+      Beat.say('Chef Hiromitsu', '{n}. Made with both hands.'),
+      Beat.say('me', 'Thank you, chef! It looks amazing.'),
+      Beat.say('Chef Hiromitsu', 'It looks better empty. Eat, eat!'),
+    ],
+    [
+      Beat.say('Chef Hiromitsu', '{n}, for my favourite table.'),
+      Beat.say('me', 'You came all the way over here yourself. Thank you!'),
+      Beat.say('Chef Hiromitsu', 'A dish should meet the people it is for.'),
+    ],
+    [
+      Beat.say('Chef Hiromitsu', 'Careful. {n}. I was still humming to it.'),
+      Beat.say('me', 'Thank you so much, chef.'),
+      Beat.say('Chef Hiromitsu', 'Itadakimasu. Now you say it.'),
+    ],
+    [
+      Beat.say('Chef Hiromitsu', '{n}! Yuki wanted to carry it. I won.'),
+      Beat.say('me', 'Thank you, chef. And thank Yuki!'),
+      Beat.say('Chef Hiromitsu', 'I will tell her. Tomorrow, maybe.'),
+    ],
+  ],
+  'barista': [
+    [
+      Beat.say('Miko', '{n}! Sit, sit, I have got it.'),
+      Beat.say('me', 'Thank you, Miko!'),
+      Beat.say('Miko', 'The nicest corner of it is on your side.'),
+    ],
+    [
+      Beat.say('Miko', 'One plate, {n}, and enough cutlery to be fair.'),
+      Beat.say('me', 'You are the best. Thank you!'),
+      Beat.say('Miko', 'I know. I put it on the board.'),
+    ],
+  ],
+  // Our own kitchen.
+  '': [
+    [
+      Beat.say('', '{n} is on the table. The whole house smells of it.'),
+      Beat.say('me', 'I made this. With my own hands!'),
+    ],
+    [Beat.say('', 'You put {n} down in the middle and light the candle.')],
+  ],
+};
+
+/// Whoever is cooked for says thank you too.
+const cookedTalk = <List<Beat>>[
+  [
+    Beat.say('you', 'You made this? For us?'),
+    Beat.say('me', 'Taste it before you thank me.'),
+  ],
+  [
+    Beat.say('you', 'Thank you. It smells like home in here.'),
+    Beat.say('me', 'That is because it is.'),
+  ],
+];
 
 /// What the two of you say over a meal. The first word is who: `me` or `you`.
 const mealTalk = <List<Beat>>[
@@ -703,25 +1128,169 @@ const mealTalk = <List<Beat>>[
     Beat.say('you', 'If we lived here, this would be our table.'),
     Beat.say('me', 'I am fairly sure we do live here.'),
   ],
+  [
+    Beat.say('me', 'You have a little something on your cheek.'),
+    Beat.say('you', 'I am saving it for later.'),
+  ],
+  [
+    Beat.say('you', 'I am so full I could roll home.'),
+    Beat.say('me', 'It is downhill. I checked.'),
+    Beat.say('you', 'Dessert first, though.'),
+  ],
+  [
+    Beat.say('me', 'Same time next week?'),
+    Beat.say('you', 'Same time tomorrow.'),
+  ],
+  [
+    Beat.say('you', 'You always give me the best piece.'),
+    Beat.say('me', 'You always notice.'),
+  ],
+  [
+    Beat.say('me', 'I would come here only for the way you say "mmm".'),
+    Beat.say('you', 'I do not say that.'),
+    Beat.say('me', 'You said it four times.'),
+  ],
 ];
 
 /// When one of you eats and the other is not there.
 const aloneTalk = <List<Beat>>[
   [Beat.say('me', 'Half of this is going home in a box for {you}.')],
   [Beat.say('me', '{you} would have ordered two of these.')],
+  [
+    Beat.say(
+      'me',
+      'Delicious. It would be better with {you} across the table.',
+    ),
+  ],
+  [Beat.say('me', 'I am telling {you} about this the second I get home.')],
 ];
 
-const wheelTalk = <List<Beat>>[
-  [
-    Beat.say('', 'Up over the stalls. The music gets smaller.'),
-    Beat.say('me', 'I can see our house from here.'),
-    Beat.say('', 'The wheel stops at the top, the way it always does.'),
+/// On the slow rides while they turn, after the wild ones when they are over.
+const rideTalk = <String, List<List<Beat>>>{
+  'wheelbase': [
+    [
+      Beat.say('', 'Up over the stalls. The music gets smaller.'),
+      Beat.say('me', 'I can see our house from here.'),
+      Beat.say('', 'The wheel stops at the top, the way it always does.'),
+    ],
+    [
+      Beat.say('', 'The town lights come on one street at a time.'),
+      Beat.say('me', 'One more lap.'),
+    ],
+    [
+      Beat.say('me', 'Everything is so small from up here.'),
+      Beat.say('', 'Except whoever is sitting next to you.'),
+    ],
   ],
-  [
-    Beat.say('', 'The town lights come on one street at a time.'),
-    Beat.say('me', 'One more lap.'),
+  'carousel': [
+    [
+      Beat.say('me', 'Mine is winning.'),
+      Beat.say('', 'They are all bolted to the same floor. Yours is winning.'),
+    ],
+    [
+      Beat.say(
+        '',
+        'Up and down, up and down. The painted horse seems pleased.',
+      ),
+      Beat.say('me', 'I am naming this one.'),
+    ],
   ],
-];
+  'teacups': [
+    [
+      Beat.say('me', 'Do not turn the wheel. Do NOT turn the wheel.'),
+      Beat.say('', 'Somebody turned the wheel.'),
+    ],
+    [
+      Beat.say('', 'The whole fair goes round. One face stays still.'),
+      Beat.say('me', 'If I look at you I do not get dizzy.'),
+    ],
+  ],
+  'bumpercars': [
+    [
+      Beat.say('me', 'That was an accident.'),
+      Beat.say('', 'It was the fourth accident in a row.'),
+    ],
+    [
+      Beat.say('', 'Sparks on the ceiling, rubber on rubber.'),
+      Beat.say('me', 'Remind me never to let anyone here park our car.'),
+    ],
+  ],
+  'coaster': [
+    [
+      Beat.say('me', 'My legs are jelly. Again?'),
+      Beat.say('', 'Your hair has an opinion about that.'),
+    ],
+    [
+      Beat.say('me', 'I was not screaming. I was singing.'),
+      Beat.say('', 'It was one very long note.'),
+    ],
+    [
+      Beat.say('', 'Upside down, for a moment, the whole town was the sky.'),
+      Beat.say('me', 'I kept my eyes open. Mostly.'),
+    ],
+  ],
+  'bigslide': [
+    [
+      Beat.say('me', 'Again. Right now. Before I can feel my face.'),
+      Beat.say('', 'Luna already holds the next raft.'),
+    ],
+    [
+      Beat.say(
+        '',
+        'Red, orange, yellow, green, blue, purple. And one long laugh.',
+      ),
+      Beat.say('me', 'I lost my voice somewhere around green.'),
+    ],
+    [
+      Beat.say('me', 'Every bend I slid right into you.'),
+      Beat.say('', 'Nobody complained.'),
+    ],
+  ],
+  'fireworks': [
+    [
+      Beat.say('', 'The smoke drifts off, and the stars come back.'),
+      Beat.say('me', 'Can we stay a little longer?'),
+    ],
+    [
+      Beat.say('', 'One spark took its time coming down.'),
+      Beat.say('me', 'I made a wish on that one. I am not telling.'),
+    ],
+    [
+      Beat.say('me', 'I think I watched you more than the sky.'),
+      Beat.say('', 'The sky did not mind.'),
+    ],
+  ],
+  'pirateship': [
+    [
+      Beat.say('me', 'My stomach is still up there.'),
+      Beat.say('', 'It will come down with the next swing.'),
+    ],
+    [
+      Beat.say('', 'No treasure. Only wind, and somebody laughing too loudly.'),
+      Beat.say('me', 'That was me. Arr.'),
+    ],
+  ],
+  'droptower': [
+    [
+      Beat.say('', 'Up there it was so quiet you could hear the whole town.'),
+      Beat.say('me', 'And then the whole town could hear me.'),
+    ],
+    [
+      Beat.say('me', 'Who thought of this? Who sat down and thought of this?'),
+      Beat.say('', 'And yet you are looking at the queue.'),
+    ],
+  ],
+  'flyingchairs': [
+    [
+      Beat.say('me', 'I could reach the trees with my feet.'),
+      Beat.say('', 'One shoe very nearly stayed up there.'),
+    ],
+    [
+      Beat.say('', 'Flying is mostly wind, and holding on to something.'),
+      Beat.say('me', 'Or to somebody.'),
+    ],
+  ],
+};
 
 const wishTalk = <String>[
   'Plop. The water keeps your wish and gives you back {n} coins from an old one.',

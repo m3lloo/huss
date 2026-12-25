@@ -350,14 +350,95 @@ const roomItems = <RoomItem>[
     Color(0xFFFF8FC8),
     RoomCategory.pets,
   ),
+  RoomItem(
+    'grandpiano',
+    'Grand piano',
+    Icons.piano_rounded,
+    85,
+    Color(0xFF2A2E38),
+    RoomCategory.cozy,
+  ),
+  RoomItem(
+    'hammock',
+    'Hammock',
+    Icons.beach_access_rounded,
+    40,
+    Color(0xFF5CE8C0),
+    RoomCategory.seats,
+  ),
+  RoomItem(
+    'chabudai',
+    'Tea table',
+    Icons.emoji_food_beverage_rounded,
+    22,
+    Color(0xFFB98A5E),
+    RoomCategory.tables,
+  ),
+  RoomItem(
+    'dancepad',
+    'Dance machine',
+    Icons.directions_run_rounded,
+    65,
+    Color(0xFFFF5CA8),
+    RoomCategory.cozy,
+  ),
+  RoomItem(
+    'giftstack',
+    'Presents',
+    Icons.redeem_rounded,
+    14,
+    Color(0xFFFF6B8B),
+    RoomCategory.cozy,
+  ),
+  RoomItem(
+    'globe',
+    'Globe',
+    Icons.public_rounded,
+    16,
+    Color(0xFF6CCBFF),
+    RoomCategory.cozy,
+  ),
+  RoomItem(
+    'newyearlights',
+    'The year in lights',
+    Icons.celebration_rounded,
+    30,
+    Color(0xFFFFD76E),
+    RoomCategory.cozy,
+  ),
+  RoomItem(
+    'heartframe',
+    'Heart picture',
+    Icons.favorite_rounded,
+    18,
+    Color(0xFFFF5C84),
+    RoomCategory.walls,
+  ),
+  RoomItem(
+    'neonheart',
+    'Neon heart',
+    Icons.electric_bolt_rounded,
+    34,
+    Color(0xFFFF5CA8),
+    RoomCategory.walls,
+  ),
+  RoomItem(
+    'records',
+    'Records',
+    Icons.album_rounded,
+    20,
+    Color(0xFFB69CFF),
+    RoomCategory.walls,
+  ),
+  RoomItem(
+    'bonsai',
+    'Bonsai',
+    Icons.park_rounded,
+    18,
+    Color(0xFF2F8F5B),
+    RoomCategory.plants,
+  ),
 ];
-
-RoomItem? roomItemById(String id) {
-  for (final i in roomItems) {
-    if (i.id == id) return i;
-  }
-  return null;
-}
 
 /// Where in [area] to put a newly placed piece so it does not stand on another:
 /// the spot (as 0..1 fractions of the room) with the most free floor around it.

@@ -341,16 +341,22 @@ class ActionTile extends StatelessWidget {
               size: 24,
             ),
             const SizedBox(height: 3),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textScaler: MediaQuery.textScalerOf(context)
-                  .clamp(maxScaleFactor: 1.2),
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 11.5,
-                color: filled ? AppColors.onAccent : AppColors.text,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textScaler: MediaQuery.textScalerOf(context)
+                      .clamp(maxScaleFactor: 1.2),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 11.5,
+                    color: filled ? AppColors.onAccent : AppColors.text,
+                  ),
+                ),
               ),
             ),
           ],

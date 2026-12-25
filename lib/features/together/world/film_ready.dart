@@ -3,6 +3,11 @@ part of 'films.dart';
 /// All that stands still in a shot, sorted for drawing.
 typedef _Built = ({
   SolidTree? tree,
+
+  /// The walls apart, when there are windows in them, with what is outside.
+  SolidTree? walls,
+  List<On> panes,
+  _View? view,
   List<Poly> far,
   List<_Glow> glows,
   List<Rect> shadows,
@@ -11,18 +16,55 @@ typedef _Built = ({
 _Built _buildShot(FilmShot s) {
   final around = _Around.of(s);
   final sight = _Sight(s);
+  final panes = [
+    for (final o in [...s.set, ...around.panes])
+      if (_holes.containsKey(o.id)) o,
+  ];
+  // Windows that only go by, brought by the scene itself.
+  final passing = [
+    for (final b
+        in s
+            .play(s.seconds / 2, AvatarConfig.defaults, AvatarConfig.defaults)
+            .bodies)
+      if (b is _Pane) b.at.id,
+  ];
+  final open = panes.isNotEmpty || passing.isNotEmpty;
+  final walls = [
+    for (final o in s.set)
+      if (open && o.id.endsWith('wall'))
+        for (final q in _stand(o))
+          if (sight.sees(q)) q,
+    if (open)
+      for (final q in around.walls)
+        if (sight.sees(q)) q,
+  ];
   return (
+    walls: walls.isEmpty ? null : SolidTree.build(walls),
+    panes: panes,
+    view: open
+        ? _View.of(s, around.place?.key, [
+            for (final o in panes) o.id,
+            ...passing,
+          ], panes.isEmpty)
+        : null,
     tree: SolidTree.build([
       for (final o in s.set)
-        for (final q in _stand(o))
+        if (!open || !o.id.endsWith('wall'))
+          for (final q in _stand(o))
+            if (sight.sees(q)) q,
+      if (!open)
+        for (final q in around.walls)
           if (sight.sees(q)) q,
       for (final q in around.near)
         if (sight.sees(q)) q,
     ]),
-    far: [
-      for (final q in around.far)
-        if (sight.sees(q)) q,
-    ],
+    far: () {
+      final away = s.road == null ? sight : _Sight(s, far: true);
+      return [
+        for (final q in around.far)
+          if (away.sees(q)) q,
+      ];
+    }(),
     glows: around.glows,
     shadows: around.shadows,
   );
@@ -31,14 +73,19 @@ _Built _buildShot(FilmShot s) {
 /// What the camera gets to see during a shot, with some room to spare. The rest
 /// need not be sorted and looked at sixty times a second.
 class _Sight {
-  _Sight(FilmShot s)
-    : _cams = [
-        for (var i = 0; i <= _n; i++)
-          s.camera(s.seconds * i / _n).at(const Size(3.2, 1)),
+  _Sight(FilmShot s, {bool far = false})
+    : _most = s.road == null || far ? 999 : _Road.seen,
+      _cams = [
+        // On a road they pass every spot of it: often enough to miss none.
+        for (var i = 0, n = s.road == null || far ? 28 : 110; i <= n; i++)
+          (far ? s.farCamera(s.seconds * i / n) : s.camera(s.seconds * i / n))
+              .at(const Size(3.2, 1)),
       ];
 
-  static const _n = 28;
   final List<SolidCamera> _cams;
+
+  /// Farther away there is nothing to see.
+  final double _most;
 
   bool sees(Poly q) {
     final p = q.pts;
@@ -47,10 +94,12 @@ class _Sight {
       // A camera moves less than this from one look to the next.
       if (q.n.dot(e) - q.d < -.7) continue;
       var left = true, right = true, over = true, under = true, back = true;
+      var gone = true;
       for (var i = 0; i < p.length; i += 3) {
         final v = V3(p[i] - e.x, p[i + 1] - e.y, p[i + 2] - e.z);
         final depth = v.dot(c.forward);
         if (depth > -.6) back = false;
+        if (depth < _most) gone = false;
         final x = v.dot(c.right) * c.focal, y = v.dot(c.up) * c.focal;
         final d = math.max(depth, 0) * 1.12 + .8;
         if (x > -c.center.dx * d) left = false;
@@ -58,7 +107,7 @@ class _Sight {
         if (y < c.center.dy * d) over = false;
         if (y > -(1 - c.center.dy) * d) under = false;
       }
-      if (!(left || right || over || under || back)) return true;
+      if (!(left || right || over || under || back || gone)) return true;
     }
     return false;
   }
@@ -80,6 +129,16 @@ class _Sight {
           ...?s._place?.moves?.call(1, s),
         ].fold(0, (n, b) => n + b.polys.length),
   );
+}
+
+/// Everything that stands still in a shot and can be seen from [eye], for the
+/// tests.
+@visibleForTesting
+List<Poly> solidsOf(FilmShot s, V3 eye) {
+  final out = <Poly>[];
+  SolidTree.visit(s._still.walls, eye, out.add);
+  SolidTree.visit(s._still.tree, eye, out.add);
+  return out;
 }
 
 /// How many of a shot's lines have a face to go with them, for the tests.

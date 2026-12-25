@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../room/room3d.dart' show Box, Furniture, Sign;
+import 'rides.dart' show wheelHub;
 
 // Everything that stands in the world and cannot be bought: kitchens, shops,
 // trees, whole buildings. Each is made of blocks in its own coordinates (feet
@@ -268,7 +269,15 @@ Furniture _poster(int back, int a, int b, String text) => Furniture(
 );
 
 /// Where the giant wheel turns, and how big it is.
-const wheelHub = 12.4, wheelReach = 11.0;
+
+final _swingFrame = [
+  for (final x in [-2.55, 2.55]) ...[
+    _m(x, -.6, .14, .14, 0, 3.4, 0xE0605A),
+    _m(x, .6, .14, .14, 0, 3.4, 0xE0605A),
+    _m(x, 0, .14, 1.34, 3.4, .14, 0xE0605A),
+  ],
+  _b(-2.45, 2.45, 3.42, 3.52, -.06, .06, 0xE0605A),
+];
 
 final Map<String, Furniture> worldModels = <String, Furniture>{
   // --- kitchen and dining ---------------------------------------------------
@@ -358,8 +367,8 @@ final Map<String, Furniture> worldModels = <String, Furniture>{
       _b(-1.9, 1.9, 1.05, 1.07, -.28, .28, 0xF6EFE4),
       for (final x in [-1.2, 0.0, 1.2])
         for (final z in [-.62, .62]) _m(x, z, .42, .42, 1.05, .04, 0xFFFFFF),
-      _m(0, 0, .3, .3, 1.07, .28, 0x6CA6C1),
-      _m(0, 0, .42, .42, 1.35, .3, 0xFF8FA8),
+      _m(1.6, 0, .24, .24, 1.07, .24, 0x6CA6C1),
+      _m(1.6, 0, .36, .36, 1.31, .26, 0xFF8FA8),
     ],
     radius: 2,
     height: 1.65,
@@ -1176,8 +1185,8 @@ final Map<String, Furniture> worldModels = <String, Furniture>{
       _m(0, 0, .14, .14, .06, .86, _dark),
       _m(0, 0, 1.5, 1.1, .92, .1, 0xF6EFE4),
       _m(0, 0, 1.1, 1.5, .92, .1, 0xF6EFE4),
-      _m(-.2, .1, .2, .2, 1.02, .24, 0xE5533D),
-      _m(.25, -.1, .36, .36, 1.02, .05, 0xFFFFFF),
+      _m(-.12, -.6, .13, .13, 1.02, .2, 0xE5533D),
+      _m(.12, -.6, .13, .13, 1.02, .14, 0xFFFFFF),
     ],
     radius: .8,
     height: 1.3,
@@ -1401,16 +1410,17 @@ final Map<String, Furniture> worldModels = <String, Furniture>{
   ),
   'chabudai': Furniture(
     [
-      _b(-1.2, 1.2, .5, .62, -.8, .8, 0x7A4326),
-      ..._legs(1.0, .65, .5, 0x5E321B, .09),
-      _m(-.6, .1, .4, .3, .62, .05, 0x23262E),
-      _m(-.6, .1, .26, .16, .67, .1, 0xFF8F5A),
-      _m(.6, .1, .44, .44, .62, .2, 0xE8E2D8),
-      _m(.6, .1, .36, .36, .82, .02, 0xD98A3D),
-      _m(0, -.4, .2, .2, .62, .26, 0x4F7F6B),
+      // High enough for the legs of whoever sits on the floor.
+      _b(-1.2, 1.2, .84, .95, -.8, .8, 0x7A4326),
+      _b(-1.1, 1.1, .76, .84, -.72, .72, 0x5E321B),
+      ..._legs(1.1, .7, .84, 0x5E321B, .09),
+      // Tea at the back: the middle is for what is ordered.
+      _m(0, -.6, .24, .22, .95, .22, 0x4F7F6B),
+      _m(0, -.6, .08, .08, 1.17, .05, 0x3A5E50),
+      for (final x in [-.42, .42]) _m(x, -.58, .15, .15, .95, .12, 0xE8E2D8),
     ],
     radius: 1.2,
-    height: .9,
+    height: 1.23,
   ),
   'zabuton': Furniture(
     [
@@ -1635,14 +1645,14 @@ final Map<String, Furniture> worldModels = <String, Furniture>{
   ),
   'parkbench': Furniture(
     [
-      _b(-1.1, 1.1, .6, .72, -.35, .35, 0xB9793F),
-      _b(-1.1, 1.1, .9, 1.45, -.45, -.36, 0xB9793F),
-      for (final x in [-.9, .9]) ...[
+      _b(-1.32, 1.32, .6, .72, -.35, .35, 0xB9793F),
+      _b(-1.32, 1.32, .9, 1.45, -.45, -.36, 0xB9793F),
+      for (final x in [-1.1, 1.1]) ...[
         _m(x, 0, .1, .6, 0, .6, _dark),
         _m(x, -.4, .1, .06, .6, .3, _dark),
       ],
     ],
-    radius: 1.1,
+    radius: 1.3,
     height: 1.45,
   ),
   'pond': Furniture(
@@ -1657,18 +1667,15 @@ final Map<String, Furniture> worldModels = <String, Furniture>{
     radius: 3.2,
     height: .1,
   ),
-  'swings': Furniture(
+  // Its seats move, see `Swings`.
+  'swings': Furniture(_swingFrame, radius: 2.6, height: 3.5),
+  'swingset': Furniture(
     [
-      for (final x in [-2.4, 2.4]) ...[
-        _m(x, -.6, .14, .14, 0, 3.4, 0xE0605A),
-        _m(x, .6, .14, .14, 0, 3.4, 0xE0605A),
-        _m(x, 0, .14, 1.34, 3.4, .14, 0xE0605A),
-      ],
-      _b(-2.3, 2.3, 3.42, 3.52, -.06, .06, 0xE0605A),
-      for (final x in [-1.08, 1.08]) ...[
-        _m(x, 0, 1.3, .42, .7, .08, 0x4B8FD8),
-        _m(x - .6, 0, .04, .04, .78, 2.64, _steel),
-        _m(x + .6, 0, .04, .04, .78, 2.64, _steel),
+      ..._swingFrame,
+      for (final x in [-1.18, 1.18]) ...[
+        _m(x, 0, 1.56, .42, .7, .08, 0x4B8FD8),
+        _m(x - .72, 0, .04, .04, .78, 2.64, _steel),
+        _m(x + .72, 0, .04, .04, .78, 2.64, _steel),
       ],
     ],
     radius: 2.45,
@@ -1887,11 +1894,11 @@ final Map<String, Furniture> worldModels = <String, Furniture>{
   ),
   'log': Furniture(
     [
-      _b(-1.1, 1.1, .1, .6, -.28, .28, 0x8A5A36),
-      _b(-1.14, -1.1, .16, .54, -.22, .22, 0xD9AE7A),
-      _b(1.1, 1.14, .16, .54, -.22, .22, 0xD9AE7A),
+      _b(-1.32, 1.32, .1, .6, -.28, .28, 0x8A5A36),
+      _b(-1.36, -1.32, .16, .54, -.22, .22, 0xD9AE7A),
+      _b(1.32, 1.36, .16, .54, -.22, .22, 0xD9AE7A),
     ],
-    radius: 1.1,
+    radius: 1.3,
     height: .6,
   ),
   'boat': Furniture(
@@ -1902,6 +1909,7 @@ final Map<String, Furniture> worldModels = <String, Furniture>{
       _b(1.8, 1.95, .2, .9, -.7, .7, 0xF6EFE4),
       _b(-1.8, 1.8, .1, .25, -.55, .55, _wood),
       _b(-.2, .2, .55, .65, -.55, .55, _wood),
+      _b(-1.4, -.95, .5, .6, -.55, .55, _wood),
       _m(.2, 0, .1, .1, .65, 3.0, _woodDark),
       _b(.3, 1.6, 1.2, 3.3, -.03, .03, _white),
     ],
@@ -2049,7 +2057,7 @@ final Map<String, Furniture> worldModels = <String, Furniture>{
         for (var i = 0; i < 12; i++)
           _m(
             s * (5.2 - i * .42),
-            -1.0,
+            -1.08,
             .6,
             .36,
             i * wheelHub / 12,
@@ -2057,36 +2065,16 @@ final Map<String, Furniture> worldModels = <String, Furniture>{
             i.isEven ? 0x5B6BE0 : 0x6F7EEC,
           ),
       for (final y in [3.1, 6.2])
-        _m(0, -1.0, (5.2 - y / wheelHub * 12 * .42) * 2, .2, y, .3, 0x4453C4),
-      _m(0, -1.0, 1.7, .5, wheelHub - .85, 1.7, 0xFFC857),
-      _m(0, -.76, 1.0, .1, wheelHub - .5, 1.0, 0xFFF3B0, glow: true),
+        _m(0, -1.08, (5.2 - y / wheelHub * 12 * .42) * 2, .2, y, .3, 0x4453C4),
+      _m(0, -1.08, 1.7, .5, wheelHub - .85, 1.7, 0xFFC857),
+      _m(0, -.8, 1.0, .06, wheelHub - .5, 1.0, 0xFFF3B0, glow: true),
       _b(-5.8, 5.8, 0, .2, -1.4, 1.5, 0x3A2F6B),
       for (var i = 0; i < 11; i++)
         _m(-5.5 + i * 1.1, 1.52, .22, .08, .05, .12, 0xFFE27A, glow: true),
     ],
+    loose: true,
     radius: 5.8,
     height: 26,
-  ),
-  'carousel': Furniture(
-    [
-      _m(0, 0, 4.6, 4.6, 0, .3, 0xFFC857),
-      _m(0, 0, 1.0, 1.0, .3, 3.1, 0xFFFFFF),
-      _m(0, 0, 4.8, 4.8, 3.4, .35, 0xFF6B8B),
-      _m(0, 0, 3.4, 3.4, 3.75, .5, 0xFFFFFF),
-      _m(0, 0, 1.8, 1.8, 4.25, .5, 0xFF6B8B),
-      for (final (x, z, c) in const [
-        (1.6, 0.0, 0xFFFFFF),
-        (-1.6, 0.0, 0xC9A6F0),
-        (0.0, 1.6, 0x9ED2F0),
-        (0.0, -1.6, 0xFFD9A0),
-      ]) ...[
-        _m(x, z, .08, .08, .3, 3.1, 0xE8C45A),
-        _m(x, z, .9, .4, 1.0, .5, c),
-        _m(x + .45, z, .3, .3, 1.4, .55, c),
-      ],
-    ],
-    radius: 2.4,
-    height: 4.7,
   ),
   'balloonstall': Furniture(
     [
@@ -2189,4 +2177,18 @@ const signFont = <String, List<String>>{
   'V': ['1001', '1001', '1001', '0110', '0110'],
   'W': ['10001', '10001', '10101', '11011', '10001'],
   'Y': ['101', '101', '010', '010', '010'],
+  'J': ['001', '001', '001', '101', '010'],
+  'Q': ['0110', '1001', '1001', '1011', '0111'],
+  'X': ['101', '101', '010', '101', '101'],
+  'Z': ['111', '001', '010', '100', '111'],
+  '0': ['0110', '1001', '1001', '1001', '0110'],
+  '1': ['01', '11', '01', '01', '01'],
+  '2': ['1110', '0001', '0110', '1000', '1111'],
+  '3': ['1110', '0001', '0110', '0001', '1110'],
+  '4': ['1001', '1001', '1111', '0001', '0001'],
+  '5': ['1111', '1000', '1110', '0001', '1110'],
+  '6': ['0110', '1000', '1110', '1001', '0110'],
+  '7': ['1111', '0001', '0010', '0100', '0100'],
+  '8': ['0110', '1001', '0110', '1001', '0110'],
+  '9': ['0110', '1001', '0111', '0001', '0110'],
 };

@@ -7,6 +7,8 @@ import '../../../core/widgets/blocky_character.dart';
 import '../../../core/widgets/mood.dart';
 import '../../../domain/models/avatar_config.dart';
 import '../world/decor.dart' show decorModels;
+import '../world/fair.dart';
+import '../world/new_year_models.dart' show newYearModel;
 import '../world/props.dart' show worldModels;
 import 'furniture_extra.dart';
 
@@ -32,6 +34,49 @@ class Box {
   final bool glow;
 }
 
+/// A block that is not one: round, bent, or cut to a shape. Its sides are the
+/// room it takes.
+class Shaped extends Box {
+  const Shaped(
+    super.x0,
+    super.x1,
+    super.y0,
+    super.y1,
+    super.z0,
+    super.z1,
+    super.color,
+    this.faces, {
+    this.halves,
+  });
+
+  final List<Poly> Function(V3 Function(V3) put) faces;
+
+  /// The same, cut in two.
+  final (Box, Box) Function()? halves;
+}
+
+/// The faces of [b], every corner passed through [place].
+void addBlock(
+  List<Poly> out,
+  Box b, {
+  V3 Function(V3)? place,
+  bool bottom = true,
+}) {
+  if (b is Shaped) {
+    out.addAll(b.faces(place ?? (p) => p));
+    return;
+  }
+  addBox(
+    out,
+    V3(b.x0, b.y0, b.z0),
+    V3(b.x1, b.y1, b.z1),
+    b.color,
+    finish: b.glow ? Finish.glow : Finish.lit,
+    place: place,
+    bottom: bottom,
+  );
+}
+
 /// Block letters on the front of something, [size] tall, centred on [x].
 class Sign {
   const Sign(this.text, this.x, this.y, this.z, this.size, this.color);
@@ -49,7 +94,15 @@ class Furniture {
     this.flat = false,
     this.radius = 0.8,
     this.height = 1.5,
+    this.shape,
+    this.loose = false,
   });
+
+  /// Other things move between its parts.
+  final bool loose;
+
+  /// More of it than boxes can show, moved by `place`. Nobody bumps into that.
+  final List<Poly> Function(V3 Function(V3) place)? shape;
 
   final List<Box> boxes;
   final List<Sign> signs;
@@ -70,8 +123,10 @@ Color _c(int v) => Color(0xFF000000 | v);
 Furniture furnitureFor(String id) =>
     _furniture[id] ??
     extraFurniture[id] ??
+    fairModels[id] ??
     worldModels[id] ??
     decorModels[id] ??
+    newYearModel(id) ??
     _furniture['plant']!;
 
 final _furniture = <String, Furniture>{
@@ -160,12 +215,12 @@ final _furniture = <String, Furniture>{
   ),
   'sofa': Furniture(
     [
-      Box(-1.35, 1.35, .12, .45, -.6, .6, _c(0xE0608F)),
-      Box(-1.35, 1.35, .45, 1.35, -.6, -.3, _c(0xE0608F)),
-      Box(-1.35, -1.05, .45, .95, -.3, .6, _c(0xC94B7B)),
-      Box(1.05, 1.35, .45, .95, -.3, .6, _c(0xC94B7B)),
-      Box(-1.05, -.02, .45, .72, -.3, .6, _c(0xFF86AE)),
-      Box(.02, 1.05, .45, .72, -.3, .6, _c(0xFF86AE)),
+      Box(-1.45, 1.45, .12, .45, -.6, .6, _c(0xE0608F)),
+      Box(-1.45, 1.45, .45, 1.35, -.6, -.3, _c(0xE0608F)),
+      Box(-1.45, -1.26, .45, .95, -.3, .6, _c(0xC94B7B)),
+      Box(1.26, 1.45, .45, .95, -.3, .6, _c(0xC94B7B)),
+      Box(-1.26, -.02, .45, .72, -.3, .6, _c(0xFF86AE)),
+      Box(.02, 1.26, .45, .72, -.3, .6, _c(0xFF86AE)),
       Box(-.95, -.35, .72, 1.25, -.3, -.12, _c(0xFF9DBF)),
       Box(.35, .95, .72, 1.25, -.3, -.12, _c(0xFF9DBF)),
       Box(-1.2, -1.0, 0, .12, -.45, -.25, _c(0x6B3A2A)),
@@ -411,6 +466,12 @@ class Actor {
     this.wrap = 0,
     this.tuckLeft = 0,
     this.tuckRight = 0,
+    this.holdLeft = 0,
+    this.holdRight = 0,
+    this.handLeft,
+    this.handRight,
+    this.grip = 0,
+    this.spread = 0,
     this.sit = 0,
     this.knee = 0,
     this.foot = 0,
@@ -423,7 +484,16 @@ class Actor {
     this.mood,
     this.clock = 0,
     this.busy = 0,
+    this.stage,
+    this.size = 1,
   });
+
+  /// 1 for a grown-up; a child is smaller.
+  final double size;
+
+  /// What they are on moves them: from upright at the origin to where they
+  /// really are, even upside down.
+  final V3 Function(V3)? stage;
 
   /// What the face shows instead of the one it was given, and the time that
   /// moves its tears.
@@ -442,6 +512,17 @@ class Actor {
 
   /// Each arm folded in front, to make room for somebody beside it (0..1).
   final double tuckLeft, tuckRight;
+
+  /// Each hand holding something: 1 before the chest, 2 at the mouth.
+  final double holdLeft, holdRight;
+
+  /// Where each palm goes, as seen from this person: to the side, up from the
+  /// feet and forward, in room units. [grip] is how far it is on its way.
+  final V3? handLeft, handRight;
+  final double grip;
+
+  /// How far the legs are apart (radians).
+  final double spread;
 
   /// The head on its neck: tipped, nodded, turned (radians).
   final double roll, nod, turn;
@@ -484,6 +565,12 @@ class Actor {
     double? wrap,
     double? tuckLeft,
     double? tuckRight,
+    double? holdLeft,
+    double? holdRight,
+    V3? handLeft,
+    V3? handRight,
+    double? grip,
+    double? spread,
     double? sit,
     double? knee,
     double? foot,
@@ -496,6 +583,8 @@ class Actor {
     Mood? mood,
     double? clock,
     double? busy,
+    V3 Function(V3)? stage,
+    double? size,
   }) => Actor(
     config: config ?? this.config,
     pos: pos ?? this.pos,
@@ -513,6 +602,12 @@ class Actor {
     wrap: wrap ?? this.wrap,
     tuckLeft: tuckLeft ?? this.tuckLeft,
     tuckRight: tuckRight ?? this.tuckRight,
+    holdLeft: holdLeft ?? this.holdLeft,
+    holdRight: holdRight ?? this.holdRight,
+    handLeft: handLeft ?? this.handLeft,
+    handRight: handRight ?? this.handRight,
+    grip: grip ?? this.grip,
+    spread: spread ?? this.spread,
     sit: sit ?? this.sit,
     knee: knee ?? this.knee,
     foot: foot ?? this.foot,
@@ -525,49 +620,88 @@ class Actor {
     mood: mood ?? this.mood,
     clock: clock ?? this.clock,
     busy: busy ?? this.busy,
+    stage: stage ?? this.stage,
+    size: size ?? this.size,
   );
 
-  /// This person's faces in the room, already in their pose.
-  List<Poly> faces(V3? eye) {
+  /// Where a point of the figure is in the room.
+  V3 Function(V3) get place {
     final cf = math.cos(facing), sf = math.sin(facing);
     final ct = math.cos(tilt), st = math.sin(tilt);
     final cl = math.cos(lean), sl = math.sin(lean);
     final lift = jump * 0.55 - sit * 1.55;
-    return BlockyCharacterPainter(
-      config: config,
-      arms: arms,
-      mouth: mouth,
-      swing: swing,
-      armsForward: reach,
-      leftArm: leftArm,
-      rightArm: rightArm,
-      bend: bend,
-      wrap: wrap,
-      tuckLeft: tuckLeft,
-      tuckRight: tuckRight,
-      sit: sit,
-      knee: knee,
-      footPop: foot,
-      roll: roll,
-      nod: nod,
-      turn: turn,
-      blink: asleep ? 1 : blink,
-      look: look,
-      mood: mood,
-      clock: clock,
-    ).faces(
-      eye: eye,
-      place: (p) {
-        final x = p.x * ct - p.y * st, y0 = p.x * st + p.y * ct;
-        final y = y0 * cl - p.z * sl, z = y0 * sl + p.z * cl;
-        return V3(
-          pos.x + (x * cf + z * sf) * scale,
-          pos.y + (y + lift) * scale,
-          pos.z + (-x * sf + z * cf) * scale,
-        );
-      },
-    );
+    final on = stage, scale = Actor.scale * size;
+    return (p) {
+      final x = p.x * ct - p.y * st, y0 = p.x * st + p.y * ct;
+      final y = y0 * cl - p.z * sl, z = y0 * sl + p.z * cl;
+      if (on != null) return on(V3(x * scale, (y + lift) * scale, z * scale));
+      return V3(
+        pos.x + (x * cf + z * sf) * scale,
+        pos.y + (y + lift) * scale,
+        pos.z + (-x * sf + z * cf) * scale,
+      );
+    };
   }
+
+  BlockyCharacterPainter get _figure => BlockyCharacterPainter(
+    config: config,
+    arms: arms,
+    mouth: mouth,
+    swing: swing,
+    armsForward: reach,
+    leftArm: leftArm,
+    rightArm: rightArm,
+    bend: bend,
+    wrap: wrap,
+    tuckLeft: tuckLeft,
+    tuckRight: tuckRight,
+    holdLeft: holdLeft,
+    holdRight: holdRight,
+    handLeft: handLeft == null ? null : handLeft! * (1 / Actor.scale),
+    handRight: handRight == null ? null : handRight! * (1 / Actor.scale),
+    grip: grip,
+    spread: spread,
+    sit: sit,
+    knee: knee,
+    footPop: foot,
+    roll: roll,
+    nod: nod,
+    turn: turn,
+    blink: asleep ? 1 : blink,
+    look: look,
+    mood: mood,
+    clock: clock,
+  );
+
+  /// As close as two people sit or stand side by side, from the middle of one
+  /// to the middle of the other: with their shoulders against each other.
+  static const beside = 2 * BlockyCharacterPainter.narrow * scale;
+
+  /// How far [c] folds in the arm next to somebody who is [away] to that side:
+  /// just as much as there is room for. [raised] is how much more an arm takes
+  /// that goes up.
+  static double fold(
+    AvatarConfig c,
+    double away, {
+    double size = 1,
+    double raised = 0,
+  }) {
+    final out = BlockyCharacterPainter.breadth(c) * scale * size + raised;
+    final least = beside / 2 * size;
+    return out <= least
+        ? 0
+        : ((out + .01 - away / 2) / (out - least)).clamp(0.0, 1.0);
+  }
+
+  /// The palm of a hand, in the room.
+  V3 palm({required bool left}) => place(_figure.palm(left: left));
+
+  /// The blocks this person is made of, where they are in the room.
+  List<({String limb, double side, List<V3> at})> get blocks =>
+      _figure.blocks(place: place);
+
+  /// This person's faces in the room, already in their pose.
+  List<Poly> faces(V3? eye) => _figure.faces(eye: eye, place: place);
 }
 
 /// A little floating symbol: a heart, a star or a note.
@@ -585,9 +719,18 @@ const sunlight = V3(-0.45, 0.8, 0.5);
 
 /// One piece of furniture on its own, for the shop.
 class FurniturePainter extends CustomPainter {
-  const FurniturePainter(this.model);
+  const FurniturePainter(this.model, {this.near = false, this.tree});
 
   final Furniture model;
+
+  /// From close by, so that it fills the picture: for food.
+  final bool near;
+
+  /// The order of its faces, if somebody knows it already.
+  final SolidTree Function()? tree;
+
+  /// The same for everything else, worked out once.
+  static final _trees = Expando<SolidTree>();
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -603,21 +746,19 @@ class FurniturePainter extends CustomPainter {
     final cam = RoomCamera(
       yaw: 0.6,
       pitch: 0.38,
-      dist: span * 1.75 + 1.2,
+      dist: near ? span * 1.3 + .34 : span * 1.75 + 1.2,
       target: V3(0, (low + high) / 2, 0),
     ).at(size);
     final batch = SolidBatch(cam, light: sunlight, groundShade: 0);
-    final faces = <Poly>[];
-    for (final b in model.boxes) {
-      addBox(
-        faces,
-        V3(b.x0, b.y0, b.z0),
-        V3(b.x1, b.y1, b.z1),
-        b.color,
-        finish: b.glow ? Finish.glow : Finish.lit,
-      );
+    var tree = this.tree?.call() ?? _trees[model];
+    if (tree == null) {
+      final faces = <Poly>[];
+      for (final b in model.boxes) {
+        addBlock(faces, b);
+      }
+      _trees[model] = tree = SolidTree.build(faces);
     }
-    SolidTree.visit(SolidTree.build(faces), cam.eye, batch.add);
+    SolidTree.visit(tree, cam.eye, batch.add);
     batch.flush(canvas);
   }
 
@@ -686,15 +827,23 @@ void paintSleep(
                   -math.cos(a.facing) * 2.2,
                 )
               : V3(0.35 + life * 0.35, 2.6 + life * 0.9, 0));
-      final size = cam.focal / math.max(1, cam.depthOf(p)) * 0.24;
+      final size = cam.focal / math.max(1, cam.depthOf(p)) * 0.34;
       final tp = TextPainter(
         text: TextSpan(
-          text: 'z',
+          text: i == 0 ? 'Z' : 'z',
           style: TextStyle(
             fontFamily: 'Bricolage',
-            color: (dark ? Colors.white : const Color(0xFF4A3B63)).withValues(
-              alpha: math.sin(life * math.pi) * 0.9,
+            // White with an edge: it shows on any wall.
+            color: Colors.white.withValues(
+              alpha: math.sin(life * math.pi) * 0.95,
             ),
+            shadows: [
+              Shadow(
+                color: const Color(0xFF4A3B63)
+                    .withValues(alpha: math.sin(life * math.pi)),
+                blurRadius: size * .12,
+              ),
+            ],
             fontWeight: FontWeight.w800,
             fontSize: size * (0.8 + life * 0.6),
           ),

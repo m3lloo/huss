@@ -2,6 +2,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:huss/core/graphics/solid.dart';
 import 'package:huss/core/graphics/solid.dart' show V3;
 import 'package:huss/core/utils/shared_clock.dart';
 import 'package:huss/domain/models/space.dart';
@@ -72,7 +73,7 @@ void main() {
     final (h, s) = await both(tester, 'fair');
     final (wheel, use) = find1(s, 'wheelbase');
     s.useForTest(wheel, use);
-    await wait(tester, .2);
+    await wait(tester, 1);
     final seat = s.me.busy!.seat;
     // They had not heard of me when they chose.
     await h.bobbyIn('fair', at: wheel.floor, doing: '${wheel.key}|$seat');
@@ -81,7 +82,9 @@ void main() {
     expect(s.me.busy!.seat, seat ^ 1);
     expect(h.space.live['pos']!.data, contains('|${seat ^ 1}'));
     final [me, you] = worldOf(tester).actors.take(2).toList();
-    expect((me.pos - you.pos).length, closeTo(1.12, .05));
+    // They ride side by side, not in each other.
+    expect(me.stage, isNotNull);
+    expect((me.pos - you.pos).length, closeTo(2.36, .05));
     // The talk up there begins after a while.
     await wait(tester, 3);
     expect(tester.takeException(), isNull);
@@ -386,6 +389,8 @@ void main() {
 
   testWidgets('leaving during a hug leaves the hug behind', (tester) async {
     final (_, s) = await both(tester, 'home', at: const Offset(6.4, -5));
+    await tester.tap(find.bySemanticsLabel('Together'));
+    await wait(tester, .6);
     await tester.tap(find.bySemanticsLabel('Hug'));
     await wait(tester, 4);
     await s.travelTo(tester, 'beach');
@@ -408,6 +413,57 @@ void main() {
     await h.space.setLive('', 'where', h.space.live['where']!.data);
     await wait(tester, .5);
     expect(s.you.since, since);
+  });
+
+  testWidgets('the swings stay whole and carry whoever is on them', (
+    tester,
+  ) async {
+    final (h, s) = await both(tester, 'town');
+    final (swings, use) = find1(s, 'swings');
+    s.useForTest(swings, use);
+    await wait(tester, 6);
+
+    /// How far I am from the nearest of the two seats, and where I am.
+    (double, V3) mine() {
+      final w = worldOf(tester), at = w.actors.first.pos;
+      final far = w.bodies
+          .where((b) => b.x1 - b.x0 < 2.4 && b.z1 - b.z0 < 4)
+          .map(
+            (b) => math.max(
+              math.max(b.x0 - at.x, at.x - b.x1),
+              math.max(b.z0 - at.z, at.z - b.z1),
+            ),
+          )
+          .reduce(math.min);
+      return (far, at);
+    }
+
+    final path = <V3>[];
+    for (var i = 0; i < 12; i++) {
+      SharedClock.skew += const Duration(milliseconds: 270);
+      await wait(tester, .1);
+      final (far, at) = mine();
+      expect(far, lessThan(.1));
+      expect(swings.seen, 1);
+      path.add(at);
+    }
+    // Well over a metre from front to back.
+    final z = path.map((p) => p.z);
+    expect(z.reduce(math.max) - z.reduce(math.min), greaterThan(1.2));
+    await tester.tap(find.text('Get up'));
+    await wait(tester, 1);
+
+    // I stand behind a post, so it is between me and the camera. With my
+    // partner on one they still do not fade.
+    s.me.pos = swings.floor + const Offset(-2.5, -1.4);
+    await wait(tester, 3);
+    expect(swings.between(s.camera.eye, s.me.pos), isTrue);
+    expect(swings.seen, lessThan(.1));
+    await h.bobbyIn('town', at: swings.floor, doing: '${swings.key}|0');
+    await wait(tester, 1.5);
+    expect(s.you.busy, isNotNull);
+    expect(swings.seen, 1);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('without a seat they are where they say they are', (
@@ -463,9 +519,16 @@ void main() {
     await wait(tester, .5);
     expect(canStart(tester), isTrue);
     await tester.tap(find.textContaining('Start,'));
-    await wait(tester, 5);
-    await shot(tester, 'w_solo_posing');
-    await wait(tester, 9);
+    await pass(tester, .5);
+    for (final n in [1, 2, 3, 4]) {
+      expect(find.text('Photo $n of 4'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Surprise'));
+      await pass(tester, .3);
+      if (n == 2) await shot(tester, 'w_solo_posing');
+      await tester.tap(find.text('Take photo $n'));
+      await pass(tester, 4.6);
+    }
+    await pass(tester, 1);
     expect(find.text('Look at you!'), findsOneWidget);
     await shot(tester, 'w_solo_strip');
     final card = lifeOf(h).gallery.single;
@@ -501,14 +564,32 @@ void main() {
     final (booth, use) = find1(s, 'photobooth');
     s.useForTest(booth, use);
     await wait(tester, .5);
-    await tester.ensureVisible(find.bySemanticsLabel('Sweethearts curtain'));
+    // Farther on in the row.
+    final curtain = find.bySemanticsLabel('Sweethearts curtain');
+    for (var i = 0; i < 12 && curtain.evaluate().isEmpty; i++) {
+      await tester.drag(
+        find.bySemanticsLabel(RegExp(r' curtain$')).last,
+        const Offset(-160, 0),
+      );
+      await wait(tester, .3);
+    }
+    await tester.ensureVisible(curtain);
     await wait(tester, .3);
-    await tester.tap(find.bySemanticsLabel('Sweethearts curtain'));
+    await tester.tap(curtain);
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel('Paper'));
     await tester.pump();
     await tester.tap(find.bySemanticsLabel('Film roll paper'));
     await tester.pump();
     await tester.tap(find.textContaining('Start,'));
-    await wait(tester, 14);
+    await pass(tester, .5);
+    for (final n in [1, 2, 3, 4]) {
+      await tester.tap(find.bySemanticsLabel('Surprise'));
+      await pass(tester, .3);
+      await tester.tap(find.text('Take photo $n'));
+      await pass(tester, 4.6);
+    }
+    await pass(tester, 1);
     expect(find.text('Look at you two!'), findsOneWidget);
     expect(tester.takeException(), isNull);
     final card = WorldLife.decode(h.space.live['life']!.data).gallery.single;
@@ -526,11 +607,11 @@ void main() {
     );
     await wait(tester, 1);
     await tester.scrollUntilVisible(
-      find.text('One from the photobooth'),
+      find.text('One picture of you two'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.text('One from the photobooth'));
+    await tester.tap(find.text('One picture of you two'));
     await wait(tester, 1);
     expect(find.byType(StripView), findsOneWidget);
     await tester.tap(find.byType(StripView));

@@ -35,6 +35,7 @@ class CinemaView extends StatefulWidget {
     required this.onReady,
     required this.onGo,
     required this.onHold,
+    required this.onSkip,
     required this.onEnd,
     required this.onLeave,
   });
@@ -64,6 +65,9 @@ class CinemaView extends StatefulWidget {
 
   /// The other one is gone: stops at so many milliseconds, on both phones.
   final ValueChanged<int> onHold;
+
+  /// Another chapter was chosen: goes to so many milliseconds, on both phones.
+  final ValueChanged<int> onSkip;
   final VoidCallback onEnd, onLeave;
 
   /// How long the other one may be out of sight (a slow connection) before the
@@ -81,7 +85,7 @@ class _CinemaViewState extends State<CinemaView>
   final _sound = FilmSound();
   late final _ready = FilmReady(widget.film);
   Timer? _follow, _hide;
-  bool _bar = true, _ended = false;
+  bool _bar = true, _ended = false, _list = false;
 
   /// Not moving, and what is left of the countdown in seconds.
   late bool _waits = _still;
@@ -208,6 +212,12 @@ class _CinemaViewState extends State<CinemaView>
     });
   }
 
+  void _skip(FilmChapter c) {
+    HapticFeedback.selectionClick();
+    setState(() => _list = false);
+    widget.onSkip((c.at * 1000).round());
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
     if (s == AppLifecycleState.paused && _heard) _sound.pause(true);
@@ -330,6 +340,12 @@ class _CinemaViewState extends State<CinemaView>
                           ),
                         ),
                       ),
+                      RoundButton(
+                        icon: Icons.format_list_numbered_rounded,
+                        label: 'Chapters',
+                        onTap: () => setState(() => _list = true),
+                      ),
+                      const SizedBox(width: 8),
                       ValueListenableBuilder<bool>(
                         valueListenable: BackgroundMusic.instance.muted,
                         builder: (context, off, _) => RoundButton(
@@ -346,7 +362,190 @@ class _CinemaViewState extends State<CinemaView>
               ),
             ),
           ),
+          if (_list)
+            ValueListenableBuilder<double>(
+              valueListenable: _time,
+              builder: (context, t, _) => _Chapters(
+                film: widget.film,
+                now: widget.film.chapterAt(t),
+                together: widget.ticket.start != 0 || _here
+                    ? widget.them.name
+                    : null,
+                onPick: _skip,
+                onClose: () => setState(() => _list = false),
+              ),
+            ),
         ],
+      ),
+    );
+  }
+}
+
+/// The chapters of a film, to go back to or on to.
+class _Chapters extends StatefulWidget {
+  const _Chapters({
+    required this.film,
+    required this.now,
+    required this.together,
+    required this.onPick,
+    required this.onClose,
+  });
+
+  final Film film;
+
+  /// The chapter that is playing.
+  final int now;
+
+  /// Who comes along to the chapter that is chosen.
+  final String? together;
+  final ValueChanged<FilmChapter> onPick;
+  final VoidCallback onClose;
+
+  @override
+  State<_Chapters> createState() => _ChaptersState();
+}
+
+class _ChaptersState extends State<_Chapters> {
+  static const _high = 56.0;
+
+  /// The one that is playing is in view, with the one before it.
+  late final _scroll = ScrollController(
+    initialScrollOffset: math.max(0, widget.now - 1) * _high,
+  );
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final all = widget.film.chapters;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Semantics(
+          label: 'Close the chapters',
+          button: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onClose,
+            child: const ColoredBox(color: Color(0x73000000)),
+          ),
+        ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: Material(
+              color: const Color(0xF21B1726),
+              child: SafeArea(
+                left: false,
+                minimum: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Chapters',
+                            style: displayStyle(26, color: Colors.white),
+                          ),
+                        ),
+                        RoundButton(
+                          icon: Icons.close_rounded,
+                          label: 'Close',
+                          onTap: widget.onClose,
+                        ),
+                      ],
+                    ),
+                    Text(
+                      widget.together == null
+                          ? 'Choose where the movie begins.'
+                          : '${widget.together} goes there with you.',
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: ListView.builder(
+                        controller: _scroll,
+                        padding: EdgeInsets.zero,
+                        itemExtent: _high,
+                        itemCount: all.length,
+                        itemBuilder: (context, i) => _row(all[i], i),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _row(FilmChapter c, int i) {
+    final on = i == widget.now;
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        selected: on,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => widget.onPick(c),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 17,
+                  backgroundColor: on ? widget.film.poster : Colors.white12,
+                  child: on
+                      ? const Icon(
+                          Icons.play_arrow_rounded,
+                          color: Colors.white,
+                          size: 20,
+                        )
+                      : Text(
+                          '${i + 1}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                          ),
+                        ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    c.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: on ? FontWeight.w800 : FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  filmTime(c.at),
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -395,11 +594,22 @@ class _StageState extends State<_Stage> {
   (String, String) get _words {
     final name = widget.them.name, t = widget.ticket;
     final begun = t.held != null || widget.lost;
-    final stood = 'The movie is paused at ${filmTime(widget.at)}.';
+    final all = widget.film.chapters;
+    final part = all.isEmpty ? null : all[widget.film.chapterAt(widget.at)];
+    // Right at the beginning of a chapter: that one was chosen.
+    final chosen =
+        part != null && widget.at > 1 && (widget.at - part.at).abs() < .1;
+    final stood = chosen
+        ? 'Next is "${part.name}".'
+        : 'The movie is paused at ${filmTime(widget.at)}.';
     if (widget.count > 0) {
       return (
         widget.count > 3 ? 'Both ready!' : '${widget.count}',
-        begun || widget.at > 1 ? 'Here it goes on.' : 'Enjoy the movie.',
+        chosen
+            ? part.name
+            : begun || widget.at > 1
+            ? 'Here it goes on.'
+            : 'Enjoy the movie.',
       );
     }
     if (!begun) {

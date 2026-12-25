@@ -3,6 +3,77 @@
 Versions follow `MAJOR.MINOR.PATCH+BUILD` in `pubspec.yaml`. Bump the build number
 (`+N`) on every build you install, and the version when features change.
 
+## 1.5.0+11 - Happy New Year
+
+Both phones need this version: food, rides, the photobooth and the weather are told to the other phone in a new way. The love story is longer now, so a music file of your own has to be chosen again, on both phones.
+
+New Year (comes by itself from December 20 to January 10):
+
+- "Happy New Year! 2027" on Home with the nights left, and a full screen of fireworks for the two of you at midnight, or the first time you open the app in the new year. The year is always the right one.
+- A New Year colour theme in midnight blue and gold. It puts itself on for the season and gives your own colour back afterwards. Choose any other colour in Settings and it stays off.
+- In Our little world: signs, an arch and the year in lights at home, in town, in the mall, on the beach and at the fair, a small scene, new words from the townspeople, and fireworks in the sky, always so at midnight.
+- Auld Lang Syne, five minutes long, in every third place in the music while it is the season.
+
+Our little world:
+
+- Weather that changes every 15 minutes and is the same on both phones: sunny, sunrise, sunset, cloudy, rain, thunder, snow that stays on the roofs, fog, wind, a rainbow, blossom, stars, a full moon, shooting stars, northern lights and more. In the rain you take out umbrellas, and share one when you stand close.
+- The fair is much bigger, with nine rides: The Comet (a roller coaster), the Rainbow Slide (a super long slide on a raft for two), Star Drop, a pirate ship, flying chairs, bumper cars, teacups, a carousel and the giant wheel. Sit side by side: the ride waits for your partner, or you hop on next to them. Three new games: Hit the bell, Throw a ring and Hook a duck.
+- Hiromitsu has 48 things on the menu in six groups, with nigiri and rolls. Order at your table: the chef brings it, says thank you, and it stands in front of you.
+- All 173 dishes are made anew and look like the real thing: ramen with noodles and an egg, ice cream in a waffle cone, sushi, drinks in glasses, and everything else. They are also lighter to draw.
+- Fireworks at the fair: sit down on the blanket on the hill together, and a show of 49 seconds begins on both phones at the same moment, with a kiss under the last one.
+- Everything you do together is behind one button, "Together". Hugs, kisses and the others are made anew: heads and arms no longer go into each other, and afterwards you look each other in the eyes. Ten new ones, among them a bride carry, a piggyback ride, a forehead kiss, a back hug and holding hands. Whoever carries can walk around with the other one, on both phones.
+- Full view: all buttons away, and a camera that saves the picture in Photo strips and in the phone's gallery.
+- Asleep is asleep: eyes closed, close together, with zzz.
+- At Hiromitsu you sit on the floor with your legs under the table, not on top of it.
+- A hug, a meal or a carry that took a moment to arrive goes on from the same moment on the other phone. You also hear it when your partner wins a prize or makes a wish.
+- Both phones end up with the same, also when a message is late or lost: nobody stays in the arms of somebody who put them down, food you give is never lost or doubled, and when both of you order, pick each other up or print at the same moment, the first one counts.
+- Sitting in the cinema already when your partner buys the tickets? A button lets you watch along.
+- Eating is real now: an Eat button, and you see each other take bites until the plate is empty, with everything one can buy or cook.
+- One or two: every stall asks whether it is for you or for both, and a second one can be given to your partner with a button.
+- More of everything: menus with choices at the cafe and every stall, new stalls for churros, drinks and the grill (also in the park, on the beach and in the mall), more groceries and recipes, more people to talk to, and 11 new pieces in the furniture shop.
+
+The photobooth:
+
+- It is live for the two of you. The curtain and the paper one of you chooses change on the other phone too, and you see each other try things on. If your partner is in the booth, "Photos with ..." takes you straight in.
+- Choose the pose of every photo yourself, from 33 for two and 22 for one, and press the button when you are ready: four photos, a countdown for each. Either of you can choose and press.
+- When one of you starts, it starts on both phones: the same countdown, the same flashes and the same poses. If you are near by in the mall, the booth opens by itself. Press start at the same time and it is still one strip, paid once.
+- 44 things to dress up in, one for each place: 17 hats, glasses, faces, necks, backs, little friends on the shoulder and words over your head. They stay on the strip in Photo strips.
+
+New in the movies:
+
+- Chapters: choose where to begin, or go back or on to another one while it plays. It moves on both phones.
+- Five new scenes in Jump Then Fall: a class full of children, a night at the cinema, and the fair with its fireworks.
+
+Fixed in the movies, all four of them:
+
+- Whoever the words speak of is there: neighbours, children in the class, guests, a crowd.
+- Rooms and corridors have whole walls, also while somebody runs.
+- Hiding is really hiding: behind something big enough.
+- She is always on his left, and when the two look at each other their heads and eyes do too.
+- The diploma goes from hand to hand and is held in two hands in front of the chest.
+- Arms stay on their own shoulders, also when two sit or walk close together: benches and cinema seats have room for both.
+- Letters, phones, hearts, bottles and lanterns are really in the hands, hands at a desk are on the desk, and the little boat has oars.
+- What is outside a window is really outside: the moon, the robot, the sea and the streets are far behind the glass and move with the camera, instead of sitting in the frame.
+- Nobody walks backwards or through somebody else any more, and hugs, dances and hand-holding close round each other instead of into each other.
+- When the camera changes, the scene goes on from where it was. Nothing is done twice.
+- Every scene is now checked for all of these by a test, so they cannot come back.
+
+Fixed at the fair and in the park:
+
+- The swings no longer disappear when you sit on them. They swing with you, and you hold the ropes.
+- The sofa, the benches, the log by the fire, the cinema seats and all rides have room for two pairs of shoulders. The photobooth poses too.
+- The cabins of the giant wheel are wider, with room between you, and arms rest at your sides instead of sticking out in front. The same goes for the other rides.
+
+Also:
+
+- Date Roulette is one wheel for the two of you: whoever spins it, it turns on both phones and stops at the same date.
+- Four more songs in the background music.
+- Drawing the world costs less, so the big fair stays smooth.
+
+For the admin site (huss-admin):
+
+- Firestore rules: accounts in the new `admins` collection can list profiles and shared online status. They cannot change anything or read what people send or share.
+
 ## 1.4.0+10 - Walking together
 
 Both phones need this version: they tell each other where they are in a new way.

@@ -49,6 +49,7 @@ FilmShot _beachShot({
         ...m.bodies,
       ],
       air: m.air,
+      out: m.out,
     );
   },
 );
@@ -96,26 +97,25 @@ final FilmShot _sea2 = _beachShot(
     FilmLine(14, 'a', 'Someone out there is lonely, like me.'),
     FilmLine(17.4, 'a', 'All right. I will write back.'),
   ],
-  play: (t, a, b) => _cut(
-    actors: [
+  play: (t, a, b) {
+    final (me, letter) = _inHands(
       _stands(
         a,
         -.4,
         -.9,
         .3,
         t,
-        reach: .95,
-        wrap: .5,
         nod: .2,
         talk: _says(_sea2, 'a', t),
         mouth: _pulse(13.8, 15.4, t) * .8,
       ),
-    ],
-    bodies: [
-      _prop(On('letter', -.27, -.42, y: 1.15 + .02 * math.sin(t), r: .3 + _pi)),
-      _prop(const On('bottle', .7, -1.0)),
-    ],
-  ),
+      'letter',
+    );
+    return _cut(
+      actors: [me],
+      bodies: [letter, _prop(const On('bottle', .7, -1.0))],
+    );
+  },
 );
 
 final FilmShot _sea3 = _beachShot(
@@ -130,35 +130,58 @@ final FilmShot _sea3 = _beachShot(
     FilmLine(10.6, 'a', 'Go, little bottle. Find my new friend.'),
   ],
   play: (t, a, b) {
-    final fly = _ease(10, 12, t);
-    return _cut(
-      actors: [
-        _stands(
-          a,
-          0,
-          -1,
-          _pi,
-          t,
-          reach: 1.4 * _pulse(8.8, 11.4, t),
-          left: 0,
-          talk: _says(_sea3, 'a', t),
-          arms: .7 * _pulse(13, 17, t),
-        ),
-      ],
-      bodies: [
-        _prop(
-          On(
-            'bottle',
-            .5,
-            -1.5 - 7 * fly - math.max(0, t - 12) * .5,
-            y: 1.3 * (1 - fly) + 2.6 * math.sin(fly * _pi) + .05,
-            r: fly * 9,
-          ),
-        ),
-      ],
+    return _throws(
+      _stands(
+        a,
+        0,
+        -1,
+        _pi,
+        t,
+        reach: 1.4 * _pulse(8.8, 11.4, t),
+        left: 1 - _ease(8.8, 9.4, t) + _ease(11.4, 12.4, t),
+        talk: _says(_sea3, 'a', t),
+        arms: .7 * _pulse(13, 17, t),
+      ),
+      1,
+      t - 10,
     );
   },
 );
+
+/// The bottle in one hand of [p], and from the moment [t] is 0 on its way over
+/// the sea: it leaves from that hand, and drifts off.
+Moment _throws(Actor p, int side, double t, {List<Actor> also = const []}) {
+  final (held, bottle) = _inHands(
+    p,
+    'bottle',
+    side: side,
+    drop: .3,
+    r: 0,
+    take: 1 - _ease(0, .4, t),
+  );
+  if (t <= 0) return _cut(actors: [held, ...also], bodies: [bottle]);
+  final from = p.copyWith(
+    handLeft: held.handLeft,
+    handRight: held.handRight,
+    grip: 1,
+    pos: V3(p.pos.x, p.pos.y, p.pos.z),
+  );
+  final hand = from.palm(left: side < 0), fly = _ease(0, 1.9, t);
+  return _cut(
+    actors: [held, ...also],
+    bodies: [
+      _prop(
+        On(
+          'bottle',
+          hand.x,
+          hand.z - .2 - 7 * fly - math.max(0, t - 1.9) * .5,
+          y: (hand.y - .3) * (1 - fly) + 2.2 * math.sin(fly * _pi) + .05 * fly,
+          r: _pi + fly * 9,
+        ),
+      ),
+    ],
+  );
+}
 
 const _isle = [
   On('lighthouse', 4.4, -1.6),
@@ -183,8 +206,9 @@ final FilmShot _sea4 = _beachShot(
     FilmLine(15, 'b', 'What do I do when it is too loud?'),
     FilmLine(18, 'b', 'I shout HUSS, as loud as I can.'),
   ],
-  play: (t, a, b) => _cut(
-    actors: [
+  play: (t, a, b) {
+    // Down for it, and up with it.
+    final (her, bottle) = _inHands(
       _walks(
         b,
         const Offset(3.6, 1.2),
@@ -194,14 +218,19 @@ final FilmShot _sea4 = _beachShot(
         t,
         then: .3,
         talk: _says(_sea4, 'b', t),
-      ),
-    ],
-    bodies: [
-      _prop(On('bottle', -.2, .7, y: t > 9.4 ? 1.15 : .02, r: .5)),
-      _prop(const On('lens', 4.4, -1.6)),
-    ],
-    air: t > 9.6 && t < 14 ? _sparkle(t, -.6, .2) : const [],
-  ),
+      ).copyWith(bend: .7 * _pulse(9, 10.6, t)),
+      'bottle',
+      drop: .25,
+      r: 0,
+      take: _ease(9.4, 10.2, t),
+      from: const On('bottle', -.2, .95, y: .02, r: .5),
+    );
+    return _cut(
+      actors: [her],
+      bodies: [bottle, _prop(const On('lens', 4.4, -1.6))],
+      air: t > 9.6 && t < 14 ? _sparkle(t, -.6, .2) : const [],
+    );
+  },
 );
 
 final FilmShot _sea5 = _beachShot(
@@ -224,29 +253,20 @@ final FilmShot _sea5 = _beachShot(
   play: (t, a, b) {
     // The bottle goes to and fro, and the days with it.
     final go = (t / 5.5) % 2.0, k = go < 1 ? go : 2 - go;
+    // One reads what the other wrote.
+    final (me, mine) = _inHands(
+      _stands(a, -3.2, -.6, .6, t, nod: .2 - .3 * _pulse(14.8, 18, t)),
+      'letter',
+    );
+    final (you, yours) = _inHands(
+      _stands(b, 1.7, -.6, -.6, t, seed: 2, nod: .2),
+      'letter',
+    );
     return _cut(
-      actors: [
-        actorOf(
-          doingPose(
-            t % 11 < 5.5 ? Doing.read : Doing.paint,
-            t,
-            const V3(-3.2, 0, -.6),
-            .6,
-          ),
-          a,
-        ),
-        actorOf(
-          doingPose(
-            t % 11 < 5.5 ? Doing.paint : Doing.read,
-            t,
-            const V3(1.7, 0, -.6),
-            -.6,
-            seed: 2,
-          ),
-          b,
-        ),
-      ],
+      actors: [me, you],
       bodies: [
+        mine,
+        yours,
         _prop(
           On(
             'bottle',
@@ -300,31 +320,72 @@ Moment _afloat(
   bool talk = false,
   double shout = 0,
   double x = 0,
+  // Where they look, sitting and standing.
+  double turn = -.6,
+  double look = -.2,
 }) {
   final y = _swell(t, rough);
-  return _cut(
-    actors: [
+  // On the bench at the back with an oar in each hand; to shout they stand up.
+  final up = _ease(0, .4, shout), row = t * (1.5 + rough);
+  final me =
       _stands(
         a,
-        x,
+        x - 1.15,
         0,
-        -.4,
+        // Up first, and only then round: the legs stay in the boat.
+        turnToward(_pi / 2, look, _ease(.8, 1, up)),
         t,
-        y: y + .62,
-        sit: shout > 0 ? 0 : 1,
-        knee: 0,
+        y: y + .62 - .37 * up,
+        sit: 1 - up,
+        knee: .4 * (1 - up),
         arms: shout * .9,
         mouth: shout,
-        reach: shout > 0 ? 0 : .7,
+        turn: turn * (1 - up),
         tilt: .06 * rough * math.sin(t * 1.7),
         talk: talk,
-      ),
-    ],
+      ).copyWith(
+        handLeft: V3(-.36, 1.38 + .04 * math.cos(row), .4 + .1 * math.sin(row)),
+        handRight: V3(.36, 1.38 + .04 * math.cos(row), .4 + .1 * math.sin(row)),
+        grip: 1 - up,
+        busy: 1 - up,
+      );
+  return _cut(
+    actors: [me],
     bodies: [
       _sea(t, rough, z0: -16, z1: 7.5, tone: rough > .6 ? 0x2E5268 : 0x4DB2DC),
       _prop(On('boat', x, 0, y: y - .05)),
+      for (final s in const [-1.0, 1.0])
+        _oar(
+          // Pulled in when nobody rows.
+          V3(x - .8, y + .75, s * .4) * up +
+              me.copyWith(grip: 1).palm(left: s < 0) * (1 - up),
+          V3(x - .6 + .8 * up, y + .8, s * (.64 - .2 * up)),
+        ),
     ],
   );
+}
+
+/// An oar from the hand at [a] over the side at [b] and on into the water.
+Body _oar(V3 a, V3 b) {
+  final polys = <Poly>[];
+  final along = (b - a).unit;
+  final side = const V3(0, 1, 0).cross(along).unit, up = along.cross(side);
+  V3 at(V3 p) => a + along * p.z + side * p.x + up * p.y;
+  addBox(
+    polys,
+    const V3(-.035, -.035, -.16),
+    const V3(.035, .035, 1.5),
+    const Color(0xFFB98A5E),
+    place: at,
+  );
+  addBox(
+    polys,
+    const V3(-.12, -.02, 1.45),
+    const V3(.12, .02, 1.95),
+    const Color(0xFFE5C08E),
+    place: at,
+  );
+  return Body(polys);
 }
 
 final FilmShot _sea7 = FilmShot(
@@ -486,44 +547,21 @@ final FilmShot _sea11 = _beachShot(
     ),
   ],
   play: (t, a, b) {
-    final fly = _ease(6.4, 8.2, t);
-    return _cut(
-      actors: [
-        _stands(
-          a,
-          -.7,
-          -.6,
-          _pi + .12,
-          t,
-          talk: _says(_sea11, 'a', t),
-          reach: .4,
-          left: 0,
-          wrap: .4,
-        ),
-        _stands(
-          b,
-          .7,
-          -.6,
-          _pi - .12,
-          t,
-          talk: _says(_sea11, 'b', t),
-          seed: 2,
-          reach: 1.4 * _pulse(5.6, 7.4, t),
-          right: 1,
-          left: 0,
-        ),
-      ],
-      bodies: [
-        _prop(
-          On(
-            'bottle',
-            .9,
-            -1.2 - 8 * fly - math.max(0, t - 8.2) * .4,
-            y: 1.3 * (1 - fly) + 2.4 * math.sin(fly * _pi) + .05,
-            r: fly * 9,
-          ),
-        ),
-      ],
+    return _throws(
+      _stands(
+        b,
+        -1.0,
+        -.6,
+        _pi + .12,
+        t,
+        talk: _says(_sea11, 'b', t),
+        seed: 2,
+        reach: 1.4 * _pulse(5.6, 7.4, t),
+        left: 0,
+      ),
+      1,
+      t - 6.4,
+      also: [_stands(a, .9, -.6, _pi - .12, t, talk: _says(_sea11, 'a', t))],
     );
   },
 );
@@ -602,35 +640,53 @@ FilmShot _inLampRoom({
   flash: flash,
 );
 
-/// A quiet house, and what nobody says out loud.
-final FilmShot _seaBefore = _atHome(
+/// A small house by the sea, and what nobody says out loud.
+final FilmShot _seaBefore = _beachShot(
   seconds: 25,
   title: 'Something for the Sea',
-  from: const Shot(.4, 0, -.45, .3, 11, y: 1.6),
-  to: const Shot(0, 0, .1, .2, 7.4, y: 1.5),
+  top: 0x8FB3CC,
+  low: 0xF6DEC2,
+  set: const [
+    On('cottage', -4.4, -.4, r: .12),
+    On('postbox', -2.2, .2),
+    On('palm', 6.8, -.8),
+  ],
+  from: const Shot(-1.6, 0, -.3, .16, 13, y: 2.2),
+  to: const Shot(.5, .4, .12, .1, 7.6, y: 1.7),
   lines: const [
     FilmLine(5, '', '{a} lives alone in a small house by the sea.'),
     FilmLine(10, '', 'Two years ago, there was a terrible storm.'),
     FilmLine(15, '', 'Since then, the whole town is strange around {a}.'),
     FilmLine(20, '', 'They smile. They look away. Nobody says why.'),
   ],
-  act: (t, a, b, who) => _cut(
-    actors: [
-      _sits(
-        a,
-        -1.75,
-        0,
-        _pi / 2 - .3,
-        t,
-        nod: .2 * _pulse(9, 15, t),
-        turn: .5 * _pulse(18, 23, t),
-      ),
-    ],
-    bodies: [
-      _prop(const On('chair', -1.75, 0, r: _pi / 2 - .3)),
-      _prop(const On('chair', 1.75, 0, r: -_pi / 2)),
-    ],
-  ),
+  play: (t, a, b) {
+    final look = _pulse(14, 21, t), away = _ease(20.8, 21.8, t);
+    return _cut(
+      actors: [
+        // From his door to the sea, past everybody.
+        _walks(
+          a,
+          const Offset(-3.6, 1.0),
+          const Offset(.5, 1.5),
+          3,
+          13.4,
+          t,
+          then: 1.0,
+        ).copyWith(
+          turn: .5 * _pulse(15.4, 19, t) - .5 * _ease(22, 23, t),
+          nod: .2 * _ease(22, 23, t),
+        ),
+        ..._whisperers(3.0, .3, t, who: 1, look: look, away: away),
+        // Somebody who only smiles, and has to go.
+        _roams(_passer(9), const [
+          (0, Offset(9.6, -.6)),
+          (6, Offset(5.2, -.8)),
+          (20.8, Offset(5.2, -.8)),
+          (25, Offset(9.4, -.6)),
+        ], t),
+      ],
+    );
+  },
 );
 
 final FilmShot _seaChair = _atHome(
@@ -677,27 +733,30 @@ final FilmShot _seaStairs = _inLampRoom(
     FilmLine(15.6, 'b', 'No. I can not write that.'),
     FilmLine(19, 'b', 'Dear friend. Only the birds visit me.'),
   ],
-  act: (t, a, b, who) => _cut(
-    actors: [
+  act: (t, a, b, who) {
+    final (her, letter) = _inHands(
       _sits(
         b,
         2.2,
         .7,
         -.5,
         t,
-        reach: .8,
         talk: who == 'b',
         nod: .2 - .3 * _pulse(14.8, 18.4, t),
         roll: .12 * _pulse(15.4, 18, t),
       ),
-    ],
-    bodies: [
-      _prop(const On('stool', 2.2, .7, k: .82)),
-      _prop(const On('biglight', 0, -1.4)),
-      _prop(const On('letter', 1.9, 1.2, y: 1.45, r: _pi - .5)),
-      _prop(const On('bottle', 3.1, .9)),
-    ],
-  ),
+      'letter',
+    );
+    return _cut(
+      actors: [her],
+      bodies: [
+        letter,
+        _prop(const On('stool', 2.2, .7, k: .82)),
+        _prop(const On('biglight', 0, -1.4)),
+        _prop(const On('bottle', 3.1, .9)),
+      ],
+    );
+  },
 );
 
 final FilmShot _seaQuestions = _beachShot(
@@ -773,26 +832,24 @@ final FilmShot _seaClosing = _inLampRoom(
   ],
   act: (t, a, b, who) {
     final fold = _ease(19, 21, t);
+    final (her, letter) = _inHands(
+      _stands(
+        b,
+        1.4,
+        .4,
+        0,
+        t,
+        talk: who == 'b',
+        nod: .24 - .2 * _pulse(14.6, 18, t),
+        turn: -.4 * _ease(20, 21.4, t),
+      ),
+      'letter',
+      up: -.3 * fold,
+      out: -.04 * fold,
+    );
     return _cut(
-      actors: [
-        _stands(
-          b,
-          1.4,
-          .4,
-          0,
-          t,
-          reach: .95 - .7 * fold,
-          wrap: .5,
-          talk: who == 'b',
-          nod: .24 - .2 * _pulse(14.6, 18, t),
-          turn: -.4 * _ease(20, 21.4, t),
-        ),
-      ],
-      bodies: [
-        _prop(const On('biglight', 0, -1.4)),
-        if (fold < .9)
-          _prop(On('letter', 1.4, .98, y: 1.2 - .5 * fold, r: _pi)),
-      ],
+      actors: [her],
+      bodies: [_prop(const On('biglight', 0, -1.4)), letter],
     );
   },
 );
@@ -813,33 +870,25 @@ final FilmShot _seaDoNot = _beachShot(
   ],
   play: (t, a, b) {
     final flip = _ease(10.4, 11.4, t);
+    final (me, letter) = _inHands(
+      _stands(
+        a,
+        0,
+        -.7,
+        .15,
+        t,
+        nod: .1 + .24 * _ease(16.4, 18, t),
+        talk: _says(_seaDoNot, 'a', t),
+        mouth: .5 * _pulse(.4, 4, t),
+      ),
+      'letter',
+      r: _pi + flip * _pi,
+      up: -.3 * _ease(17, 19, t),
+      out: -.04 * _ease(17, 19, t),
+    );
     return _cut(
-      actors: [
-        _stands(
-          a,
-          0,
-          -.7,
-          .15,
-          t,
-          reach: .95 - .6 * _ease(17, 19, t),
-          wrap: .5,
-          nod: .1 + .24 * _ease(16.4, 18, t),
-          talk: _says(_seaDoNot, 'a', t),
-          mouth: .5 * _pulse(.4, 4, t),
-        ),
-      ],
-      bodies: [
-        _prop(
-          On(
-            'letter',
-            .08,
-            -.12,
-            y: 1.15 - .5 * _ease(17, 19, t),
-            r: _pi + .15 + flip * _pi,
-          ),
-        ),
-        _prop(const On('bottle', .8, -1)),
-      ],
+      actors: [me],
+      bodies: [letter, _prop(const On('bottle', .8, -1))],
     );
   },
 );
@@ -871,33 +920,28 @@ final FilmShot _seaShelf = _atHome(
     ),
   ],
   act: (t, a, b, who) {
+    // Up to the shelf with it, and there it stays.
     final put = _ease(5.4, 7.4, t);
-    return _cut(
-      actors: [
-        _walks(
-          a,
-          const Offset(-1.4, .4),
-          const Offset(2.4, -1.3),
-          2,
-          5,
-          t,
-          then: t < 9 ? _pi : _pi + .1,
-          talk: who == 'a',
-        ),
-      ],
-      bodies: [
-        _prop(
-          On(
-            'bottle',
-            put > 0 ? 2.4 : -1.2 + 3.8 * ((t - 2) / 3).clamp(0.0, 1.0),
-            put > 0
-                ? -1.8 - .5 * put
-                : .7 - 1.9 * ((t - 2) / 3).clamp(0.0, 1.0),
-            y: 1.1 + 1.0 * put,
-          ),
-        ),
-      ],
+    final (me, bottle) = _inHands(
+      _walks(
+        a,
+        const Offset(-1.4, .4),
+        const Offset(2.4, -1.3),
+        2,
+        5,
+        t,
+        then: t < 9 ? _pi : _pi + .1,
+        talk: who == 'a',
+      ),
+      'bottle',
+      drop: .25,
+      r: 0,
+      up: .5 * put,
+      out: .1 * put,
+      take: 1 - _ease(8, 8.8, t),
+      from: t < 8 ? null : const On('bottle', 2.4, -2.3, y: 2.1),
     );
+    return _cut(actors: [me], bodies: [bottle]);
   },
 );
 
@@ -956,9 +1000,10 @@ final FilmShot _seaGlass = _inLampRoom(
       actors: [
         _stands(
           b,
-          -1.9,
-          .1,
-          1.8 - 1.4 * _ease(14.6, 16, t),
+          -1.32,
+          -.55,
+          // Both hands against the lamp.
+          2.15 - 1.75 * _ease(14.6, 16, t),
           t,
           talk: who == 'b',
           reach: 1.2 * _pulse(.4, 7, t),
@@ -992,27 +1037,30 @@ final FilmShot _seaCork = _atHome(
     FilmLine(15.4, 'a', 'Took me? From who?'),
     FilmLine(19.4, 'a', 'Who ARE you?'),
   ],
-  act: (t, a, b, who) => _cut(
-    actors: [
+  act: (t, a, b, who) {
+    final (me, letter) = _inHands(
       _sits(
         a,
         -1.75,
         0,
         _pi / 2 - .7,
         t,
-        reach: .9,
         talk: who == 'a',
         nod: .2 - .3 * _ease(18.4, 19.4, t),
         mouth: .5 * _pulse(13.8, 16, t),
       ),
-    ],
-    bodies: [
-      _prop(const On('chair', -1.75, 0, r: _pi / 2 - .7)),
-      _prop(const On('chair', 1.75, 0, r: -_pi / 2)),
-      _prop(const On('bottle', -.4, -.3, y: .92)),
-      _prop(On('letter', -1.2, .52, y: 1.4 + .01 * math.sin(t), r: _pi + .8)),
-    ],
-  ),
+      'letter',
+    );
+    return _cut(
+      actors: [me],
+      bodies: [
+        letter,
+        _prop(const On('chair', -1.75, 0, r: _pi / 2 - .7)),
+        _prop(const On('chair', 1.75, 0, r: -_pi / 2)),
+        _prop(const On('bottle', -.4, -.3, y: .92)),
+      ],
+    );
+  },
 );
 
 final FilmShot _seaCompass = FilmShot(
@@ -1035,15 +1083,16 @@ final FilmShot _seaCompass = FilmShot(
     FilmLine(18.8, 'a', 'Who was shouting?'),
   ],
   play: (t, a, b) {
-    final m = _afloat(t, a, 1, talk: _says(_seaCompass, 'a', t));
+    // The storm of the scene before goes on.
+    final m = _afloat(t + 21, a, 1, talk: _says(_seaCompass, 'a', t));
     return _cut(
       actors: m.actors,
       bodies: [
         ...m.bodies,
         if (t < 5)
-          _prop(On('compass', .9, .3, y: _swell(t, 1) + .75))
+          _prop(On('compass', 0, .3, y: _swell(t + 21, 1) + .6))
         else if (t < 9)
-          _prop(On('compass', 2.6, 2.2, y: .5 - (t - 5) * .5, r: t)),
+          _prop(On('compass', 1.4, 2.2, y: .5 - (t - 5) * .5, r: t)),
         // The wave.
         if (t > 3 && t < 7)
           Body([
@@ -1088,24 +1137,12 @@ final FilmShot _seaSees = FilmShot(
       talk: _says(_seaSees, 'a', t) && t < 13,
       shout: _pulse(12.6, 16, t),
       x: 2 * _ease(9, 21, t),
+      turn: .9,
+      look: _pi - .5,
     );
     final lit = math.sin(t * 1.6) > -.2;
     return _cut(
-      actors: [
-        for (final p in m.actors)
-          _stands(
-            p.config,
-            p.pos.x,
-            0,
-            _pi - .5,
-            t,
-            y: p.pos.y,
-            sit: p.sit,
-            reach: p.reach,
-            arms: p.arms,
-            mouth: p.mouth,
-          ),
-      ],
+      actors: m.actors,
       bodies: [
         ...m.bodies,
         _prop(const On('lighthouse', 5, -17, y: -.6)),
@@ -1441,5 +1478,19 @@ final _somethingForTheSea = Film(
       'Soup by {a}',
       'For everyone who waits to be known again',
     ]),
+  ],
+  parts: [
+    (_seaBefore, 'A House by the Sea'),
+    (_sea1, 'The Bottle'),
+    (_sea4, 'The Lighthouse'),
+    (_seaQuestions, 'What Is Your Name?'),
+    (_seaDoNot, 'Do Not Come'),
+    (_sea6, 'Winter'),
+    (_seaCork, 'Under the Cork'),
+    (_sea7, 'Into the Storm'),
+    (_sea9, 'The Light'),
+    (_seaWreck, 'The Morning After'),
+    (_seaTruth, 'Two Chairs'),
+    (_seaYear, 'One Year Later'),
   ],
 );

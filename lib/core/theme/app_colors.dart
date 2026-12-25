@@ -19,7 +19,12 @@ const accentOptions = <AccentOption>[
   AccentOption('Amber', Color(0xFFFFC857), Color(0xFFB87400)),
   AccentOption('Mint', Color(0xFF5CE8C0), Color(0xFF008C6B)),
   AccentOption('Rose', Color(0xFFFF6B8B), Color(0xFFD01D4A)),
+  // Always the last one, because the others are remembered by their place.
+  AccentOption('New Year', Color(0xFFFFD76E), Color(0xFF8A6100)),
 ];
+
+/// Gold on midnight blue, or on champagne by day.
+final newYearAccent = accentOptions.length - 1;
 
 /// The resolved colours for the current brightness and accent.
 class AppPalette {
@@ -32,6 +37,7 @@ class AppPalette {
     required this.text,
     required this.textMuted,
     required this.accent,
+    this.newYear = false,
   });
 
   final bool dark;
@@ -43,8 +49,36 @@ class AppPalette {
   final Color textMuted;
   final Color accent;
 
+  /// With a sparkle here and there.
+  final bool newYear;
+
   factory AppPalette.of({required bool dark, required int accentIndex}) {
     final a = accentOptions[accentIndex.clamp(0, accentOptions.length - 1)];
+    if (accentIndex == newYearAccent) {
+      return dark
+          ? AppPalette(
+              dark: true,
+              newYear: true,
+              background: const Color(0xFF0B0F26),
+              surface: const Color(0xFF151B3A),
+              surfaceHigh: const Color(0xFF1F274D),
+              border: const Color(0xFF36406F),
+              text: const Color(0xFFF8F6EE),
+              textMuted: const Color(0xFFB7BCD8),
+              accent: a.dark,
+            )
+          : AppPalette(
+              dark: false,
+              newYear: true,
+              background: const Color(0xFFFBF5E7),
+              surface: const Color(0xFFF4EBD5),
+              surfaceHigh: const Color(0xFFFFFFFF),
+              border: const Color(0xFFE2D4B3),
+              text: const Color(0xFF14172E),
+              textMuted: const Color(0xFF56556A),
+              accent: a.light,
+            );
+    }
     // Every surface carries a little of the theme colour, so the app is never
     // plain black or plain white.
     Color warm(int base, double t) =>

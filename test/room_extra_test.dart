@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -105,9 +107,8 @@ void main() {
       }
     });
 
-    test('both characters are back where they started', () {
+    test('afterwards they stay close instead of walking off', () {
       for (final k in Interaction.values) {
-        if (k == Interaction.cuddle) continue;
         final end = posesFor(
           k,
           k.seconds - 0.001,
@@ -115,8 +116,10 @@ void main() {
           partnerFrom: const Offset(2, 0.2),
           meLeft: true,
         );
-        expect(end.me.x, closeTo(-2, 0.15), reason: k.name);
-        expect(end.partner.x, closeTo(2, 0.15), reason: k.name);
+        // Waving, bowing and the like are done from where they stand.
+        final far = (end.partner.x - end.me.x).abs();
+        expect(far, anyOf(closeTo(1.45, .05), closeTo(4, .05)), reason: k.name);
+        expect(math.sin(end.me.facing), closeTo(1, .01), reason: k.name);
       }
     });
   });

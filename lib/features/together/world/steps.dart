@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'booth_talk.dart';
 import 'level.dart';
 
 /// Where somebody is and where they are going, as one phone tells the other.
@@ -18,7 +19,27 @@ class Footstep {
     this.busy = '',
     this.speed = Offset.zero,
     this.way = const [],
+    this.hands = '',
+    this.eats = 0,
+    this.ride = 0,
+    this.booth,
+    this.carry,
   });
+
+  /// Who has whom in their arms, as they know it.
+  final CarryNote? carry;
+
+  /// What they have chosen in the photobooth while they are in it.
+  final BoothTalk? booth;
+
+  /// When the go of the ride they are on began, on the shared clock; 0 while
+  /// it waits for somebody.
+  final int ride;
+
+  /// What they hold (see `Hands`), and when they began to eat it, on the
+  /// shared clock; 0 when they are not eating.
+  final String hands;
+  final int eats;
 
   /// Empty when they left the world.
   final String level;
@@ -50,6 +71,11 @@ class Footstep {
       if (pos case final p?) ...{'x': _r(p.dx), 'z': _r(p.dy)},
       'f': _r(face),
       'a': busy,
+      if (hands.isNotEmpty) 'h': hands,
+      if (eats > 0) 'e': eats,
+      if (ride > 0) 'r': ride,
+      'b': ?booth?.encode(),
+      'c': ?carry?.encode(),
       if (speed != Offset.zero) 's': [_r(speed.dx), _r(speed.dy)],
       if (way.isNotEmpty)
         'g': [
@@ -76,6 +102,11 @@ class Footstep {
         pos: spot(m['x'], m['z']),
         face: (m['f'] as num?)?.toDouble() ?? 0,
         busy: m['a'] is String ? m['a'] as String : '',
+        hands: m['h'] is String ? m['h'] as String : '',
+        eats: (m['e'] as num?)?.toInt() ?? 0,
+        ride: (m['r'] as num?)?.toInt() ?? 0,
+        booth: BoothTalk.decode(m['b']),
+        carry: CarryNote.decode(m['c']),
         speed: two(m['s']) ?? Offset.zero,
         way: [
           if (m['g'] case final List g)
@@ -89,8 +120,57 @@ class Footstep {
   }
 }
 
+/// One of us has the other in their arms or on their back. It goes along with
+/// every message about where somebody is, so that both phones always end up
+/// with the same, also when the news of picking up or putting down got lost.
+class CarryNote {
+  const CarryNote(
+    this.kind,
+    this.at, {
+    required this.mine,
+    this.mirror = false,
+  });
+
+  /// The name of the interaction.
+  final String kind;
+
+  /// When it began, in milliseconds on the shared clock. It tells one time from
+  /// another.
+  final int at;
+
+  /// Whether whoever writes this carries, and on which arm the head is.
+  final bool mine, mirror;
+
+  /// How long after the start they may not have heard of it yet, and two moves
+  /// count as pressed at the same moment.
+  static const grace = 6000, crossing = 8000;
+
+  List<Object> encode() => [kind, at, mine ? 1 : 0, mirror ? 1 : 0];
+
+  static CarryNote? decode(Object? v) =>
+      v is List && v.length == 4 && v[1] is num
+      ? CarryNote(
+          '${v[0]}',
+          (v[1] as num).toInt(),
+          mine: v[2] == 1,
+          mirror: v[3] == 1,
+        )
+      : null;
+
+  /// Whether what my partner began at [theirs] goes on, and not what I began at
+  /// [mine]. Pressed at the same moment, the first counts, on both phones; when
+  /// both are the same [first] decides. A later one is simply newer.
+  static bool yields(int mine, int theirs, {required bool first}) =>
+      (theirs - mine).abs() < crossing
+      ? theirs < mine || theirs == mine && first
+      : theirs > mine;
+}
+
 /// How fast somebody walks with [left] metres to go: a long way is run.
-double paceFor(double left) => 3.1 + ((left - 4) * .35).clamp(0.0, 2.4);
+/// With somebody in the arms it is slower, and always the same.
+double paceFor(double left, {bool carrying = false}) =>
+    carrying ? carryPace : 3.1 + ((left - 4) * .35).clamp(0.0, 2.4);
+const carryPace = 2.4;
 
 /// How much there is still to walk from [pos] along [way].
 double leftOf(Offset pos, List<Offset> way) =>
@@ -157,6 +237,7 @@ class StepFollower {
   Offset pos = Offset.zero;
   List<Offset> _way = const [];
   Offset _speed = Offset.zero;
+  bool _carrying = false;
 
   /// For how long to walk on without hearing anything.
   double _trust = 0;
@@ -176,6 +257,7 @@ class StepFollower {
     if (p == null) return;
     jump(walk.nearest(p));
     if (s.busy.isNotEmpty) return;
+    _carrying = s.carry != null;
     if (s.way.isNotEmpty) {
       _way = [...s.way];
     } else {
@@ -186,7 +268,7 @@ class StepFollower {
 
   void tick(double dt, WalkMap walk) {
     if (_way.isNotEmpty) {
-      var go = paceFor(leftOf(pos, _way)) * dt;
+      var go = paceFor(leftOf(pos, _way), carrying: _carrying) * dt;
       while (go > 0 && _way.isNotEmpty) {
         final d = _way.first - pos;
         if (d.distance > go) {

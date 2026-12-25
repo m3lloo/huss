@@ -4,127 +4,16 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import '../core/utils/shared_clock.dart';
+import 'food.dart';
 import 'models/auth_user.dart' show AppFailure;
 import 'models/avatar_config.dart';
 import 'models/space.dart' show DatePlan;
 
+export 'food.dart';
+
 // What the two of them carry around town and how it changes. Everything here is
 // a pure function of the old state, so the repository can run it again safely
 // inside a transaction, and tests need no phone.
-
-/// Something from the grocery.
-class Grocery {
-  const Grocery(this.id, this.name, this.price, this.color);
-  final String id, name;
-  final int price, color;
-}
-
-const groceries = [
-  Grocery('rice', 'Rice', 1, 0xFFF3EFE2),
-  Grocery('egg', 'Eggs', 1, 0xFFFFE9C9),
-  Grocery('milk', 'Milk', 1, 0xFFDDEBFA),
-  Grocery('flour', 'Flour', 1, 0xFFEADBC0),
-  Grocery('carrot', 'Carrots', 1, 0xFFF28C38),
-  Grocery('tomato', 'Tomatoes', 1, 0xFFE5484D),
-  Grocery('greens', 'Greens', 1, 0xFF4FA36B),
-  Grocery('noodles', 'Noodles', 2, 0xFFF2D27A),
-  Grocery('chicken', 'Chicken', 2, 0xFFE8B48A),
-  Grocery('fish', 'Fish', 2, 0xFF8FB9D8),
-  Grocery('cheese', 'Cheese', 2, 0xFFFFC94D),
-  Grocery('berries', 'Strawberries', 2, 0xFFFF5C84),
-  Grocery('choco', 'Chocolate', 2, 0xFF7A4B30),
-];
-
-Grocery groceryById(String id) => groceries.firstWhere((g) => g.id == id);
-
-/// Something to cook at home, out of the pantry.
-class Recipe {
-  const Recipe(this.id, this.name, this.needs, this.dish);
-  final String id, name;
-  final List<String> needs;
-
-  /// The food model that lands on the table.
-  final String dish;
-}
-
-const recipes = [
-  Recipe('omelette', 'Heart omelette', ['egg', 'milk'], 'omelette'),
-  Recipe('onigiri', 'Onigiri for two', ['rice', 'fish'], 'onigiri'),
-  Recipe('pancakes', 'Pancake tower', ['flour', 'egg', 'milk'], 'pancakes'),
-  Recipe('salad', 'Garden salad', ['greens', 'tomato', 'carrot'], 'salad'),
-  Recipe('pasta', 'Tomato noodles', ['noodles', 'tomato', 'cheese'], 'pasta'),
-  Recipe('curry', 'Cosy curry', ['rice', 'chicken', 'carrot'], 'curry'),
-  Recipe('soup', 'Chicken noodle soup', [
-    'noodles',
-    'chicken',
-    'greens',
-  ], 'ramen'),
-  Recipe('cake', 'Strawberry cake', [
-    'flour',
-    'egg',
-    'milk',
-    'berries',
-  ], 'cake'),
-  Recipe('brownies', 'Brownies', ['flour', 'egg', 'choco'], 'brownies'),
-];
-
-/// Something on a menu. [seated] dishes come to a table with a little scene.
-class Dish {
-  const Dish(this.id, this.name, this.about, this.price, {this.seated = false});
-  final String id, name, about;
-  final int price;
-  final bool seated;
-}
-
-const hiromitsuMenu = [
-  Dish(
-    'sushi',
-    'Sushi for two',
-    'Twelve pieces, made in front of you',
-    14,
-    seated: true,
-  ),
-  Dish(
-    'ramen',
-    'Hiromitsu ramen',
-    'Two bowls, one secret broth',
-    12,
-    seated: true,
-  ),
-  Dish(
-    'tempura',
-    'Tempura set',
-    'Crisp prawns and vegetables',
-    11,
-    seated: true,
-  ),
-  Dish('gyoza', 'Gyoza', 'Eight, and nobody shares fairly', 7, seated: true),
-  Dish('mochi', 'Mochi trio', 'Matcha, sesame and strawberry', 5),
-  Dish('matcha', 'Matcha for two', 'Whisked by the chef', 4),
-];
-
-const cafeMenu = [
-  Dish('latte', 'Two lattes', 'One with a heart, one with a star', 4),
-  Dish('cocoa', 'Hot cocoa', 'With far too many marshmallows', 4),
-  Dish('croissant', 'Warm croissants', 'Straight from the oven', 5),
-  Dish('waffle', 'Waffle to share', 'One plate, two forks', 7, seated: true),
-  Dish('parfait', 'Berry parfait', 'Tall, pink and wobbly', 6, seated: true),
-];
-
-const snackMenu = [
-  Dish('popcorn', 'Popcorn', 'The big bucket', 3),
-  Dish('icecream', 'Ice cream', 'Two scoops each', 3),
-  Dish('candy', 'Candy floss', 'Bigger than your head', 3),
-  Dish('soda', 'Soda', 'One cup, two straws', 2),
-  Dish('hotdog', 'Hot dogs', 'Mustard on yours', 4),
-];
-
-Dish? dishById(String id) {
-  for (final d in [...hiromitsuMenu, ...cafeMenu, ...snackMenu]) {
-    if (d.id == id) return d;
-  }
-  return null;
-}
 
 const ticketPrice = 12, boothPrice = 6, soloPrice = 3;
 const prizePrice = 1, prizeCoins = 4;
@@ -160,6 +49,12 @@ const dailyTasks = [
   DailyTask('sea', 'Fish, build or sit by the fire', 'beach'),
   DailyTask('wheel', 'Ride the giant wheel', 'fair'),
   DailyTask('hug', 'Hug each other', 'home'),
+  DailyTask('coaster', 'Ride the Comet roller coaster', 'fair'),
+  DailyTask('rides', 'Try three different rides', 'fair'),
+  DailyTask('slide', 'Go down the Rainbow Slide', 'fair'),
+  DailyTask('fireworks', 'Watch the fireworks on the hill', 'fair'),
+  DailyTask('share', 'Buy a snack for two', 'fair'),
+  DailyTask('games', 'Win something at the fair', 'fair'),
 ];
 
 const taskCoins = 6, allTasksCoins = 12, levelCoins = 10;
@@ -260,7 +155,11 @@ class StripCard {
     required this.a,
     required this.b,
     required this.names,
+    this.shoot = 0,
   });
+
+  /// Which photos these are: the same on both phones that took them.
+  final int shoot;
 
   /// When it was taken, in milliseconds. No two of a pair are the same.
   final int at;
@@ -273,6 +172,26 @@ class StripCard {
   final AvatarConfig a;
   final AvatarConfig? b;
   final String names;
+
+  /// The same, taken at [at].
+  StripCard takenAt(int at) => _with(at: at);
+
+  /// The same, with [props] on the first and the second of us.
+  StripCard wearing(int first, int second) => _with(
+    a: a.copyWith(props: first),
+    b: b?.copyWith(props: second),
+  );
+
+  StripCard _with({int? at, AvatarConfig? a, AvatarConfig? b}) => StripCard(
+    at: at ?? this.at,
+    poses: poses,
+    curtain: curtain,
+    paper: paper,
+    a: a ?? this.a,
+    b: b ?? this.b,
+    names: names,
+    shoot: shoot,
+  );
 
   static StripCard? decode(Object? v) {
     if (v is! Map) return null;
@@ -288,6 +207,7 @@ class StripCard {
       a: look(v['a']),
       b: v['b'] is Map ? look(v['b']) : null,
       names: '${v['n'] ?? ''}',
+      shoot: (v['i'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -299,6 +219,7 @@ class StripCard {
     'a': a.toMap(),
     'b': ?b?.toMap(),
     'n': names,
+    if (shoot != 0) 'i': shoot,
   };
 }
 
@@ -436,7 +357,35 @@ class WorldLife {
     'met',
     'gallery',
     'notes',
+    'dress',
   };
+
+  /// The strip of the two of you that was printed just before [now], if any.
+  StripCard? printed(int now) {
+    for (final s in gallery.reversed) {
+      final ago = now - s.at;
+      if (s.b != null && ago > -5000 && ago < 20000) return s;
+    }
+    return null;
+  }
+
+  /// [card] as it was printed already: both phones print the strip they took
+  /// together, and it is paid for once.
+  StripCard? printedAs(StripCard card, int now) {
+    if (card.b == null) return null;
+    if (card.shoot != 0) {
+      // However long ago: it may have failed here and be tried again.
+      for (final s in gallery.reversed) {
+        if (s.shoot == card.shoot) return s;
+      }
+    }
+    final s = printed(now);
+    return s != null &&
+            (s.shoot == 0 || card.shoot == 0) &&
+            s.poses.join('/') == card.poses.join('/')
+        ? s
+        : null;
+  }
 
   static WorldLife decode(String? text) {
     if (text == null || text.isEmpty) return const WorldLife();
@@ -451,6 +400,17 @@ class WorldLife {
             e.key.toString(): (e.value as num).toInt(),
       };
       final t = m['ticket'], a = m['ask'];
+      final dress = m['dress'] is Map ? m['dress'] as Map : const {};
+      StripCard? strip(Object? v) {
+        final s = StripCard.decode(v), d = s == null ? null : dress['${s.at}'];
+        const most = 1 << 40;
+        return d is List &&
+                d.length == 2 &&
+                d.every((n) => n is int && n >= 0 && n < most)
+            ? s!.wearing(d[0] as int, d[1] as int)
+            : s;
+      }
+
       return WorldLife(
         pantry: counts('pantry'),
         xp: math.max(0, (m['xp'] as num?)?.toInt() ?? 0),
@@ -486,7 +446,7 @@ class WorldLife {
         met: names('met'),
         gallery: [
           if (m['gallery'] case final List all)
-            for (final v in all) ?StripCard.decode(v),
+            for (final v in all) ?strip(v),
         ],
         notes: [
           if (m['notes'] case final List all)
@@ -530,6 +490,14 @@ class WorldLife {
     'friends': friends,
     'met': [...met],
     if (gallery.isNotEmpty) 'gallery': [for (final s in gallery) s.encode()],
+    // What you wore in the booth, apart from the strips: a phone with an older
+    // version writes those again without it, but leaves this as it is.
+    if (gallery.any((s) => s.a.props != 0 || (s.b?.props ?? 0) != 0))
+      'dress': {
+        for (final s in gallery)
+          if (s.a.props != 0 || (s.b?.props ?? 0) != 0)
+            '${s.at}': [s.a.props, s.b?.props ?? 0],
+      },
     if (notes.isNotEmpty)
       'notes': [
         for (final n in notes) {'b': n.by, 'k': n.kind, 't': n.at},
@@ -644,17 +612,27 @@ abstract final class Life {
     );
   }
 
-  static LifeChange order(WorldLife w, String day, int coins, Dish d) {
-    _pay(coins, d.price);
+  /// Pays for [d], for one or for [two].
+  static LifeChange order(
+    WorldLife w,
+    String day,
+    int coins,
+    Dish d, {
+    bool two = false,
+  }) {
+    final price = d.priceFor(two: two);
+    _pay(coins, price);
     return _after(
       w.on(day),
-      d.price,
+      price,
       task: hiromitsuMenu.contains(d)
           ? 'eat'
           : cafeMenu.contains(d)
           ? 'coffee'
+          : two
+          ? 'share'
           : null,
-      coins: -d.price,
+      coins: -price,
     );
   }
 
@@ -788,6 +766,35 @@ abstract final class Life {
     );
   }
 
+  /// [film] goes to [at] milliseconds, on both phones: another chapter. One that
+  /// plays goes on from there after a countdown, one that stands still waits
+  /// there until the two are ready.
+  static LifeChange skipTo(
+    WorldLife w,
+    String day,
+    String film,
+    int at,
+    int nowMs,
+  ) {
+    final t = w.ticket, now = w.on(day);
+    if (t == null || t.film != film) return (life: now, coins: 0);
+    final to = math.max(0, at), go = nowMs + countdown.inMilliseconds;
+    return (
+      life: now._with(
+        ticket: () => t.idle
+            ? Ticket(
+                film,
+                start: t.start,
+                held: to == 0 && t.start == 0 ? null : to,
+                ready: t.ready,
+                gone: t.gone,
+              )
+            : Ticket(film, start: go - to, go: go),
+      ),
+      coins: 0,
+    );
+  }
+
   /// [by] did something for the one who is asleep: they read it later. Twice the
   /// same is told once.
   static LifeChange leaveNote(
@@ -859,6 +866,8 @@ abstract final class Life {
   /// of a single person costs half, and is not the job for today.
   static LifeChange photos(WorldLife w, String day, int coins, StripCard card) {
     final solo = card.b == null, price = solo ? soloPrice : boothPrice;
+    // Both phones print it: one strip, paid once.
+    if (w.printedAs(card, card.at) != null) return (life: w, coins: 0);
     _pay(coins, price);
     final all = [
       for (final s in w.gallery)
@@ -905,24 +914,31 @@ abstract final class Life {
     );
   }
 
-  static int playsLeft(WorldLife w, String day, String uid) =>
-      prizePlays - (w.on(day).plays[uid] ?? 0);
+  /// How many goes [uid] has left today at [game]. Every game has its own.
+  static int playsLeft(
+    WorldLife w,
+    String day,
+    String uid, [
+    String game = 'claw',
+  ]) => prizePlays - (w.on(day).plays['$game:$uid'] ?? 0);
 
-  /// A go at the claw or the balloons.
+  /// A go at the claw, the balloons or another game with a prize.
   static LifeChange play(
     WorldLife w,
     String day,
     int coins,
     String uid, {
     required bool won,
+    String game = 'claw',
   }) {
-    final now = w.on(day), n = now.plays[uid] ?? 0;
+    final key = '$game:$uid';
+    final now = w.on(day), n = now.plays[key] ?? 0;
     if (n >= prizePlays) {
       throw const AppFailure('That was your last go today. Back tomorrow!');
     }
     _pay(coins, prizePrice);
     return _after(
-      now._with(plays: {...now.plays, uid: n + 1}),
+      now._with(plays: {...now.plays, key: n + 1}),
       won ? 4 : 1,
       coins: (won ? prizeCoins : 0) - prizePrice,
     );

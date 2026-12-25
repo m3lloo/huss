@@ -33,7 +33,7 @@ FilmShot _workshopShot({
 
 final FilmShot _bolt1 = _workshopShot(
   seconds: 18,
-  from: const Shot(0, 0, .6, .4, 14),
+  from: const Shot(0, 0, .5, .24, 12),
   to: const Shot(0, 0, .1, .2, 7),
   lines: const [
     FilmLine(1, '', 'At home, they built a robot.'),
@@ -119,17 +119,17 @@ final FilmShot _bolt3 = _workshopShot(
     FilmLine(17.6, 'b', '...We just forget sometimes.'),
   ],
   play: (t, a, b) {
-    final x = 2.4 * math.sin(t * .8);
+    final x = .7 + 1.9 * math.sin(t * .8);
     final still = t > 9.6;
     return _cut(
       actors: [
-        _stands(a, -1.9, 1.4, .9, t, talk: _says(_bolt3, 'a', t)),
-        _stands(b, -3, 1.0, 1.1, t, seed: 2, mouth: _pulse(16.6, 21, t) * .8),
+        _stands(a, -3, 1.0, 1.1, t, talk: _says(_bolt3, 'a', t)),
+        _stands(b, -1.9, 1.4, .9, t, seed: 2, mouth: _pulse(16.6, 21, t) * .8),
       ],
       bodies: [
         _bolt(
           still ? .9 : x,
-          still ? .3 : -.2,
+          still ? .3 : -.5,
           still ? -.7 : _pi / 2 * (math.cos(t * .8) > 0 ? 1 : -1),
           t,
           walk: !still,
@@ -326,22 +326,25 @@ final FilmShot _boltBefore = _streetShot(
     actors: [
       _walks(
         a,
-        const Offset(-7, .8),
-        const Offset(-.6, .8),
+        const Offset(-5, .9),
+        const Offset(1.0, .9),
         1,
-        12,
+        11.4,
         t,
         then: _pi,
       ),
       _walks(
         b,
-        const Offset(-8, 1.2),
-        const Offset(.7, 1.0),
+        const Offset(-7.4, .9),
+        const Offset(-.95, .9),
         1,
-        13,
+        12,
         t,
         then: _pi - .3,
       ),
+      // Who knows a story about the factory, and stops when they come by.
+      ..._whisperers(4.2, -.6, t, look: _pulse(8, 12.5, t)),
+      ..._whisperers(-4.4, -.8, t, who: 2, look: _pulse(3.4, 7, t)),
     ],
     bodies: [
       // Far behind the houses, and only once the two look that way.
@@ -432,12 +435,13 @@ final FilmShot _bolt8 = _streetShot(
             final left = p.pos.x < -.4;
             return _stands(
               p.config,
-              p.pos.x + (left ? .72 : -.8) * close,
-              p.pos.z - .3 * close,
-              p.facing,
+              p.pos.x + (left ? .34 : -.42) * close,
+              p.pos.z + .55 * close,
+              p.facing + (left ? .5 : -.5) * close,
               t,
-              reach: .95 * close,
-              wrap: .5 * close,
+              // Arms round him, from both sides.
+              reach: .8 * close,
+              wrap: .1 * close,
               roll: .2 * close,
               blink: close,
             );
@@ -452,7 +456,7 @@ final FilmShot _bolt8 = _streetShot(
           open: .9 * close,
           nod: .1 * math.sin(t),
         ),
-        _prop(const On('dog', .4, 1.6, r: -.6, k: .72)),
+        _prop(const On('dog', .4, 2.1, r: -.6, k: .72)),
       ],
       air: t > 22 ? _sparkle(t, -.4, .4, kind: 'heart') : const [],
     );
@@ -472,8 +476,8 @@ final FilmShot _bolt9 = FilmShot(
     On('flagline', 0, -2.6),
     On('hedge', 0, -5),
   ],
-  from: const Shot(0, 0, -.3, .2, 7.5),
-  to: const Shot(0, 0, .3, .3, 13),
+  from: const Shot(.4, 0, .3, .2, 8),
+  to: const Shot(-3.4, 0, -.25, .26, 14),
   lines: const [
     FilmLine(1, '', 'Now Bolt and the Hollow have a job. They give free hugs.'),
     FilmLine(6.4, 'Bolt', 'ONE HUG. NO MONEY. NEXT, PLEASE.'),
@@ -482,20 +486,39 @@ final FilmShot _bolt9 = FilmShot(
   ],
   play: (t, a, b) => _cut(
     actors: [
-      _stands(a, -2.3, .7, 1.0, t, talk: _says(_bolt9, 'a', t)),
+      _stands(
+        a,
+        2.3,
+        .9,
+        turnToward(-2.6, -1.35, _ease(9.6, 10.6, t)),
+        t,
+        talk: _says(_bolt9, 'a', t),
+        // Over there!
+        reach: 1.3 * _pulse(10, 15, t),
+        left: 0,
+      ),
       _stands(
         b,
-        2.3,
+        4.4,
         .7,
-        -1.0,
+        -1.2,
         t,
         seed: 2,
         arms: .4 + .4 * math.sin(t * 6),
         mouth: .5,
       ),
+      ..._queue(-1.0, .75, t, 9, hug: _ease(-.2, .5, math.sin(t * 2))),
     ],
     bodies: [
-      _bolt(-.7, -1.7, 0, t, arms: .5 + .4 * math.sin(t * 2), open: .6),
+      // He came round to the front for this.
+      _bolt(
+        .45,
+        .75,
+        -_pi / 2,
+        t,
+        arms: .5 + .4 * _ease(-.2, .5, math.sin(t * 2)),
+        open: .8,
+      ),
       _hollow(
         1.1,
         -1.9,
@@ -508,8 +531,8 @@ final FilmShot _bolt9 = FilmShot(
       _prop(
         On(
           'dog',
-          1.0,
-          1.5,
+          3.3,
+          2.1,
           r: -.5 + .2 * math.sin(t * 3),
           k: .72,
           y: .12 * math.sin(t * 7).abs(),
@@ -597,33 +620,57 @@ final FilmShot _boltFactory = _inFactory(
     FilmLine(18.4, 'a', 'There is nobody here, {b}.'),
   ],
   act: (t, a, b, who) {
-    final up = _ease(8, 10, t);
+    // He puts the lantern down, and takes the heart out of the crate.
+    final up = _ease(8, 9.4, t), down = _ease(6, 7, t);
+    final came = _walks(
+      a,
+      const Offset(-6, .8),
+      const Offset(-.7, .5),
+      .4,
+      6,
+      t,
+      then: 2.4,
+      talk: who == 'a',
+    );
+    const lamp = On('lantern', -1.5, .9);
+    final (lit, light) = _inHands(
+      came.copyWith(bend: .5 * _pulse(5.9, 7.6, t)),
+      'lantern',
+      side: 1,
+      drop: .3,
+      r: 0,
+      take: 1 - down,
+      from: t < 6 ? null : lamp,
+    );
+    final (has, heart) = _inHands(
+      came.copyWith(
+        bend: .5 * _pulse(7.2, 9.2, t),
+        reach: math.max(came.reach, .9 * _pulse(7.2, 9.4, t)),
+        // And turns to her with it.
+        facing: turnToward(came.facing, .9, _ease(9.2, 10.4, t)),
+      ),
+      'bulb',
+      drop: .06,
+      take: up,
+      from: const On('bulb', -.1, -.4, y: .85),
+    );
     return _cut(
       actors: [
-        _walks(
-          a,
-          const Offset(-6, .8),
-          const Offset(-.9, .4),
-          .4,
-          6,
-          t,
-          then: 1.4,
-          talk: who == 'a',
-        ),
+        down < 1 ? lit : has,
         _walks(
           b,
-          const Offset(-7.4, 1.4),
+          const Offset(-3.8, .8),
           const Offset(1.5, .9),
           .4,
-          8,
+          5.6,
           t,
           then: -1.2,
           talk: who == 'b',
         ),
       ],
       bodies: [
-        _prop(On('bulb', -.1, -.4 + .7 * up, y: .85 + .5 * up)),
-        _lantern(-6 + 5.4 * ((t - .4) / 5.6).clamp(0.0, 1.0), .8, 1.15),
+        heart,
+        light,
         // Behind them, somebody has noticed.
         if (t > 20.4 && (t < 20.7 || t > 21.2))
           Body(_hollow(4.0, -2.4, -.5, 0).polys),
@@ -638,6 +685,8 @@ final FilmShot _boltScarecrow = _nightRoom(
     On('sofa', -3.4, -2.2),
     On('lamp', -5.6, -2.8),
     On('plant', 5, -2.6),
+    // A big window onto the street.
+    On('nightwindow', 1.2, -3.2, k: 1.25, y: -.3),
   ],
   from: const Shot(.6, -1, -.35, .14, 7, y: 1.9),
   to: const Shot(1.2, -2, .05, .08, 4.8, y: 2),
@@ -668,45 +717,28 @@ final FilmShot _boltScarecrow = _nightRoom(
         talk: who == 'a',
       ),
     ],
-    bodies: [
-      // A big window onto the street, and what stands in it.
-      Body([..._stand(const On('nightwindow', 1.2, -3.36, k: 1.25, y: -.3))]),
-      Body([
-        ..._shrunk(
-          _hollow(0, 0, .2, 0, eyes: t > 16.6 ? 1 : 0).polys,
-          1.2,
-          1.75,
-          -3.12,
-          .34 + .04 * _ease(9, 9.2, t) + .08 * _ease(16, 16.2, t),
-        ),
-      ]),
+    // It stands down the street, and nobody ever sees it walk.
+    out: [
+      Body(
+        _hollow(
+          t < 9
+              ? .7
+              : t < 16
+              ? .8
+              : .3,
+          t < 9
+              ? -17
+              : t < 16
+              ? -12.6
+              : -7.2,
+          .1,
+          0,
+          eyes: t > 16.6 ? 1 : 0,
+        ).polys,
+      ),
     ],
   ),
 );
-
-/// A figure made small and flat, for something seen far off through a window.
-List<Poly> _shrunk(List<Poly> polys, double x, double y, double z, double k) {
-  final out = <Poly>[];
-  for (final q in polys) {
-    final p = q.pts;
-    final corners = [
-      for (var i = 0; i < p.length; i += 3)
-        V3(x + p[i] * k, y + p[i + 1] * k, z + p[i + 2] * k * .3),
-    ];
-    var mid = const V3(0, 0, 0);
-    for (final c in corners) {
-      mid = mid + c * (1 / corners.length);
-    }
-    final s = Poly.from(
-      corners,
-      mid - V3(q.n.x, q.n.y, q.n.z / .3).unit,
-      Color(q.argb),
-      q.finish,
-    );
-    if (s != null) out.add(s);
-  }
-  return out;
-}
 
 const _bedroom = [
   On('bigbed', 0, _bedZ),
@@ -728,7 +760,7 @@ final FilmShot _boltKnocks = _nightRoom(
     FilmLine(18.4, 'b', 'It is coming from under our bed.'),
   ],
   act: (t, a, b, who) {
-    final up = t > 7.4;
+    final up = _ease(7, 8.2, t);
     return _cut(
       actors: [
         _inBed(
@@ -737,8 +769,8 @@ final FilmShot _boltKnocks = _nightRoom(
           t,
           up: up,
           talk: who == 'a',
-          blink: up ? 0 : 1,
-          turn: up ? .4 * _pulse(14, 19, t) : 0,
+          blink: up > .1 ? 0 : 1,
+          turn: .4 * _pulse(14, 19, t),
         ),
         _inBed(
           b,
@@ -746,7 +778,7 @@ final FilmShot _boltKnocks = _nightRoom(
           t,
           up: up,
           talk: who == 'b',
-          blink: up ? 0 : 1,
+          blink: up > .1 ? 0 : 1,
           nod: .3 * _ease(18, 19, t),
         ),
       ],
@@ -771,15 +803,15 @@ final FilmShot _boltThree = _nightRoom(
     FilmLine(13.9, 'Bolt', 'NO.'),
     FilmLine(16.4, 'Bolt', 'I COUNT ZERO.'),
   ],
+  // Wide awake since the knocks.
   act: (t, a, b, who) {
-    final up = t > 3.4;
     return _cut(
       actors: [
-        _inBed(a, -.8, t, up: up, talk: who == 'a', blink: up ? 0 : 1),
-        _inBed(b, .8, t, up: up, talk: who == 'b', blink: up ? 0 : 1),
+        _inBed(a, -.8, t, up: 1, talk: who == 'a'),
+        _inBed(b, .8, t, up: 1, talk: who == 'b'),
       ],
       bodies: [
-        _quilt(up: up),
+        _quilt(up: 1),
         _bolt(2.7, .4, -2.4, t, nod: .1 * _pulse(13, 16, t)),
         // Only for a moment, by the wardrobe.
         if (t > 15.2 && t < 15.7) _hollow(-3.6, -2.4, .7, t, stoop: .2),
@@ -809,8 +841,8 @@ final FilmShot _boltNails = _workshopShot(
     actors: [
       _stands(
         a,
-        -1.4,
-        -.4,
+        -2.6,
+        .1,
         1.7,
         t,
         talk: _says(_boltNails, 'a', t),
@@ -818,8 +850,8 @@ final FilmShot _boltNails = _workshopShot(
       ),
       _stands(
         b,
-        -2.6,
-        .1,
+        -1.4,
+        -.4,
         1.7,
         t,
         seed: 2,
@@ -851,38 +883,59 @@ final FilmShot _boltNote = _nightRoom(
     FilmLine(15.6, 'b', 'The one he saved? Who is that?'),
     FilmLine(19.4, 'a', 'I do not know. But he is coming.'),
   ],
-  act: (t, a, b, who) => _cut(
-    actors: [
-      _stands(
-        a,
-        -.9,
-        .3,
-        .9,
-        t,
-        talk: who == 'a',
-        reach: .95,
-        wrap: .5,
-        nod: .2,
-      ),
-      _stands(
-        b,
-        1.0,
-        .3,
-        -.9,
-        t,
-        seed: 2,
-        talk: who == 'b',
-        tuck: .9,
-        turn: .7 * _pulse(18.4, 23, t),
-      ),
-    ],
-    bodies: [
-      _prop(const On('letter', -.45, .75, y: 1.2, r: _pi + .4)),
-      // The little light of the crate has gone out.
-      _prop(const On('glassbits', 0, -.6, y: 1.0, k: .7)),
-    ],
-  ),
+  act: (t, a, b, who) {
+    final (me, note) = _inHands(
+      _stands(a, -.9, .3, .7, t, talk: who == 'a', nod: .2),
+      'letter',
+    );
+    return _cut(
+      actors: [
+        me,
+        _stands(
+          b,
+          1.0,
+          .3,
+          -.9,
+          t,
+          seed: 2,
+          talk: who == 'b',
+          turn: .7 * _pulse(18.4, 23, t),
+        ),
+      ],
+      bodies: [
+        note,
+        // The little light of the crate has gone out.
+        _prop(const On('glassbits', 0, -.6, y: 1.0, k: .7)),
+      ],
+    );
+  },
 );
+
+/// Away from something: turning round, hurrying from [p] to [q], and turning
+/// back to [face] it from there.
+Actor _flees(
+  AvatarConfig c,
+  Offset p,
+  Offset q,
+  double t0,
+  double t1,
+  double t, {
+  required double face,
+  bool talk = false,
+  double tuck = 0,
+  double mouth = 0,
+}) {
+  final way = headingOf(p, q);
+  final x = _walks(c, p, q, t0 + .4, t1 - .5, t, talk: talk);
+  return x.copyWith(
+    facing: t < t1 - .5
+        ? turnToward(face, way, _ease(t0, t0 + .5, t))
+        : turnToward(way, face, _ease(t1 - .5, t1, t)),
+    tuckLeft: tuck,
+    tuckRight: tuck,
+    mouth: math.max(x.mouth, mouth),
+  );
+}
 
 const _hall = [
   On('doorframe', 0, -3.4),
@@ -908,28 +961,51 @@ final FilmShot _boltVoice = _nightRoom(
     FilmLine(21, 'b', 'That is not Bolt.'),
   ],
   act: (t, a, b, who) {
-    final back = _ease(17.6, 19.6, t);
     return _cut(
       actors: [
-        _stands(
-          a,
-          -1.0,
-          -1.2 + 1.2 * back,
-          _pi - .3,
-          t,
-          talk: who == 'a',
-          reach: 1.1 * _pulse(7.4, 10.4, t),
-        ),
-        _stands(
-          b,
-          .9 - .2 * _ease(5.4, 6.6, t),
-          -.6 - .9 * _ease(5.4, 6.6, t) + 1.4 * back,
-          _pi + .3,
-          t,
-          seed: 2,
-          talk: who == 'b',
-          tuck: back,
-        ),
+        if (t < 16.8)
+          _stands(
+            a,
+            1.0,
+            -1.2,
+            _pi + .3,
+            t,
+            talk: who == 'a',
+            reach: 1.1 * _pulse(7.4, 10.4, t),
+          )
+        else
+          _flees(
+            a,
+            const Offset(1.0, -1.2),
+            const Offset(1.2, .3),
+            16.9,
+            19.6,
+            t,
+            face: _pi + .3,
+            talk: who == 'a',
+          ),
+        if (t < 16.6)
+          _stands(
+            b,
+            -1.1,
+            -.6 - .7 * _ease(5.4, 6.6, t),
+            _pi - .3,
+            t,
+            seed: 2,
+            talk: who == 'b',
+          ).copyWith(swing: t > 5.4 && t < 6.6 ? strideAt(t * 1.4) * .5 : 0)
+        else
+          _flees(
+            b,
+            const Offset(-1.1, -1.3),
+            const Offset(-1.1, .2),
+            16.6,
+            19.4,
+            t,
+            face: _pi - .3,
+            talk: who == 'b',
+            tuck: _ease(18.6, 19.6, t),
+          ),
       ],
       bodies: [_door(0, .02 * _pulse(22.6, 24.6, t) * (1 + math.sin(t * 30)))],
     );
@@ -955,26 +1031,27 @@ final FilmShot _boltEnters = _nightRoom(
     FilmLine(19.4, 'a', 'RUN!'),
   ],
   act: (t, a, b, who) {
-    final back = 1.8 * _ease(6, 12, t);
     return _cut(
       actors: [
-        _stands(
+        _flees(
           a,
-          -1.4,
-          -.6 + back,
-          _pi - .3,
+          const Offset(1.2, .3),
+          const Offset(1.6, 1.4),
+          6,
+          8.6,
           t,
+          face: _pi + .3,
           talk: who == 'a',
-          arms: .4 * _ease(8, 9, t),
           mouth: _pulse(19.2, 21, t),
         ),
-        _stands(
+        _flees(
           b,
-          1.4,
-          -.4 + back,
-          _pi + .3,
+          const Offset(-1.1, .2),
+          const Offset(-1.6, 1.5),
+          6.4,
+          9,
           t,
-          seed: 2,
+          face: _pi - .3,
           talk: who == 'b',
           tuck: 1,
         ),
@@ -1002,6 +1079,8 @@ final FilmShot _boltChase = _nightRoom(
   gloom: .9,
   nerves: 1,
   soft: .2,
+  road: _hallRoad,
+  set: _hallSet,
   from: const Shot(1, 0, .5, .12, 9, y: 1.7),
   to: const Shot(1.4, 0, -.35, .1, 7, y: 1.8),
   shade: (t) => .85 * _flicker(t, 12),
@@ -1014,7 +1093,7 @@ final FilmShot _boltChase = _nightRoom(
     FilmLine(18, 'b', 'No. I am never tired!'),
   ],
   act: (t, a, b, who) {
-    final run = t * 7;
+    final run = t * _hallRoad.pace;
     Actor runs(AvatarConfig c, double x, double z, bool talk, double seed) {
       final s = strideAt(run + seed);
       return Actor(
@@ -1031,8 +1110,8 @@ final FilmShot _boltChase = _nightRoom(
 
     return _cut(
       actors: [
-        runs(a, 2.6, -.2, who == 'a', 0),
-        runs(b, 1.5 + .2 * math.sin(t), .9, who == 'b', .6),
+        runs(a, 3.0, 1.3, who == 'a', 0),
+        runs(b, 1.2 + .2 * math.sin(t), -.6, who == 'b', .6),
       ],
       bodies: [
         _hollow(
@@ -1044,27 +1123,30 @@ final FilmShot _boltChase = _nightRoom(
           stoop: .25,
           walk: true,
         ),
-        ..._passing('nightwindow', t, speed: 7, gap: 8, z: -3.4),
-        ..._passing('coats', t, speed: 7, gap: 16, z: -3.4, from: 4),
-        ..._passing('nightstand', t, speed: 7, gap: 16, z: -2.9, from: 11),
       ],
     );
   },
 );
+
+/// Where the Hollow is while it looks for them.
+double _prowls(double t) =>
+    -6.4 + 4.7 * _ease(2, 8, t) - 3.4 * _ease(17.8, 21.2, t);
 
 final FilmShot _boltHide = _nightRoom(
   seconds: 27,
   gloom: 1,
   nerves: .15,
   set: const [
-    On('wardrobe', -5, -2.8),
-    On('nightwindow', 4.6, -3.4),
-    On('sofa', 0, .2),
-    On('lamp', 3, -2.8),
+    On('nightwindow', -4.6, -3.4),
+    On('nightwindow', 5.2, -3.4),
+    // Its side to us: they are on one side of it, and it is on the other.
+    On('bigwardrobe', .6, -1.75, r: -_pi / 2),
+    On('lamp', -6.6, -2.4),
   ],
-  from: const Shot(0, .6, .25, .2, 7, y: 1.2),
-  to: const Shot(0, .8, -.05, .14, 5, y: 1.3),
+  from: const Shot(.4, -1, .2, .12, 9.6, y: 1.9),
+  to: const Shot(.9, -1.4, .06, .08, 6.4, y: 1.7),
   shade: (t) => t > 23.4 ? 1 : 0,
+  seeker: (t) => V3(_prowls(t) + .3, 3.2, -1.2),
   lines: const [
     FilmLine(1, '', 'It could not see in the dark. So it listened.'),
     FilmLine(6, 'The Hollow', 'I LISTEN FOR BREATHING.'),
@@ -1074,23 +1156,28 @@ final FilmShot _boltHide = _nightRoom(
     FilmLine(21.6, 'b', 'Hic.'),
   ],
   act: (t, a, b, who) {
-    // It comes along behind the sofa, stops, bends, and goes on.
-    final x = -5.4 + 5.2 * _ease(2, 8, t) + 4.6 * _ease(17.6, 21, t);
-    final go = (t > 2 && t < 8) || (t > 17.6 && t < 21);
-    final look = _pulse(8, 17, t);
+    // It comes along on the other side of the wardrobe, stops, bends down to
+    // it, and goes away again.
+    final x = _prowls(t);
+    final go = (t > 2 && t < 8) || (t > 17.8 && t < 21.2);
+    final look = _pulse(8, 17.4, t);
+    final heard = _ease(21.9, 22.5, t);
     return _cut(
       actors: [
         for (final (i, c) in [a, b].indexed)
           _stands(
             c,
-            i == 0 ? -.62 : .62,
-            1.5,
-            i == 0 ? .3 : -.3,
+            i == 0 ? 2.1 : 3.4,
+            -2.5,
+            0,
             t,
+            y: .02,
             sit: 1,
             reach: .3,
             tuck: 1,
-            nod: .2 - .5 * _pulse(8, 12, t) * i,
+            turn: i == 0 ? -.7 * _pulse(2, 8, t) + .5 * _pulse(18, 21, t) : -.8,
+            nod: .16 - .4 * _pulse(8, 12, t) * i,
+            roll: i == 0 ? 0 : .1,
             blink: i == 0 && t > 11 && t < 17 ? 1 : 0,
             mouth: i == 1 ? .9 * _pulse(21.4, 22.2, t) : 0,
             jump: i == 1 ? .1 * _pulse(21.4, 21.9, t) : 0,
@@ -1101,16 +1188,18 @@ final FilmShot _boltHide = _nightRoom(
         _hollow(
           x,
           -1.2,
-          t > 21.8
-              ? 0
-              : go
+          t < 17.4
               ? _pi / 2
-              : .1,
+              : turnToward(
+                  turnToward(_pi / 2, -_pi / 2, _ease(17.2, 17.9, t)),
+                  _pi / 2,
+                  heard,
+                ),
           t,
           walk: go,
-          stoop: .8 * look,
-          turn: t > 21.8 ? 0 : .5 * math.sin(t * .8) * look,
-          eyes: t > 21.8 ? 1.8 : 1,
+          stoop: .55 * look,
+          turn: .4 * math.sin(t * .8) * look,
+          eyes: 1 + .8 * heard,
         ),
       ],
     );
@@ -1131,12 +1220,12 @@ final FilmShot _boltPlan = _streetShot(
   ],
   play: (t, a, b) => _cut(
     actors: [
-      _stands(a, -2.0, .5, 1.3, t, talk: _says(_boltPlan, 'a', t)),
+      _stands(a, -1.76, 1.05, 1.5, t, talk: _says(_boltPlan, 'a', t)),
       _stands(
         b,
-        1.7,
-        .6,
-        -1.3,
+        1.1,
+        1.1,
+        -1.5,
         t,
         seed: 2,
         talk: _says(_boltPlan, 'b', t),
@@ -1146,14 +1235,14 @@ final FilmShot _boltPlan = _streetShot(
     ],
     bodies: [
       _bolt(
-        -.2,
+        -.4,
         .1,
         .2 * math.sin(t * .6),
         t,
         nod: .2 * _pulse(12, 17, t),
         arms: .35 * _ease(12, 13, t),
       ),
-      _prop(const On('dog', .7, 1.7, r: -.6, k: .72)),
+      _prop(const On('dog', .4, 2.1, r: -.6, k: .72)),
       if (t > 7 && t < 11) _hollow(8.4, -4.4, -1.0, t, walk: true),
     ],
   ),
@@ -1171,42 +1260,51 @@ final FilmShot _boltRows = _inFactory(
     FilmLine(14, 'a', 'Bolt, they are all looking at you.'),
     FilmLine(18.4, 'Bolt', 'NO. THEY ARE LOOKING AT {b}.'),
   ],
-  act: (t, a, b, who) => _cut(
-    actors: [
+  act: (t, a, b, who) {
+    final (me, lantern) = _inHands(
       _walks(
         a,
-        const Offset(-6.4, .9),
-        const Offset(-.9, .7),
+        const Offset(-6.4, 1.5),
+        const Offset(-2.7, 1.6),
         .2,
         7,
         t,
         then: _pi - .5,
         talk: who == 'a',
       ),
-      _walks(
-        b,
-        const Offset(-7.6, -.2),
-        const Offset(-2.2, .1),
-        .2,
-        7,
-        t,
-        then: _pi - .7,
-        talk: who == 'b',
-      ),
-    ],
-    bodies: [
-      _bolt(
-        -4.6 + 5.4 * ((t - .2) / 7).clamp(0.0, 1.0),
-        -.4,
-        t < 7.2 ? _pi / 2 : turnToward(_pi / 2, _pi, _ease(8, 9, t)),
-        t,
-        walk: t < 7.2,
-        nod: -.1,
-      ),
-      _eyesOpen(t, 7.6, each: .22),
-      _lantern(-5.9 + 5.5 * ((t - .2) / 6.8).clamp(0.0, 1.0), .8, 1.3),
-    ],
-  ),
+      'lantern',
+      side: 1,
+      drop: .3,
+      r: 0,
+    );
+    return _cut(
+      actors: [
+        me,
+        _walks(
+          b,
+          const Offset(-7.8, -.5),
+          const Offset(-2.4, -.3),
+          .2,
+          7,
+          t,
+          then: _pi - .7,
+          talk: who == 'b',
+        ),
+      ],
+      bodies: [
+        _bolt(
+          -4.6 + 4.2 * ((t - .2) / 7).clamp(0.0, 1.0),
+          -.6,
+          t < 7.2 ? _pi / 2 : turnToward(_pi / 2, _pi, _ease(8, 9, t)),
+          t,
+          walk: t < 7.2,
+          nod: -.1,
+        ),
+        _eyesOpen(t, 7.6, each: .22),
+        lantern,
+      ],
+    );
+  },
 );
 
 final FilmShot _boltJob = _inFactory(
@@ -1227,14 +1325,16 @@ final FilmShot _boltJob = _inFactory(
     actors: [
       _stands(
         a,
-        -.9 + .5 * _ease(3.6, 4.6, t),
-        .9,
+        -2.7 + .5 * _ease(3.6, 4.6, t),
+        1.6,
         1.4,
         t,
         talk: who == 'a',
         arms: .7 * _pulse(3.6, 9, t),
-      ),
-      _stands(b, -2.2, .7, 1.4, t, seed: 2, tuck: 1),
+        // The hand toward the robot stays down.
+        right: 0,
+      ).copyWith(swing: t > 3.6 && t < 4.6 ? strideAt(t * 1.4) * .6 : 0),
+      _stands(b, -2.4, -.3, 1.4, t, seed: 2, tuck: 1),
     ],
     bodies: [
       _bolt(
@@ -1278,25 +1378,38 @@ final _boltTruth = _inFactory(
   ],
   act: (t, a, b, who) => _cut(
     actors: [
-      _stands(a, -2.0, .9, 1.3, t, talk: who == 'a', nod: .1),
-      _stands(
-        b,
-        -.7 + .6 * _ease(16, 19, t),
-        .3,
-        1.5,
-        t,
-        seed: 2,
-        talk: who == 'b',
-        tuck: _ease(.4, 1.4, t) * (1 - _ease(21, 23, t)),
-        nod: .22 * _pulse(9, 16, t),
-        reach: .7 * _ease(22, 24, t),
-        left: 0,
-      ),
+      _stands(a, -2.2, 1.6, 1.3, t, talk: who == 'a', nod: .1),
+      // {b} goes past, to have a better look.
+      if (t < 3)
+        _walks(
+          b,
+          const Offset(-2.4, -.3),
+          const Offset(-.7, -.4),
+          .8,
+          2.8,
+          t,
+          then: 1.5,
+          talk: who == 'b',
+        )
+      else
+        _stands(
+          b,
+          -.7 + 1.1 * _ease(16, 19, t),
+          -.4 + .1 * _ease(16, 19, t),
+          1.5,
+          t,
+          seed: 2,
+          talk: who == 'b',
+          tuck: _ease(3.2, 4.2, t) * (1 - _ease(21, 23, t)),
+          nod: .22 * _pulse(9, 16, t),
+          reach: .7 * _ease(22, 24, t),
+          left: 0,
+        ).copyWith(swing: strideAt(1.1 * _ease(16, 19, t)) * .5),
     ],
     bodies: [
       _hollow(
-        2.0,
-        .1,
+        2.6,
+        -.6,
         -_pi / 2,
         t,
         stoop: .5 + .2 * _ease(19, 21, t),
@@ -1304,7 +1417,17 @@ final _boltTruth = _inFactory(
         eyes: .7,
         kind: .5 * _ease(9, 14, t),
       ),
-      _bolt(-3.4, -.8, 1.2, t, nod: .1),
+      // He makes room, and stays near.
+      _bolt(
+        .4,
+        -.6 - 1.8 * _ease(.2, 2, t),
+        t < 2.2
+            ? turnToward(_pi / 2, _pi, _ease(0, .4, t))
+            : turnToward(_pi, .9, _ease(2.2, 3, t)),
+        t,
+        walk: t < 2,
+        nod: .1,
+      ),
       _eyesOpen(t, -20, kind: .5 * _ease(9, 14, t)),
     ],
     air: t > 10 && t < 15 ? _sparkle(t, 0, .3, kind: 'heart') : const [],
@@ -1325,34 +1448,47 @@ final FilmShot _boltHeart = _inFactory(
     FilmLine(20, 'Bolt', 'NO. THERE IS ENOUGH FOR TWO.'),
   ],
   act: (t, a, b, who) {
-    final hold = _ease(3, 7, t), give = _ease(14, 19, t);
+    final hold = _ease(3.6, 7, t), give = _ease(14, 19, t);
     return _cut(
       actors: [
-        _stands(a, -1.5, .9, 1.2, t, talk: who == 'a', nod: -.1),
-        _stands(
-          b,
-          -2.6,
-          .5,
-          1.3,
-          t,
-          seed: 2,
-          talk: who == 'b',
-          reach: .9 * _pulse(15.6, 20, t),
-        ),
+        _stands(a, -2.2, 1.6, 1.3, t, talk: who == 'a', nod: -.1),
+        // {b} makes room for him.
+        if (t < 2.4)
+          _walks(
+            b,
+            const Offset(.4, -.3),
+            const Offset(-.7, 1.0),
+            .1,
+            1.9,
+            t,
+            then: 1.4,
+          )
+        else
+          _stands(
+            b,
+            -.7,
+            1.0,
+            1.4,
+            t,
+            seed: 2,
+            talk: who == 'b',
+            reach: .9 * _pulse(15.6, 20, t),
+          ),
       ],
       bodies: [
         _bolt(
           .4 + .5 * hold,
-          -.4,
-          _pi / 2,
+          -2.4 + 1.8 * _ease(1.2, 3, t),
+          turnToward(0, _pi / 2, _ease(2.8, 3.6, t)),
           t,
+          walk: t > 1.2 && t < 3,
           arms: .95 * hold,
           open: .5 * (1 - hold),
           nod: -.15,
         ),
         _hollow(
-          2.6 - .5 * hold,
-          -.4,
+          2.65 - .2 * hold,
+          -.6,
           -_pi / 2,
           t,
           stoop: .6,
@@ -1388,18 +1524,18 @@ final FilmShot _boltMany = _inFactory(
     actors: [
       _stands(
         a,
-        -1.6,
-        .8,
-        1.1,
+        -2.4,
+        1.6,
+        1.2,
         t,
         talk: who == 'a',
         reach: .6 * _pulse(4, 8, t),
       ),
       _stands(
         b,
-        -2.7,
-        .5,
-        1.2,
+        -.9,
+        1.0,
+        1.1,
         t,
         seed: 2,
         arms: .8 * _ease(12.4, 13.4, t),
@@ -1415,8 +1551,8 @@ final FilmShot _boltMany = _inFactory(
         arms: .4 * _pulse(7, 12, t),
       ),
       _hollow(
-        2.1,
-        -.3,
+        2.4,
+        -.4,
         -.7,
         t,
         kind: 1,
@@ -1502,5 +1638,20 @@ final _theBolt = Film(
       'The Hollow: also just here',
       'We still do not have a cat',
     ]),
+  ],
+  parts: [
+    (_boltBefore, 'The Old Toy Factory'),
+    (_bolt1, 'Hello, I Am Bolt'),
+    (_bolt4, 'How to Hug'),
+    (_boltScarecrow, 'The Scarecrow'),
+    (_boltKnocks, 'Three Knocks'),
+    (_boltNails, 'The Closed Door'),
+    (_bolt6, 'Go Away, Bolt'),
+    (_boltVoice, 'The Voice at the Door'),
+    (_boltChase, 'Do Not Look Back'),
+    (_bolt8, 'What It Wants'),
+    (_boltRows, 'Back to the Factory'),
+    (_boltHeart, 'A Heart for You'),
+    (_bolt9, 'Free Hugs'),
   ],
 );

@@ -3,7 +3,8 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/graphics/solid.dart' show V3;
-import '../../../core/widgets/blocky_character.dart' show blinkAt;
+import '../../../core/widgets/blocky_character.dart'
+    show BlockyCharacterPainter, blinkAt;
 import '../room/room_choreo.dart';
 
 /// What somebody is busy with, on or at a thing.
@@ -37,6 +38,12 @@ enum Panel {
   hiromitsu,
   cafe,
   snacks,
+  icecream,
+  candy,
+  popcorn,
+  churros,
+  drinks,
+  grill,
   tickets,
   cinema,
   outfits,
@@ -45,6 +52,7 @@ enum Panel {
   booth,
   wish,
   prize,
+  rides,
 }
 
 /// What a thing is for. [seats] are spots on it (x sideways, y up, z forward);
@@ -59,6 +67,8 @@ class Use {
     this.face = 0,
     this.task,
     this.done,
+    this.roomy = false,
+    this.stretched = false,
   });
 
   final String label;
@@ -75,6 +85,12 @@ class Use {
 
   /// Shown while you are at it.
   final String? done;
+
+  /// A ride to lean back in, with nothing to hold on to.
+  final bool roomy;
+
+  /// A ride to sit on flat, legs straight ahead.
+  final bool stretched;
 }
 
 const _pi = math.pi;
@@ -88,7 +104,7 @@ const usesOf = <String, Use>{
     'Sit',
     Icons.weekend_rounded,
     doing: Doing.sit,
-    seats: [V3(-.66, .72, .16), V3(.66, .72, .16)],
+    seats: [V3(-.77, .72, .16), V3(.77, .72, .16)],
   ),
   'bed': Use(
     'Lie down',
@@ -279,7 +295,7 @@ const usesOf = <String, Use>{
     'Soak',
     Icons.hot_tub_rounded,
     doing: Doing.soak,
-    seats: [V3(-.6, .4, -1.0), V3(.6, .4, -1.0)],
+    seats: [V3(-.76, .4, -1.0), V3(.76, .4, -1.0)],
     task: 'relax',
     done: 'This is the life',
   ),
@@ -341,7 +357,18 @@ const usesOf = <String, Use>{
     Icons.confirmation_num_rounded,
     panel: Panel.tickets,
   ),
-  'popcorn': Use('Get popcorn', Icons.fastfood_rounded, panel: Panel.snacks),
+  'popcorn': Use('Get popcorn', Icons.fastfood_rounded, panel: Panel.popcorn),
+  'churrostall': Use('Get churros', Icons.cookie_rounded, panel: Panel.churros),
+  'drinkstall': Use(
+    'Get a cold drink',
+    Icons.local_drink_rounded,
+    panel: Panel.drinks,
+  ),
+  'grillstall': Use(
+    'Get something grilled',
+    Icons.outdoor_grill_rounded,
+    panel: Panel.grill,
+  ),
   // Sat in by hand (see the cinema), but your partner is looked up here.
   'cineseat': Use(
     'Watch the film',
@@ -357,21 +384,21 @@ const usesOf = <String, Use>{
     'Sit',
     _sit,
     doing: Doing.sit,
-    seats: [V3(-.6, .74, .1), V3(.6, .74, .1)],
+    seats: [V3(-.76, .74, .1), V3(.76, .74, .1)],
   ),
   // Outdoors.
   'parkbench': Use(
     'Sit',
     _sit,
     doing: Doing.sit,
-    seats: [V3(-.57, .72, 0), V3(.57, .72, 0)],
+    seats: [V3(-.76, .72, 0), V3(.76, .72, 0)],
     task: 'bench',
   ),
   'swings': Use(
     'Swing',
     Icons.attractions_rounded,
     doing: Doing.swing,
-    seats: [V3(-1.08, .78, 0), V3(1.08, .78, 0)],
+    seats: [V3(-1.18, .78, -.2), V3(1.18, .78, -.2)],
     done: 'Higher!',
   ),
   'pond': Use(
@@ -386,17 +413,17 @@ const usesOf = <String, Use>{
     doing: Doing.admire,
     done: 'So calm',
   ),
-  'icecart': Use('Get ice cream', Icons.icecream_rounded, panel: Panel.snacks),
-  'candystall': Use(
-    'Get candy floss',
-    Icons.cookie_rounded,
-    panel: Panel.snacks,
+  'icecart': Use(
+    'Get ice cream',
+    Icons.icecream_rounded,
+    panel: Panel.icecream,
   ),
+  'candystall': Use('Get sweets', Icons.cookie_rounded, panel: Panel.candy),
   'log': Use(
     'Sit by the fire',
     _sit,
     doing: Doing.sit,
-    seats: [V3(-.57, .6, 0), V3(.57, .6, 0)],
+    seats: [V3(-.76, .6, 0), V3(.76, .6, 0)],
     task: 'sea',
   ),
   'sandcastle': Use(
@@ -418,21 +445,85 @@ const usesOf = <String, Use>{
     Icons.celebration_rounded,
     panel: Panel.prize,
   ),
+  // The rides know their own seats (see `rides.dart`).
   'wheelbase': Use(
     'Ride the wheel',
     Icons.attractions_rounded,
     doing: Doing.ride,
-    seats: [V3(-.56, 0, 0), V3(.56, 0, 0)],
     task: 'wheel',
     done: 'You can see everything',
+    roomy: true,
   ),
+  'coaster': Use(
+    'Ride the Comet',
+    Icons.rocket_launch_rounded,
+    doing: Doing.ride,
+    task: 'coaster',
+    done: 'Hold on tight!',
+  ),
+  'carousel': Use(
+    'Ride the carousel',
+    Icons.attractions_rounded,
+    doing: Doing.ride,
+    done: 'Giddy up',
+  ),
+  'pirateship': Use(
+    'Ride the pirate ship',
+    Icons.sailing_rounded,
+    doing: Doing.ride,
+    done: 'All aboard!',
+  ),
+  'droptower': Use(
+    'Ride the Star Drop',
+    Icons.south_rounded,
+    doing: Doing.ride,
+    done: 'Do not look down',
+  ),
+  'flyingchairs': Use(
+    'Ride the flying chairs',
+    Icons.cyclone_rounded,
+    doing: Doing.ride,
+    done: 'Up, up and round',
+  ),
+  'bumpercars': Use(
+    'Drive a bumper car',
+    Icons.directions_car_rounded,
+    doing: Doing.ride,
+    done: 'Bump!',
+  ),
+  'teacups': Use(
+    'Spin in a teacup',
+    Icons.coffee_rounded,
+    doing: Doing.ride,
+    done: 'Round and round',
+  ),
+  'bigslide': Use(
+    'Ride the big slide',
+    Icons.waves_rounded,
+    doing: Doing.ride,
+    task: 'slide',
+    done: 'Wheeee!',
+    stretched: true,
+  ),
+  'fireworks': Use(
+    'Watch the fireworks',
+    Icons.celebration_rounded,
+    doing: Doing.ride,
+    task: 'fireworks',
+    done: 'Look up',
+    stretched: true,
+  ),
+  'highstriker': Use('Hit the bell', Icons.gavel_rounded, panel: Panel.prize),
+  'ringtoss': Use('Throw rings', Icons.trip_origin_rounded, panel: Panel.prize),
+  'duckpond': Use('Hook a duck', Icons.phishing_rounded, panel: Panel.prize),
+  'fairboard': Use('Choose a ride', Icons.map_rounded, panel: Panel.rides),
 };
 
 /// Which arms to fold in on [seat] of [u], so nobody sits in anybody's arm:
 /// the one next to your partner when they are there too ([both]), and both
-/// where there is only just room for a body.
+/// where there is only just room for a body. The rides have their own, see
+/// `Ride.tuck`.
 ({double left, double right}) tuckOn(Use u, int seat, {required bool both}) {
-  if (u.doing == Doing.ride) return (left: 1, right: 1);
   // In bed they lie at the sides. On the chest they would hide the face.
   if (u.doing == Doing.lie) return (left: 0, right: 0);
   if (u.doing == Doing.swing || u.seats.length != 2) {
@@ -448,7 +539,9 @@ const usesOf = <String, Use>{
 
 /// Somebody at [at] facing [facing], [t] seconds into [d]. [tuckLeft] and
 /// [tuckRight] fold an arm in, see [tuckOn]. Lying down, [glance] turns the head
-/// to whoever is beside them.
+/// to whoever is beside them. [thrill] is how wild a ride is, and on a swing how
+/// fast it goes, forward or (below 0) back. [roomy] is for the rides with room and
+/// [stretched] for the ones to sit on flat, see [Use].
 Pose doingPose(
   Doing d,
   double t,
@@ -458,6 +551,9 @@ Pose doingPose(
   double tuckLeft = 0,
   double tuckRight = 0,
   double glance = 0,
+  double thrill = 0,
+  bool roomy = false,
+  bool stretched = false,
 }) {
   final breath = (math.sin(t * 2.1 + seed) + 1) * .02;
   final blink = blinkAt(t, seed);
@@ -473,6 +569,7 @@ Pose doingPose(
     double reach = 0,
     double left = 1,
     double right = 1,
+    double hold = 0,
     double wrap = 0,
     double sit = 0,
     double knee = 0,
@@ -500,6 +597,8 @@ Pose doingPose(
     leftArm: left,
     rightArm: right,
     wrap: wrap,
+    holdLeft: hold,
+    holdRight: hold,
     tuckLeft: tuckLeft,
     tuckRight: tuckRight,
     sit: sit,
@@ -511,9 +610,32 @@ Pose doingPose(
   );
 
   return switch (d) {
-    Doing.sit || Doing.ride => pose(
+    // Leaning back with the hands on the bench, looking about.
+    Doing.ride when roomy => pose(
       sit: 1,
-      knee: at.y > .5 || d == Doing.ride ? 1 : 0,
+      knee: 1,
+      reach: .06 + .03 * math.sin(t * .8 + seed),
+      jump: breath * .5,
+      mouth: .12,
+      roll: .05 * math.sin(t * .7 + seed),
+      turn: .4 * math.sin(t * .31 + seed),
+    ),
+    // Hands up and screaming, the wilder it gets.
+    Doing.ride => pose(
+      sit: 1,
+      knee: stretched ? 0 : 1,
+      // Up past the front, so that nobody gets an elbow in the ear.
+      reach: .3 * (1 - thrill) + thrill * (1.7 + .06 * math.sin(t * 13 + seed)),
+      wrap: .4 * (1 - thrill),
+      mouth: thrill < .15 ? .12 : .3 + .6 * thrill,
+      eyes: thrill > .8 && seed > .5 ? 1 : blink,
+      roll: .05 * math.sin(t * .7 + seed) * (1 - thrill),
+      nod: -.1 * thrill,
+      turn: .25 * math.sin(t * .4 + seed) * (1 - thrill),
+    ),
+    Doing.sit => pose(
+      sit: 1,
+      knee: at.y > .5 ? 1 : 0,
       reach: .3,
       wrap: .4,
       roll: .05 * math.sin(t * .7 + seed),
@@ -641,18 +763,16 @@ Pose doingPose(
       wrap: .5,
       jump: breath,
     ),
-    Doing.swing => () {
-      final a = .5 * math.sin(t * 2.0 + seed);
-      return pose(
-        sit: 1,
-        knee: .55 + .45 * math.cos(t * 2.0 + seed),
-        reach: 1.05,
-        lean: -a * .5,
-        dx: math.sin(facing) * math.sin(a) * 2.4,
-        dz: math.cos(facing) * math.sin(a) * 2.4,
-        y: (1 - math.cos(a)) * 2.4,
-        mouth: .5,
-      );
-    }(),
+    // The swing itself takes them along. Legs out on the way forward, and under
+    // the seat on the way back.
+    Doing.swing => pose(
+      sit: 1,
+      knee: .55 - .5 * thrill,
+      lean: -.1 * thrill,
+      hold: BlockyCharacterPainter.onRope,
+      nod: .1 * thrill,
+      mouth: .2 + .4 * thrill.abs(),
+      turn: .3 * math.sin(t * .4 + seed),
+    ),
   };
 }

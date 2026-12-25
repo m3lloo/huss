@@ -416,7 +416,6 @@ def small():
          .5)
     save('chime', mix(1.9, *[(i * .11, bell(hz(n), 1, .4))
                              for i, n in enumerate((72, 76, 79, 84, 88))]), .55)
-    save('blip', mix(.07, (0, keys(hz(79), .02, .5))), .3)
     save('door', mix(.45, (0, thump(.7)), (.12, brush(.12, rng, .2))), .5)
     save('shutter', mix(.3, (0, brush(.6, rng, .05)), (.09, brush(.4, rng, .04)),
                         (.0, thump(.2))), .6)

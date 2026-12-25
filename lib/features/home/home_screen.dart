@@ -16,10 +16,12 @@ import '../huss/missed_huss_dialog.dart';
 import '../together/world/whereabouts.dart';
 import '../../domain/milestones.dart';
 import 'milestone_ui.dart';
+import 'new_year_card.dart';
 import 'huss_note_dialog.dart';
 import 'streak_restore_dialog.dart';
 import '../../core/motion/motion.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/new_year.dart';
 import '../../core/widgets/block.dart';
 import '../../core/widgets/blocky_character.dart';
 import '../../core/widgets/scene.dart';
@@ -55,6 +57,57 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void initState() {
     super.initState();
     _selectedUid = widget.initialTo;
+    _life;
+    _waitForMidnight();
+  }
+
+  /// A timer stands still while the phone sleeps, and the app can stay open for
+  /// days: so it is set again every time somebody comes back.
+  late final _life = AppLifecycleListener(
+    onResume: () {
+      if (mounted) setState(_waitForMidnight);
+    },
+  );
+  Timer? _midnight;
+
+  /// Up late? Then the new year begins right here. The nights left are counted
+  /// at midnight too.
+  void _waitForMidnight([Duration? sooner]) {
+    _midnight?.cancel();
+    if (!NewYear.season()) return;
+    final now = NewYear.now;
+    final next = DateTime(now.year, now.month, now.day + 1).difference(now);
+    _midnight = Timer(sooner ?? next, () {
+      if (mounted) setState(_waitForMidnight);
+    });
+  }
+
+  /// Whether Home is what is seen, and not a page on top of it.
+  bool get _onTop {
+    final router = GoRouter.maybeOf(context);
+    if (router == null) return true;
+    final now = router.routerDelegate.currentConfiguration;
+    return now.isEmpty || now.last.matchedLocation == Routes.home;
+  }
+
+  /// The first time HUSS is opened in the new year.
+  void _wish(AvatarConfig mine, AvatarConfig? theirs) {
+    if (!NewYear.season() || !NewYear.here()) return;
+    final settings = ref.read(appSettingsProvider);
+    final key = 'newYear:${NewYear.year()}';
+    if (settings.seenScenes.contains(key)) return;
+    if (!_onTop) {
+      // In our little world or at the cinema: as soon as they are back.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _waitForMidnight(const Duration(seconds: 5));
+      });
+      return;
+    }
+    settings.markSeen(key);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await missedHussesTold();
+      if (mounted) await showNewYear(context, mine: mine, theirs: theirs);
+    });
   }
 
   @override
@@ -80,6 +133,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   void dispose() {
     _ticker?.cancel();
+    _midnight?.cancel();
+    _life.dispose();
     super.dispose();
   }
 
@@ -240,6 +295,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           if (c.other.uid == _selectedUid) selected = c;
         }
         selected ??= connected.isEmpty ? null : connected.first;
+        if (profile != null && !loading) {
+          _wish(profile.avatar, selected?.other.avatar);
+        }
         // Keep the home-screen widget pointed at the person shown here.
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (BackgroundMusic.instance.disabledForTests) return;
@@ -270,6 +328,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           }
         }
 
+        final card = NewYear.season() && profile != null
+            ? NewYearCard(mine: profile.avatar, theirs: selected?.other.avatar)
+            : null;
+        // On a phone on its side it scrolls along with the buttons.
+        final low = context.screen.height < 480 && connected.isNotEmpty;
         return Column(
           children: [
             TabHeader(
@@ -294,6 +357,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
               ],
             ),
+            if (card != null && !low) card,
             InTheWorld(people: connected),
             Expanded(
               child: loading && connected.isEmpty
@@ -301,6 +365,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   : connected.isEmpty
                   ? _EmptyHome(avatar: profile?.avatar ?? AvatarConfig.defaults)
                   : _Sender(
+                      card: low ? card : null,
                       connected: connected,
                       selected: selected,
                       favorites: settings,
@@ -421,8 +486,11 @@ class _Sender extends StatelessWidget {
     this.burst = 0,
     this.note = '',
     this.onNote,
+    this.card,
   });
 
+  /// Something to say above the buttons.
+  final Widget? card;
   final List<Connection> connected;
   final Connection? selected;
   final AppSettings favorites;
@@ -536,6 +604,7 @@ class _Sender extends StatelessWidget {
           streak: streak,
         );
         final controls = [
+          ?card,
           const SizedBox(height: 14),
           people,
           const SizedBox(height: 8),

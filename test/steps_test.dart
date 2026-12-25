@@ -92,6 +92,29 @@ class _Walk {
 }
 
 void main() {
+  test('who carries whom goes along with every step', () {
+    const note = CarryNote('bridal', 1234, mine: true, mirror: true);
+    final data = const Footstep(level: 'fair', at: 5, carry: note).encode('a');
+    final read = Footstep.decode(data, 'a')!.carry!;
+    expect(
+      (read.kind, read.at, read.mine, read.mirror),
+      ('bridal', 1234, true, true),
+    );
+    expect(Footstep.decode(data.replaceAll('1234', '"x"'), 'a')!.carry, isNull);
+  });
+
+  test('two moves at the same moment: both phones choose the same one', () {
+    for (final (a, b) in [(100, 200), (200, 100), (5, 5), (0, 90000)]) {
+      // Phone a comes first in the alphabet.
+      final onA = CarryNote.yields(a, b, first: false);
+      final onB = CarryNote.yields(b, a, first: true);
+      expect(onA, isNot(onB), reason: '$a $b');
+    }
+    // The first of two that crossed; the newest of two that did not.
+    expect(CarryNote.yields(100, 200, first: true), isFalse);
+    expect(CarryNote.yields(100, 90000, first: false), isTrue);
+  });
+
   test('a step says everything the other phone needs', () {
     const s = Footstep(
       level: 'beach',

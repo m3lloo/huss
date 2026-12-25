@@ -21,7 +21,11 @@ FilmShot _nightRoom({
   bool rain = false,
   double Function(double t)? shade,
   double Function(double t)? flash,
+  _Road? road,
+  V3 Function(double t)? seeker,
 }) => _scene(
+  road: road,
+  seeker: seeker,
   seconds: seconds,
   lines: lines,
   top: 0x10142A,
@@ -43,35 +47,6 @@ FilmShot _nightRoom({
 /// A door in the back wall at [x], [open] from 0 to 1 into the room.
 Body _door(double x, double open, {double z = -3.3}) =>
     _prop(On('doorleaf', x - .88, z, r: -1.75 * open));
-
-/// Things going past while whoever we follow stays in the picture.
-List<Body> _passing(
-  String id,
-  double t, {
-  required double speed,
-  required double gap,
-  required double z,
-  double k = 1,
-  double r = 0,
-  double y = 0,
-  double from = 0,
-}) {
-  final n = (48 / gap).ceil();
-  final span = n * gap;
-  return [
-    for (var i = 0; i < n; i++)
-      _prop(
-        On(
-          id,
-          (from + i * gap - t * speed) % span - span / 2,
-          z,
-          k: k,
-          r: r,
-          y: y,
-        ),
-      ),
-  ];
-}
 
 /// A star in a jar at ([x], [y], [z]), as bright as [glow]; [crack] 0 to 1
 /// breaks the glass and lets it out.
@@ -328,12 +303,8 @@ Body _hollow(
       );
     }
   }
-  return Body(polys);
+  return _Machine(polys);
 }
-
-/// A lantern somebody carries, and its light on the floor.
-Body _lantern(double x, double y, double z) =>
-    Body([..._stand(On('lantern', x, z, y: y))]);
 
 /// Up from nothing in one beat, for a fright: 1 is black, until [at].
 double _blackUntil(double t, double at) => t < at ? 1 : 0;

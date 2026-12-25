@@ -30,11 +30,6 @@ enum ScreenSize {
 extension ResponsiveContext on BuildContext {
   Size get screen => MediaQuery.sizeOf(this);
 
-  ScreenSize get screenSize => ScreenSize.of(screen.width);
-
-  bool get isLandscape =>
-      MediaQuery.orientationOf(this) == Orientation.landscape;
-
   /// The shorter side of the screen. Sizes that should track "how big is this
   /// phone", whichever way it is held, are best based on this.
   double get shortSide => screen.shortestSide;

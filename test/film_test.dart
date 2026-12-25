@@ -61,6 +61,24 @@ void main() {
     }
   });
 
+  test('every film has chapters to go to', () {
+    for (final f in films) {
+      final all = f.chapters;
+      expect(all.length, greaterThan(9), reason: f.id);
+      expect(all.first.at, 0, reason: f.id);
+      expect({for (final c in all) c.name}, hasLength(all.length));
+      for (final (i, c) in all.indexed) {
+        expect(c.name, isNotEmpty);
+        if (i > 0) expect(c.at, greaterThan(all[i - 1].at), reason: c.name);
+        expect(c.at, lessThan(f.seconds));
+        // A chapter opens with a scene, not in the middle of one.
+        expect(f.at(c.at + .01).$2, closeTo(.01, .001), reason: c.name);
+        expect(f.chapterAt(c.at), i);
+        expect(f.chapterAt(c.at + 5), i);
+      }
+    }
+  });
+
   final moon = films.firstWhere((f) => f.id == 'moon');
 
   test('the love story is a long one, and every chapter has its song', () {
@@ -184,11 +202,19 @@ void main() {
       for (final s in f.shots) {
         for (var t = 2.0; t < s.seconds; t += .5) {
           final who = s.play(t, _a, _b).actors;
-          if (who.length != 2 || who.any((p) => p.busy < 1 || p.reach < .6)) {
+          if (who.length != 2 ||
+              who.any((p) => p.busy < 1) ||
+              who.first.reach < .4 ||
+              who.first.reach > .6 ||
+              who.last.wrap < .1) {
             continue;
           }
           final d = who[1].pos - who[0].pos;
-          expect(math.sqrt(d.x * d.x + d.z * d.z), inInclusiveRange(.6, 1.0));
+          expect(
+            math.sqrt(d.x * d.x + d.z * d.z),
+            inInclusiveRange(.6, 1.0),
+            reason: '${f.id} ${f.shots.indexOf(s)} at $t',
+          );
           hugs++;
           if (who[1].jump > .4) lifted++;
         }

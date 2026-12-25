@@ -9,6 +9,7 @@ import '../theme/app_colors.dart';
 import 'mood.dart';
 
 part 'blocky_face.dart';
+part 'photo_props.dart';
 
 /// Which limb a block belongs to, so poses move the right ones.
 enum _Limb { none, arm, leg, head }
@@ -108,6 +109,12 @@ class BlockyCharacterPainter extends CustomPainter {
     this.wrap = 0,
     this.tuckLeft = 0,
     this.tuckRight = 0,
+    this.holdLeft = 0,
+    this.holdRight = 0,
+    this.handLeft,
+    this.handRight,
+    this.grip = 0,
+    this.spread = 0,
     this.roll = 0,
     this.nod = 0,
     this.turn = 0,
@@ -152,6 +159,18 @@ class BlockyCharacterPainter extends CustomPainter {
   /// 0..1 how far each arm is folded in front of the body, a hand on the lap,
   /// so somebody can sit right beside it.
   final double tuckLeft, tuckRight;
+
+  /// Each hand holding something: 0 hangs free, 1 is up before the chest and 2
+  /// at the mouth.
+  final double holdLeft, holdRight;
+
+  /// Where each palm goes, in the figure's own space before it bends, and how
+  /// far it is on its way there (0..1). The elbow follows.
+  final V3? handLeft, handRight;
+  final double grip;
+
+  /// How far the legs are apart, radians: for riding on somebody's back.
+  final double spread;
 
   /// The head on its neck, radians: tipped sideways, nodded down, turned.
   final double roll, nod, turn;
@@ -1515,6 +1534,9 @@ class BlockyCharacterPainter extends CustomPainter {
     _hatLine.forEach((hat, line) {
       if (cfg.wears(hat)) hatLine = line;
     });
+    _propLine.forEach((hat, line) {
+      if (cfg.has(hat)) hatLine = line;
+    });
     final hairParts = hatLine > 0 ? _underHat(full, headY, hatLine) : full;
     for (final q in hairParts) {
       parts.add(q.on(_Limb.head, 1));
@@ -1523,6 +1545,28 @@ class BlockyCharacterPainter extends CustomPainter {
       if (cfg.wears(a)) {
         for (final q in _accessory(a, headY, top, hair, hairParts)) {
           parts.add(q.y1 > 4.2 ? q.on(_Limb.head, 1) : q);
+        }
+      }
+    }
+
+    if (cfg.props != 0) {
+      for (final p in PhotoProp.values) {
+        if (!cfg.has(p)) continue;
+        final onHead = p.place.index <= PropPlace.face.index;
+        for (final q in _propParts(
+          p,
+          headY,
+          hairParts,
+          tw / 2,
+          tf,
+          tb,
+          parts
+              .where((q) => q.limb == _Limb.head)
+              .fold(0, (t, q) => math.max(t, q.y1)),
+        )) {
+          parts.add(
+            onHead || p.place == PropPlace.above ? q.on(_Limb.head, 1) : q,
+          );
         }
       }
     }
@@ -2565,6 +2609,10 @@ class BlockyCharacterPainter extends CustomPainter {
       sit == 0 &&
       footPop == 0 &&
       arms == 0 &&
+      holdLeft == 0 &&
+      holdRight == 0 &&
+      grip == 0 &&
+      spread == 0 &&
       mouth == 0 &&
       bend == 0 &&
       roll == 0 &&
@@ -2582,18 +2630,150 @@ class BlockyCharacterPainter extends CustomPainter {
     return V3(ox * cy + z * sy, y, -ox * sy + z * cy) + pivot;
   }
 
+  double _tuckOf(double side) => side < 0 ? tuckLeft : tuckRight;
+
+  /// How far to the side somebody is with an arm folded in, whatever their
+  /// build: two of them fit next to each other at twice this.
+  static const narrow = 1.5;
+
+  /// How far to the side [c] is with the arms hanging down.
+  static double breadth(AvatarConfig c) => _armX(c) + _armW(c) / 2 + .03;
+
+  /// How far out the shoulder on [side] is. Folded in it is drawn closer to the
+  /// body, but it never leaves it: at least half of it is seen beside the chest.
+  double _shoulderX(double side) {
+    final fold = _tuckOf(side).clamp(0.0, 1.0);
+    return _armX(config) - fold * math.max(0, breadth(config) - narrow);
+  }
+
+  /// How much of the way the hand on [side] is to the lap: all of it with the
+  /// arm folded in, but not when the arms are up over the head.
+  double _lapped(double side) {
+    final tuck = _tuckOf(side).clamp(0.0, 1.0);
+    if (tuck == 0) return 0;
+    final share = side < 0 ? leftArm : rightArm;
+    return tuck * (1 - ((armsForward * share - 1.15) / .55).clamp(0.0, 1.0));
+  }
+
+  /// Where a hand rests with the arm folded in: on the leg, or before the body.
+  V3 _lap(double side) =>
+      V3(side * .92, 2.72 + .26 * sit.clamp(0.0, 1.0), 1.02);
+
+  /// How the arm on [side] hangs, swings or reaches: the turn at the shoulder,
+  /// the bend of the elbow and how far it folds inwards.
+  ({V3 Function(V3) root, double bend, double fold}) _arm(double side) {
+    final share = side < 0 ? leftArm : rightArm;
+    final up = arms * share, fwd = armsForward * share;
+    final x = _armX(config), pivot = V3(side * x, 3.75, 0);
+    final rz = side * (0.07 * (1 - _tuckOf(side)) + up * 2.6);
+    final rx = -side * 0.65 * swing - fwd * 1.5;
+    final ry = -side * wrap * fwd * 0.5;
+    final near = V3(side * (_shoulderX(side) - x), 0, 0);
+    return (
+      root: (p) => _turn(p, pivot, rx, rz, ry) + near,
+      bend:
+          -(0.42 * swing.abs() + 0.5 * fwd * (1 - wrap) + 1.4 * up * (1 - up)),
+      fold: wrap > 0 && fwd > 0 ? -side * wrap * fwd : 0,
+    );
+  }
+
+  /// How far down an arm the palm is.
+  static const _palm = 2.12;
+
+  /// Where a hand holds something up before the chest, and at the mouth.
+  static V3 _chest(double side) => V3(side * .66, 3.0, 1.2);
+  static V3 _lips(double side) => V3(side * .16, 4.16, 1.0);
+
+  /// On a rope that hangs beside the shoulder: [holdLeft] or [holdRight] at
+  /// [onRope].
+  static V3 _rope(double side) => V3(side * 1.4, 3.6, .5);
+  static const onRope = 3.0;
+
+  /// Where the hand on [side] was told to go, if anywhere.
+  V3? _palmTo(double side) =>
+      grip <= 0 ? null : (side < 0 ? handLeft : handRight);
+
+  /// Where the hand on [side] is, before the body bends.
+  V3 _handAt(double side) {
+    final a = _arm(side), at = V3(side * _armX(config), _palm, 0);
+    final hinge = V3(at.x, 3, 0);
+    var free = a.root(
+      a.fold != 0 ? _turn(at, hinge, 0, a.fold) : _turn(at, hinge, a.bend, 0),
+    );
+    free = free + (_lap(side) - free) * _lapped(side);
+    final to = _palmTo(side);
+    if (to != null) return free + (to - free) * grip;
+    final h = side < 0 ? holdLeft : holdRight;
+    if (h <= 0) return free;
+    if (h >= onRope) return _rope(side);
+    final k = h.clamp(0.0, 1.0), m = (h - 1).clamp(0.0, 1.0);
+    final hold = free + (_chest(side) - free) * k;
+    return hold + (_lips(side) - hold) * m;
+  }
+
+  /// The arm that brings its hand to [_handAt]: the elbow goes where it must.
+  ({V3 Function(V3) upper, V3 Function(V3) lower}) _holding(double side) {
+    const up = 3.75 - 3.0, low = 3.0 - _palm;
+    final tuck = _tuckOf(side).clamp(0.0, 1.0);
+    final s = V3(side * _shoulderX(side), 3.75, 0);
+    final d = _handAt(side) - s;
+    final far = d.length.clamp(.2, up + low - .004), way = d.unit;
+    // Down and a little out, but not into somebody sitting there. With
+    // something in the hands the elbows stay at the sides.
+    final rope = (side < 0 ? holdLeft : holdRight) >= onRope;
+    final wide = rope ? .1 : .35 - .3 * (_palmTo(side) == null ? 0 : grip);
+    final hint = V3(side * wide * (1 - tuck), -1, -.5);
+    final out = (hint - way * hint.dot(way)).unit;
+    final along = (up * up - low * low + far * far) / (2 * far);
+    final off = math.sqrt(math.max(0.0, up * up - along * along));
+    final elbow = s + way * along + out * off, hand = s + way * far;
+    final x = way.cross(out).unit;
+    V3 Function(V3) bone(V3 from, V3 to, double top) {
+      final y = (from - to).unit, z = x.cross(y);
+      return (p) =>
+          from + x * (p.x - side * _armX(config)) + y * (p.y - top) + z * p.z;
+    }
+
+    return (upper: bone(s, elbow, 3.75), lower: bone(elbow, hand, 3));
+  }
+
+  /// The palm of a hand in this pose, in the figure's own space.
+  V3 palm({required bool left}) {
+    final p = _handAt(left ? -1 : 1);
+    return bend == 0 ? p : _turn(p, const V3(0, 2, 0), bend, 0);
+  }
+
+  /// Told about every block of the body as it is posed, for the tests: what it
+  /// is a part of, on which side, and its eight corners.
+  @visibleForTesting
+  static void Function(String limb, double side, List<V3> corners)? watch;
+
+  /// The blocks the figure is made of in this pose: what each is a part of
+  /// (`head`, `arm`, `leg` or `none` for the body), its side, its corners.
+  List<({String limb, double side, List<V3> at})> blocks({
+    V3 Function(V3)? place,
+  }) {
+    final out = <({String limb, double side, List<V3> at})>[], was = watch;
+    watch = (limb, side, at) => out.add((limb: limb, side: side, at: at));
+    faces(place: place);
+    watch = was;
+    return out;
+  }
+
   /// Every face of the figure in its current pose. [place] moves it into
   /// another space (the room); with [eye] only faces turned to it are kept.
   List<Poly> faces({V3 Function(V3)? place, V3? eye}) {
     final out = <Poly>[];
     V3 put(V3 p) => place == null ? p : place(p);
-    void solid(_Part q, Color c, [V3 Function(V3)? pose]) => addBox(
-      out,
-      V3(q.x0, q.y0, q.z0),
-      V3(q.x1, q.y1, q.z1),
-      c,
-      place: (p) => put(pose == null ? p : pose(p)),
-    );
+    void solid(_Part q, Color c, [V3 Function(V3)? pose]) {
+      V3 at(V3 p) => put(pose == null ? p : pose(p));
+      watch?.call(q.limb.name, q.side, [
+        for (final x in [q.x0, q.x1])
+          for (final y in [q.y0, q.y1])
+            for (final z in [q.z0, q.z1]) at(V3(x, y, z)),
+      ]);
+      addBox(out, V3(q.x0, q.y0, q.z0), V3(q.x1, q.y1, q.z1), c, place: at);
+    }
 
     V3 waist(V3 p) => bend == 0 ? p : _turn(p, const V3(0, 2, 0), bend, 0);
     V3 neck(V3 p) => waist(
@@ -2627,7 +2807,7 @@ class BlockyCharacterPainter extends CustomPainter {
           q.z0 * 0.97,
           q.z1 * 0.97,
           q.color,
-        );
+        ).on(q.limb, q.side);
         solid(k, q.color, (p) => root(_turn(p, hinge, bend / 2, 0)));
       }
     }
@@ -2635,29 +2815,28 @@ class BlockyCharacterPainter extends CustomPainter {
     for (final q in _parts) {
       switch (q.limb) {
         case _Limb.arm:
-          final share = q.side < 0 ? leftArm : rightArm;
-          final tuck = q.side < 0 ? tuckLeft : tuckRight, free = 1 - tuck;
-          final up = arms * share * free, fwd = armsForward * share * free;
-          final pivot = V3(q.side * _armX(config), 3.75, 0);
-          final rz = q.side * (0.07 * free + up * 2.6);
-          final rx = -q.side * 0.65 * swing * free - fwd * 1.5;
-          final ry = -q.side * wrap * fwd * 0.5;
-          final bend =
-              -(0.42 * swing.abs() * free +
-                  0.5 * fwd * (1 - wrap) +
-                  1.4 * up * (1 - up) +
-                  1.5 * sit * tuck);
-          final arm = _armW(config) + 0.06;
-          final lap = V3(-q.side * arm * tuck, 0, (0.56 + arm / 2) * tuck);
+          if ((q.side < 0 ? holdLeft : holdRight) > 0 ||
+              _lapped(q.side) > 0 ||
+              _palmTo(q.side) != null) {
+            final a = _holding(q.side);
+            if (q.y1 > 3) {
+              solid(q.between(3, 99), q.color, (p) => waist(a.upper(p)));
+            }
+            if (q.y0 < 3) {
+              solid(q.between(-99, 3), q.color, (p) => waist(a.lower(p)));
+            }
+            continue;
+          }
+          final a = _arm(q.side);
+          V3 root(V3 p) => waist(a.root(p));
           // Bent elbows fold inwards when the arms close round someone.
-          V3 root(V3 p) => waist(_turn(p, pivot, rx, rz, ry) + lap);
-          if (wrap > 0 && fwd > 0 && q.y0 < 3.0) {
+          if (a.fold != 0 && q.y0 < 3.0) {
             final hinge = V3((q.x0 + q.x1) / 2, 3.0, 0);
-            V3 fore(V3 p) => root(_turn(p, hinge, 0, -q.side * wrap * fwd));
+            V3 fore(V3 p) => root(_turn(p, hinge, 0, a.fold));
             if (q.y1 > 3.0) solid(q.between(3.0, 99), q.color, root);
             solid(q.between(-99, math.min(q.y1, 3.0)), q.color, fore);
           } else {
-            limb(q, 3.0, bend, root);
+            limb(q, 3.0, a.bend, root);
           }
         case _Limb.leg:
           final rx =
@@ -2667,7 +2846,23 @@ class BlockyCharacterPainter extends CustomPainter {
           final trailing = math.max(0.0, q.side * swing);
           final bend =
               0.95 * trailing + knee * 1.5 + (q.side > 0 ? footPop * 1.1 : 0);
-          limb(q, 1.0, bend, (p) => _turn(p, const V3(0, 2, 0), rx, 0));
+          if (spread == 0) {
+            limb(q, 1.0, bend, (p) => _turn(p, const V3(0, 2, 0), rx, 0));
+          } else {
+            final hip = V3(q.side * .5, 2, 0);
+            limb(
+              q,
+              1.0,
+              bend,
+              (p) => _turn(
+                _turn(p, const V3(0, 2, 0), rx, 0),
+                hip,
+                0,
+                0,
+                q.side * spread,
+              ),
+            );
+          }
         case _Limb.head:
           solid(q, q.color, neck);
         case _Limb.none:
@@ -3052,6 +3247,12 @@ class BlockyCharacterPainter extends CustomPainter {
       old.wrap != wrap ||
       old.tuckLeft != tuckLeft ||
       old.tuckRight != tuckRight ||
+      old.holdLeft != holdLeft ||
+      old.holdRight != holdRight ||
+      old.handLeft != handLeft ||
+      old.handRight != handRight ||
+      old.grip != grip ||
+      old.spread != spread ||
       old.roll != roll ||
       old.nod != nod ||
       old.turn != turn ||

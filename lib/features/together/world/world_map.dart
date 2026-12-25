@@ -8,6 +8,7 @@ import '../../../core/widgets/ui.dart';
 import '../../../domain/models/avatar_config.dart';
 import '../../../domain/world_life.dart';
 import 'places.dart';
+import 'weather.dart';
 import 'world_ui.dart';
 
 /// Where each place is on the map, 0 to 1 across and down.
@@ -34,7 +35,7 @@ const _notes = <String, String>{
   'mall2': 'Tickets, toys and books',
   'cinema': 'Four films, one screen',
   'beach': 'Fire, fishing and the pier',
-  'fair': 'The giant wheel and the stalls',
+  'fair': 'Nine rides, games and stalls',
 };
 
 /// The whole world on one page. Tap a place to go there.
@@ -47,6 +48,7 @@ class WorldMap extends StatelessWidget {
     required this.theirs,
     required this.theirName,
     required this.life,
+    required this.weather,
     required this.onGo,
     required this.onClose,
   });
@@ -58,6 +60,7 @@ class WorldMap extends StatelessWidget {
   final AvatarConfig mine, theirs;
   final String theirName;
   final WorldLife life;
+  final Weather weather;
   final ValueChanged<String> onGo;
   final VoidCallback onClose;
 
@@ -90,6 +93,7 @@ class WorldMap extends StatelessWidget {
                             children: [
                               Text('Our little world', style: displayStyle(18)),
                               Text(
+                                '${weather.title} · '
                                 '$seen of ${places.length} places visited',
                                 style: TextStyle(
                                   color: AppColors.textMuted,

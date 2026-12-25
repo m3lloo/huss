@@ -87,11 +87,28 @@ void main() {
     );
   }
 
-  for (final (name, byStick) in [('the stick', true), ('taps', false)]) {
+  for (final (name, byStick) in [
+    ('the stick', true),
+    ('taps', false),
+    ('the stick, carried', true),
+    ('taps, carried', false),
+  ]) {
     testWidgets('they see me walk as I walk, with $name', (tester) async {
       final (h, s) = await open(tester, 'beach');
+      final carried = name.contains('carried');
+      if (carried) {
+        await h.bobbyIn('beach', at: s.me.pos + const Offset(1.4, 0));
+        await wait(tester, 1);
+        await tester.tap(find.bySemanticsLabel('Together'));
+        await wait(tester, .5);
+        final lift = find.bySemanticsLabel('Bride carry');
+        await tester.ensureVisible(lift);
+        await wait(tester, .3);
+        await tester.tap(lift);
+        await wait(tester, 6);
+      }
       TestGesture? thumb;
-      final walk = await record(tester, h, s, 600, (i) async {
+      final walk = await record(tester, h, s, carried ? 700 : 600, (i) async {
         if (byStick) {
           if (i == 0) thumb = await tester.startGesture(const Offset(72, 320));
           if (i < 500 && i % 45 == 0) {
@@ -101,7 +118,7 @@ void main() {
             );
           }
           if (i == 500) await thumb!.up();
-        } else if (i % 200 == 0) {
+        } else if (i % 200 == 0 && i < 600) {
           s.walkForTest(
             s.scene.walk.nearest(
               [const Offset(9, 3), const Offset(-9, 5), Offset.zero][i ~/ 200],
@@ -113,6 +130,21 @@ void main() {
       final far = [for (final p in walk.was) (p - walk.was.first).distance]
           .reduce(math.max);
       expect(far, greaterThan(2), reason: 'I really walked');
+      expect(
+        (walk.was.last - walk.was[walk.was.length - 10]).distance,
+        lessThan(.01),
+        reason: 'and got there before the end',
+      );
+      if (name == 'taps') {
+        var fastest = 0.0;
+        for (var i = 1; i < walk.was.length; i++) {
+          fastest = math.max(
+            fastest,
+            (walk.was[i] - walk.was[i - 1]).distance / .02,
+          );
+        }
+        expect(fastest, greaterThan(4), reason: 'a long way is run');
+      }
       final sent = walk.said.nonNulls.length;
       expect(sent, greaterThan(3));
       expect(sent / 12, lessThan(2.6), reason: 'messages a second');

@@ -35,13 +35,15 @@ final FilmShot _starOnce = FilmShot(
       for (final (i, c) in [a, b].indexed)
         _stands(
           c,
-          i == 0 ? -.95 : .15,
+          i == 0 ? -1.16 : .36,
           1,
-          i == 0 ? .1 : -.1,
+          0,
           t,
           sit: 1,
           reach: .3 + .7 * _pulse(8 + i * 4, 12 + i * 4, t),
-          wrap: .3,
+          // Each points with the hand on the outside.
+          left: i == 0 ? 1 : 0,
+          right: i == 0 ? 0 : 1,
           nod: -.25,
           seed: i * 2.0,
         ),
@@ -51,6 +53,7 @@ final FilmShot _starOnce = FilmShot(
 
 final FilmShot _star1 = FilmShot(
   seconds: 17,
+  later: true,
   top: _night,
   low: _dusk,
   dark: true,
@@ -82,6 +85,7 @@ final FilmShot _star1 = FilmShot(
         2.7,
         t,
         reach: .5,
+        right: .2,
         nod: -.1,
         talk: _says(_star1, 'b', t),
         seed: 2,
@@ -243,14 +247,51 @@ final FilmShot _star4 = FilmShot(
         talk: _star4,
       ),
       bodies: [
-        _prop(On('bathtub', shake, 0, y: up + .3, r: _pi / 2)),
+        _prop(On('bathtub', shake, 0, y: up + .3)),
         if (t > 5.4) _flames(-.1 + shake, up + .32, 0, t),
       ],
     );
   },
 );
 
-/// The two of them sitting in the tub.
+/// One of the two in the tub, hands in the lap, or up in the air when it goes
+/// too fast. They sit side by side, or with [ahead] one behind the other,
+/// looking where they go.
+Actor _inTub(
+  AvatarConfig c,
+  int i,
+  double x,
+  double y,
+  double z,
+  double t, {
+  bool yell = false,
+  bool ahead = false,
+  bool talk = false,
+  double roll = 0,
+  double turn = 0,
+  double nod = 0,
+  double blink = 0,
+  double mouth = 0,
+}) => _stands(
+  c,
+  ahead ? x + (i == 0 ? .52 : -.66) : x + (i == 0 ? -.76 : .76),
+  ahead ? z : z - .1,
+  ahead ? _pi / 2 : 0,
+  t,
+  y: y + .5,
+  sit: 1,
+  knee: .9,
+  tuck: 1,
+  reach: yell ? 1.68 + .05 * math.sin(t * 14 + i) : 0,
+  mouth: math.max(mouth, yell ? .9 : 0),
+  roll: roll,
+  turn: ahead ? turn - .55 : turn,
+  nod: nod,
+  blink: blink,
+  talk: talk,
+  seed: i * 2.0,
+);
+
 List<Actor> _crew(
   AvatarConfig a,
   AvatarConfig b,
@@ -259,24 +300,26 @@ List<Actor> _crew(
   double z,
   double t, {
   bool yell = false,
+  bool ahead = false,
   double roll = 0,
   FilmShot? talk,
 }) => [
   for (final (i, c) in [a, b].indexed)
-    _stands(
+    _inTub(
       c,
-      x + (i == 0 ? -.55 : .55),
+      i,
+      x,
+      y,
       z,
-      i == 0 ? .35 : -.35,
       t,
-      y: y + .5,
-      sit: 1,
-      arms: yell ? .8 + .1 * math.sin(t * 14 + i) : 0,
-      reach: yell ? 0 : .35,
-      mouth: yell ? .9 : 0,
+      yell: yell,
+      ahead: ahead,
       roll: roll * (i == 0 ? 1 : -1),
+      // Now and then they look at each other.
+      turn: ahead || yell
+          ? 0
+          : (i == 0 ? .5 : -.5) * _ease(.1, .8, math.sin(t * .6 + i)),
       talk: talk != null && _says(talk, i == 0 ? 'a' : 'b', t),
-      seed: i * 2.0,
     ),
 ];
 
@@ -303,7 +346,7 @@ final FilmShot _star5 = FilmShot(
     final y = .3 * math.sin(t * .8);
     return _cut(
       actors: _crew(a, b, 0, y, 0, t, talk: _star5),
-      bodies: [_prop(On('bathtub', 0, 0, y: y, r: _pi / 2))],
+      bodies: [_prop(On('bathtub', 0, 0, y: y))],
       air: t > 17 ? _sparkle(t, 0, .2, kind: 'heart') : const [],
     );
   },
@@ -338,7 +381,7 @@ final FilmShot _star6 = FilmShot(
         roll: .25 * math.cos(t * 1.7),
       ),
       bodies: [
-        _prop(On('bathtub', x, 0, y: y, r: _pi / 2)),
+        _prop(On('bathtub', x, 0, y: y)),
         for (var i = 0; i < 7; i++)
           _prop(
             On(
@@ -387,8 +430,8 @@ final FilmShot _star7 = FilmShot(
       ),
       _walks(
         b,
-        const Offset(-4.2, .4),
-        const Offset(-1.8, -.6),
+        const Offset(-4.4, -.6),
+        const Offset(-1.8, -1.05),
         1.8,
         4.4,
         t,
@@ -432,27 +475,31 @@ final FilmShot _starsBack = FilmShot(
       actors: [
         _stands(
           a,
-          -1.6,
+          -1.8,
           .9,
           turnToward(1.9, .2, _ease(9, 10, t)),
           t,
           talk: _says(_starsBack, 'a', t) && t < 11,
           arms: shout * .9 + .7 * _ease(20, 21, t),
+          right: 0,
           mouth: math.max(shout, .5 * _ease(20, 21, t)),
           nod: -.35 * math.max(shout, _ease(16, 17, t)),
         ),
         _stands(
           b,
-          -1.8 + 1.1 * _ease(9, 10.4, t),
-          -.6 + 1.4 * _ease(9, 10.4, t),
-          turnToward(1.4, -.1, _ease(9, 10, t)),
+          -.7 + 1.4 * _ease(9.4, 11, t),
+          -1.1 + 2.1 * _ease(9.4, 11, t),
+          t < 10.8
+              ? turnToward(1.4, .6, _ease(8.8, 9.6, t))
+              : turnToward(.6, -.1, _ease(10.8, 11.4, t)),
           t,
           talk: _says(_starsBack, 'b', t) && t < 5,
           arms: shout2 * .9 + .7 * _ease(20.4, 21.4, t),
+          left: 0,
           mouth: math.max(shout2, .5 * _ease(20.4, 21, t)),
           nod: -.35 * math.max(shout2, _ease(16, 17, t)),
           seed: 2,
-        ),
+        ).copyWith(swing: t > 9.4 && t < 11 ? strideAt((t - 9.4) * 2) : 0),
       ],
       bodies: [
         _blackShip(
@@ -463,7 +510,7 @@ final FilmShot _starsBack = FilmShot(
           lit: 1 - _ease(20, 21, t),
         ),
         _star(
-          1.4,
+          -3.1,
           1.25 + .5 * _ease(20, 22, t),
           -.2,
           .5 + .5 * _ease(16, 18, t),
@@ -507,29 +554,27 @@ final FilmShot _star9 = FilmShot(
     actors: [
       _stands(
         a,
-        -.95,
+        -1.05,
         1,
-        .1,
+        0,
         t,
         sit: 1,
         reach: .3,
         wrap: .4,
-        tilt: -.06,
-        roll: -.2,
+        roll: -.18,
         nod: -.25,
         talk: _says(_star9, 'a', t),
       ),
       _stands(
         b,
-        .15,
+        .25,
         1,
-        -.1,
+        0,
         t,
         sit: 1,
         reach: .3,
         wrap: .4,
-        tilt: .06,
-        roll: .24,
+        roll: .2,
         nod: -.25,
         talk: _says(_star9, 'b', t),
         seed: 2,
@@ -557,35 +602,36 @@ final _starLast = _nightRoom(
     FilmLine(12, 'b', 'It is your handwriting again.'),
     FilmLine(16, 'a', '...I did not write it.'),
   ],
-  act: (t, a, b, who) => _cut(
-    actors: [
+  act: (t, a, b, who) {
+    final (me, note) = _inHands(
       _stands(
         a,
-        1.2,
+        .2,
         -1.4,
         .1,
         t,
-        reach: .95,
-        wrap: .5,
         nod: .2 - .3 * _ease(15, 16, t),
         talk: who == 'a',
       ),
-      _stands(
-        b,
-        -.2,
-        -1.2,
-        .9,
-        t,
-        seed: 2,
-        talk: who == 'b',
-        turn: .3 * _pulse(5, 12, t),
-      ),
-    ],
-    bodies: [
-      _door(2, 0),
-      _prop(const On('letter', 1.4, -.9, y: 1.32, r: _pi)),
-    ],
-  ),
+      'letter',
+    );
+    return _cut(
+      actors: [
+        me,
+        _stands(
+          b,
+          2.4,
+          -1.0,
+          -1.1,
+          t,
+          seed: 2,
+          talk: who == 'b',
+          turn: -.3 * _pulse(5, 12, t),
+        ),
+      ],
+      bodies: [_door(2, 0), note],
+    );
+  },
 );
 
 // The long version: somebody is taking the stars, and he knows who counts them.
@@ -606,7 +652,9 @@ FilmShot _streetAtNight({
   List<On> set = _nightStreet,
   double nerves = .3,
   double gloom = .8,
+  _Road? road,
 }) => _scene(
+  road: road,
   seconds: seconds,
   lines: lines,
   top: 0x090C1E,
@@ -631,8 +679,10 @@ final _starWatcher = _streetAtNight(
     FilmLine(12, '', 'He had already taken every star but one.'),
     FilmLine(17, 'Stranger', 'Only one left. Please... let me be in time.'),
   ],
-  act: (t, a, b, who) => _cut(
-    actors: [
+  act: (t, a, b, who) {
+    // Out of his coat.
+    final out = _ease(16, 17, t);
+    final (him, note) = _inHands(
       _stands(
         _greyHidden(a),
         .4,
@@ -640,15 +690,13 @@ final _starWatcher = _streetAtNight(
         turnToward(_pi - .4, .3, _ease(13, 14.6, t)),
         t,
         nod: -.3 * (1 - _ease(12, 13, t)) + .1 * _ease(17, 18, t),
-        reach: .7 * _ease(16, 17, t),
-        wrap: .6 * _ease(16, 17, t),
         talk: who == 'Stranger',
       ),
-    ],
-    bodies: [
-      if (t > 16.4) _prop(const On('letter', .56, .72, y: 1.3, r: _pi + .3)),
-    ],
-  ),
+      'letter',
+      take: out,
+    );
+    return _cut(actors: [him], bodies: [if (out > .9) note]);
+  },
 );
 
 final _starNote = _nightRoom(
@@ -670,35 +718,41 @@ final _starNote = _nightRoom(
     FilmLine(20.8, 'b', '{a}... this looks like your handwriting.'),
   ],
   act: (t, a, b, who) {
-    final up = _ease(7, 8, t);
+    final up = _ease(6.9, 7.9, t);
+    // It comes in under the door, and he bends down for it.
+    final (me, note) = _inHands(
+      t < 6.9
+          ? _walks(
+              a,
+              const Offset(.2, 1.2),
+              const Offset(1.2, -1.4),
+              4.2,
+              6.4,
+              t,
+              then: .1,
+              talk: who == 'a',
+            )
+          : _stands(
+              a,
+              1.2,
+              -1.4,
+              .1,
+              t,
+              bend: .8 * _pulse(6.9, 8.6, t),
+              nod: .2 * _pulse(7, 13, t),
+              talk: who == 'a',
+            ),
+      'letter',
+      take: up,
+      from: On('letter', 1.3, -2.7 + 1.9 * _ease(1, 2.4, t), y: .02),
+    );
     return _cut(
       actors: [
-        t < 6.9
-            ? _walks(
-                a,
-                const Offset(-1.4, .6),
-                const Offset(1.2, -1.4),
-                4.2,
-                6.4,
-                t,
-                then: .1,
-                talk: who == 'a',
-              )
-            : _stands(
-                a,
-                1.2,
-                -1.4,
-                .1,
-                t,
-                reach: .95 * up,
-                wrap: .5 * up,
-                nod: .2 * _pulse(7, 13, t),
-                talk: who == 'a',
-              ),
+        me,
         _stands(
           b,
-          -1.2,
-          -.2,
+          -1.3,
+          -.7,
           1.4,
           t,
           seed: 2,
@@ -707,18 +761,7 @@ final _starNote = _nightRoom(
           roll: .1,
         ),
       ],
-      bodies: [
-        _door(2, 0),
-        _prop(
-          On(
-            'letter',
-            1.7 - .3 * up,
-            -2.7 + 1.8 * up - .8 * (1 - _ease(1, 2, t)),
-            y: .02 + 1.3 * up,
-            r: _pi * up,
-          ),
-        ),
-      ],
+      bodies: [_door(2, 0), note],
     );
   },
 );
@@ -749,9 +792,9 @@ final _starChart = _nightRoom(
     actors: [
       _stands(
         a,
-        -1.4,
+        1.4,
         -1.6,
-        turnToward(_pi - .5, 1.2, _ease(12.6, 13.4, t)),
+        turnToward(_pi + .5, -1.2, _ease(12.6, 13.4, t)),
         t,
         talk: who == 'a',
         reach: 1.2 * _pulse(1, 6, t),
@@ -759,27 +802,19 @@ final _starChart = _nightRoom(
       ),
       _stands(
         b,
-        1.3,
+        -1.3,
         -1.4,
-        turnToward(_pi + .4, -1.2, _ease(12.8, 13.6, t)),
+        turnToward(_pi - .4, 1.2, _ease(12.8, 13.6, t)),
         t,
         seed: 2,
         talk: who == 'b',
-        turn: .35 * _ease(18.8, 19.4, t),
+        turn: -.35 * _ease(18.8, 19.4, t),
       ),
     ],
-    bodies: [
-      // He is out there, on the other side of the street.
+    out: [
+      // He is out there, close to the glass.
       if (t > 18.4)
-        Body(
-          _shrunk(
-            _stands(_greyHidden(a), 0, 0, -.2, 0).faces(null),
-            4.6,
-            1.5,
-            -3.18,
-            .6,
-          ),
-        ),
+        Body(_stands(_greyHidden(a), 6.05, -5.0, -.55, 0).faces(null)),
     ],
   ),
 );
@@ -815,16 +850,29 @@ final _starVisit = _nightRoom(
   ],
   act: (t, a, b, who) => _cut(
     actors: [
-      _stands(
-        _greyHidden(a),
-        0,
-        -3.15 + .5 * _ease(2, 3, t) - .5 * _ease(23, 24.4, t),
-        0,
-        t,
-        talk: who == 'Mr Grey',
-        nod: .16 * _pulse(12, 15, t),
-        roll: .14 * _pulse(6, 9.4, t),
-      ),
+      // In from the dark, and out into it again.
+      if (t < 2.8)
+        _walks(
+          _greyHidden(a),
+          const Offset(0, -4),
+          const Offset(0, -2.6),
+          .8,
+          2.8,
+          t,
+        )
+      else if (t < 24.6)
+        _walks(
+          _greyHidden(a),
+          const Offset(0, -2.6),
+          const Offset(0, -4.2),
+          23.1,
+          24.6,
+          t,
+          talk: who == 'Mr Grey',
+        ).copyWith(
+          facing: turnToward(0, _pi, _ease(22.4, 23.1, t)),
+          roll: .14 * _pulse(6, 9.4, t),
+        ),
       _stands(
         a,
         -1.5,
@@ -835,7 +883,7 @@ final _starVisit = _nightRoom(
       ),
       _stands(b, 1.6, -.4, _pi + .6, t, seed: 2, talk: who == 'b', tuck: .8),
     ],
-    bodies: [_door(0, 1 - _ease(23.8, 25, t))],
+    bodies: [_door(0, 1 - _ease(24.5, 25.5, t))],
   ),
 );
 
@@ -860,36 +908,51 @@ final _starOutside = _nightRoom(
   ],
   act: (t, a, b, who) {
     final go = 5 * _ease(19.8, 23.6, t);
+    // One pulls and one pushes, with real steps.
+    final stride = go > 0 && go < 5 ? strideAt(go * 1.3) : 0.0;
     return _cut(
       actors: [
         _stands(
           a,
-          -2.0 - go,
-          .6,
+          -2.4 - go,
+          .5,
           turnToward(1.3, -_pi / 2, _ease(18.4, 19.4, t)),
           t,
           talk: who == 'a',
-          reach: .9 * _ease(19, 19.6, t),
           turn: .7 * _pulse(14.6, 18.6, t),
-        ),
-        _stands(
-          b,
-          t < 5 ? -2.6 : -2.6 + 4.2 * _ease(5, 7, t) - go,
-          t < 5 ? -2.2 : -2.2 + 2.6 * _ease(5, 7, t),
-          t < 4.8 ? _pi : turnToward(_pi, -1.4, _ease(4.8, 5.6, t)),
-          t,
-          seed: 2,
-          talk: who == 'b',
-          reach: .9 * _ease(19, 19.6, t),
-          turn: -.7 * _pulse(14.6, 18.6, t),
-        ),
+        ).copyWith(swing: stride),
+        if (t < 7.6)
+          _roams(
+            b,
+            const [
+              (0, Offset(-2.6, -2.2)),
+              (4.2, Offset(-2.6, -2.2)),
+              (6.2, Offset(1.3, -1.8)),
+              (7.5, Offset(2.0, .5)),
+            ],
+            t,
+            then: -1.4,
+            talk: who == 'b',
+          )
+        else
+          _stands(
+            b,
+            2.0 - go,
+            .5,
+            -1.4 - .17 * _ease(19, 19.8, t),
+            t,
+            seed: 2,
+            talk: who == 'b',
+            reach: .8 * _ease(19, 19.6, t),
+            turn: -.7 * _pulse(14.6, 18.6, t),
+          ).copyWith(swing: stride),
         if (t > 14.8)
           _stands(_greyHidden(a), 3.6, -3.2, -.4, t, talk: who == 'Mr Grey'),
       ],
       bodies: [
         _door(3.6, _ease(14.2, 14.9, t)),
         _prop(On('wheels', -.2 - go, .5)),
-        _prop(On('bathtub', -.2 - go, .5, y: .34, r: _pi / 2)),
+        _prop(On('bathtub', -.2 - go, .5, y: .34)),
         _prop(On('umbrella', -.2 - go, .1, y: .7, k: .45)),
       ],
     );
@@ -900,6 +963,7 @@ final _starChase = _streetAtNight(
   seconds: 26,
   nerves: 1,
   gloom: .6,
+  road: _townRoad,
   set: const [],
   from: const Shot(-1, 0, .55, .14, 11, y: 1.6),
   to: const Shot(-.6, 0, -.45, .1, 8, y: 1.6),
@@ -926,15 +990,13 @@ final _starChase = _streetAtNight(
         z,
         t,
         yell: who == 'a' || who == 'b',
-        roll: .2 * math.sin(t * 2.4),
+        ahead: true,
+        roll: .1 * math.sin(t * 2.4),
       ),
       bodies: [
         _prop(On('wheels', x, z, y: bump)),
-        _prop(On('bathtub', x, z, y: .34 + bump, r: _pi / 2)),
+        _prop(On('bathtub', x, z, y: .34 + bump)),
         _prop(On('blackcar', near, .1 * math.sin(t * 2), y: bump * .3)),
-        ..._passing('lamppost', t, speed: 13, gap: 12, z: -3),
-        ..._passing('fhouse1', t, speed: 13, gap: 16, z: -8),
-        ..._passing('hedge', t, speed: 13, gap: 8, z: -4.4, from: 3),
       ],
       air: t > 18.6 && t < 21 ? _sparkle(t * 3, x, z) : const [],
     );
@@ -954,7 +1016,9 @@ FilmShot _inSpace({
   double gloom = .5,
   double stars = .03,
   double Function(double t)? shade,
+  V3 Function(double t)? seeker,
 }) => _scene(
+  seeker: seeker,
   seconds: seconds,
   lines: lines,
   top: _deep,
@@ -985,25 +1049,21 @@ final _starShip = _inSpace(
   act: (t, a, b, who) {
     final y = .3 * math.sin(t * .8);
     return _cut(
-      actors: _crew(a, b, 0, y, 0, t).indexed
-          .map(
-            (p) => _stands(
-              p.$2.config,
-              p.$2.pos.x,
-              0,
-              p.$1 == 0 ? .35 : -.35,
-              t,
-              y: y + .5,
-              sit: 1,
-              reach: .35,
-              seed: p.$1 * 2.0,
-              talk: who == (p.$1 == 0 ? 'a' : 'b'),
-              turn: (p.$1 == 0 ? -.9 : .9) * _ease(8.4, 9.4, t),
-            ),
-          )
-          .toList(),
+      actors: [
+        for (final (i, c) in [a, b].indexed)
+          _inTub(
+            c,
+            i,
+            0,
+            y,
+            0,
+            t,
+            talk: who == (i == 0 ? 'a' : 'b'),
+            turn: (i == 0 ? -.9 : .9) * _ease(8.4, 9.4, t),
+          ),
+      ],
       bodies: [
-        _prop(On('bathtub', 0, 0, y: y, r: _pi / 2)),
+        _prop(On('bathtub', 0, 0, y: y)),
         _blackShip(
           -20 + 20 * _ease(4, 15, t),
           4.6 + .2 * math.sin(t * .6),
@@ -1015,16 +1075,19 @@ final _starShip = _inSpace(
   },
 );
 
+/// Where the ship is while its lamp goes over the rocks, there and back.
+double _sweeps(double t) => -9 * math.cos(t * .28);
+
 final _starHide = _inSpace(
   seconds: 26,
   gloom: .8,
+  seeker: (t) => V3(_sweeps(t), 6.6, -8.5),
   set: const [
-    On('rocks', -2.6, 1.6, y: -1.4, k: 1.3),
-    On('rocks', 3.0, 1.2, y: -1.7, k: 1.5, r: 1),
-    On('rocks', .4, -2.2, y: -2.2, k: 1.8),
+    // Rock behind them and over them: from the ship there is only a stone.
+    On('rockcave', 0, 0),
   ],
-  from: const Shot(0, 0, .3, .1, 7, y: 1),
-  to: const Shot(0, 0, -.15, .06, 5, y: 1.3),
+  from: const Shot(0, 0, .3, .02, 11, y: 2.4),
+  to: const Shot(0, 0, -.12, .04, 6.6, y: 1.7),
   lines: const [
     FilmLine(1, 'b', 'How much air do we have now?'),
     FilmLine(4.4, 'a', 'Not much. Twenty minutes, for two people.'),
@@ -1035,30 +1098,27 @@ final _starHide = _inSpace(
   ],
   act: (t, a, b, who) {
     // The lamp of the ship goes over the rocks.
-    final sweep = -9 + 18 * ((t * .09) % 1);
+    final sweep = _sweeps(t);
     return _cut(
       actors: [
         for (final (i, c) in [a, b].indexed)
-          _stands(
+          _inTub(
             c,
-            i == 0 ? -.55 : .55,
+            i,
             0,
-            i == 0 ? .35 : -.35,
+            -.4,
+            0,
             t,
-            y: .1,
-            sit: 1,
-            bend: .2,
-            reach: .3 + .4 * _ease(17, 18.4, t),
-            wrap: .6 * _ease(17, 18.4, t),
             talk: who == (i == 0 ? 'a' : 'b'),
-            seed: i * 2.0,
-            turn: (i == 0 ? 1 : -1) * .3 * _ease(17, 18.4, t),
+            // Heads together when the light comes near.
+            turn: (i == 0 ? 1 : -1) * (.3 + .4 * _ease(17, 18.4, t)),
+            roll: (i == 0 ? -.12 : .12) * _ease(17, 18.4, t),
             nod: -.2 * _pulse(12.6, 17, t),
           ),
       ],
       bodies: [
-        _prop(const On('bathtub', 0, 0, y: -.4, r: _pi / 2)),
-        _blackShip(sweep, 5.2, -7, k: 1.2),
+        _prop(const On('bathtub', 0, 0, y: -.4)),
+        _blackShip(sweep, 6.9, -8.5, k: 1.2),
       ],
     );
   },
@@ -1081,8 +1141,10 @@ final _starGrey = _inSpace(
     FilmLine(16.6, 'b', 'Never. We do not trust you.'),
     FilmLine(20.4, 'Star', 'Do not fight because of me.'),
   ],
-  act: (t, a, b, who) => _cut(
-    actors: [
+  act: (t, a, b, who) {
+    // From under his coat: an empty jar.
+    final out = _ease(6.4, 7.2, t);
+    final (him, jar) = _holdsUp(
       _walks(
         _greyHidden(a),
         const Offset(4.4, -1.2),
@@ -1093,33 +1155,42 @@ final _starGrey = _inSpace(
         then: -1.5,
         talk: who == 'Mr Grey',
       ),
-      _stands(
-        a,
-        -.6,
-        .9,
-        1.5,
-        t,
-        arms: .3 * _ease(5.6, 6.4, t),
-        talk: who == 'a',
-      ),
-      _stands(
-        b,
-        -.4,
-        -.7,
-        1.5,
-        t,
-        seed: 2,
-        arms: .35 * _ease(5.8, 6.6, t),
-        talk: who == 'b',
-        nod: -.1 * _pulse(16, 18.4, t),
-      ),
-    ],
-    bodies: [
-      _star(-2.1, 1.2, 0, .3 + .08 * math.sin(t * 6), t),
-      _blackShip(5, 6.4, -13),
-      if (t > 7) _jar(2.0, .95, .95, 0, t, k: .8),
-    ],
-  ),
+      (at, _) => _jar(at.x, at.y - .2, at.z, 0, t, k: .8),
+      take: out,
+    );
+    return _cut(
+      actors: [
+        him,
+        _stands(
+          a,
+          -.8,
+          1.0,
+          1.5,
+          t,
+          arms: .3 * _ease(5.6, 6.4, t),
+          right: 0,
+          talk: who == 'a',
+        ),
+        _stands(
+          b,
+          -.6,
+          -1.0,
+          1.5,
+          t,
+          seed: 2,
+          arms: .35 * _ease(5.8, 6.6, t),
+          left: 0,
+          talk: who == 'b',
+          nod: -.1 * _pulse(16, 18.4, t),
+        ),
+      ],
+      bodies: [
+        _star(-2.1, 1.2, 0, .3 + .08 * math.sin(t * 6), t),
+        _blackShip(5, 6.4, -13),
+        if (out > .9) jar,
+      ],
+    );
+  },
 );
 
 final _starDeal = _inSpace(
@@ -1146,17 +1217,29 @@ final _starDeal = _inSpace(
         talk: who == 'a',
         roll: .1 * _pulse(17, 23, t),
       ),
-      _stands(
-        b,
-        .4,
-        .3,
-        turnToward(1.4, -1.2, _ease(3, 3.6, t)),
-        t,
-        seed: 2,
-        talk: who == 'b',
-        arms: .6 * _pulse(3.2, 5.2, t),
-        mouth: _pulse(3.2, 5, t),
-      ),
+      if (t < 2.4)
+        _walks(
+          b,
+          const Offset(-.6, -1.0),
+          const Offset(.5, -.6),
+          .6,
+          2.2,
+          t,
+          then: 1.4,
+          talk: who == 'b',
+        )
+      else
+        _stands(
+          b,
+          .5,
+          -.6,
+          turnToward(1.4, -1.0, _ease(3, 3.6, t)),
+          t,
+          seed: 2,
+          talk: who == 'b',
+          arms: .6 * _pulse(3.2, 5.2, t),
+          mouth: _pulse(3.2, 5, t),
+        ),
       _stands(
         _greyHidden(a),
         2.7,
@@ -1187,6 +1270,24 @@ List<Body> _hold(double t, {double crack = 0}) => [
         crack: crack,
       ),
 ];
+
+/// A pipe out of the wall of the hold, as far as [z].
+Body _pipe(double x, double y, double z) {
+  final polys = <Poly>[];
+  addBox(
+    polys,
+    V3(x - .08, y - .08, -3.4),
+    V3(x + .08, y + .08, z),
+    const Color(0xFF6C7480),
+  );
+  addBox(
+    polys,
+    V3(x - .13, y - .13, z - .1),
+    V3(x + .13, y + .13, z),
+    const Color(0xFF8A929E),
+  );
+  return Body(polys);
+}
 
 FilmShot _inTheHold({
   required double seconds,
@@ -1239,8 +1340,8 @@ final _starJars = _inTheHold(
       ),
       _walks(
         b,
-        const Offset(-6.8, -.8),
-        const Offset(-2.3, -1.2),
+        const Offset(-6.8, -1.5),
+        const Offset(-2.3, -1.7),
         .2,
         5.8,
         t,
@@ -1279,55 +1380,81 @@ final _starPlug = _inTheHold(
   ],
   act: (t, a, b, who) {
     final run = _ease(19, 25, t) * 8;
+    final runs = run > 0 && run < 8 ? strideAt(run * 1.1) * 1.2 : 0.0;
     final wind = t > 16.6 ? .12 * math.sin(t * 21) : 0.0;
+    // Both hands on the red knob at the end of the pipe, until it flies off.
+    final (her, knob) = _inHands(
+      t < 3
+          ? _walks(
+              b,
+              const Offset(-2.3, -1.7),
+              const Offset(-.2, -1.6),
+              .4,
+              2.8,
+              t,
+              then: _pi - .4,
+              talk: who == 'b',
+            )
+          : _stands(
+              b,
+              -.2 - run * .95,
+              -1.6 + .3 * _ease(19.4, 21.4, t),
+              turnToward(_pi - .4, -_pi / 2, _ease(18.2, 18.8, t)),
+              t,
+              seed: 2,
+              talk: who == 'b',
+              turn: .1 * math.sin(t * 5) * _pulse(12, 16.2, t),
+            ).copyWith(swing: runs, jump: runs.abs() * .12),
+      'bulb',
+      take: _ease(4, 5, t) * (1 - _ease(16, 16.4, t)),
+    );
+    final off = _ease(16, 16.5, t);
     return _cut(
       actors: [
         _stands(
           a,
           -1.6 - run,
-          .5,
+          .6,
           turnToward(1.4, -_pi / 2, _ease(18.4, 19, t)),
           t,
           talk: who == 'a',
-          jump: run > 0 && run < 8 ? .12 * math.sin(t * 13).abs() : 0,
           mouth: _pulse(19, 22, t),
-        ),
-        _stands(
-          b,
-          -.2 - run * .95,
-          -1.6 + 1.4 * _ease(18.4, 19.4, t),
-          turnToward(_pi - .4, -_pi / 2, _ease(18.2, 18.8, t)),
-          t,
-          seed: 2,
-          talk: who == 'b',
-          reach: 1.1 * _pulse(4.6, 18.4, t),
-          bend: .3 * _pulse(12, 18.4, t),
-          jump: run > 0 && run < 7 ? .12 * math.sin(t * 12).abs() : 0,
-        ),
-        _stands(
-          _greyHidden(a),
-          2.6 - .8 * _ease(12, 14, t),
-          -.3,
-          -1.5 + wind,
-          t,
-          talk: who == 'Mr Grey',
-          arms: .7 * _ease(13.4, 14.4, t),
-          mouth: _pulse(13.6, 17, t),
-          roll: wind,
-        ),
+        ).copyWith(swing: runs, jump: runs.abs() * .12),
+        her,
+        if (t < 2.6)
+          _walks(
+            _greyHidden(a),
+            const Offset(1.6, -1.2),
+            const Offset(2.6, -.3),
+            .6,
+            2.4,
+            t,
+            then: -1.5,
+            talk: who == 'Mr Grey',
+          )
+        else
+          _stands(
+            _greyHidden(a),
+            2.6 - .8 * _ease(12, 14, t),
+            -.3,
+            -1.5 + wind,
+            t,
+            talk: who == 'Mr Grey',
+            arms: .7 * _ease(13.4, 14.4, t),
+            mouth: _pulse(13.6, 17, t),
+            roll: wind,
+          ).copyWith(swing: t > 12 && t < 14 ? strideAt(t * 1.2) * .6 : 0),
       ],
       bodies: [
         ..._hold(t),
         _star(-2.6 - run, 1.3, -.4, .4, t),
-        _prop(
-          On(
-            'bulb',
-            .1,
-            -2.5 + 1.2 * _ease(16, 16.5, t),
-            y: 1.4 + .8 * _ease(16, 16.5, t),
-            r: t * 2,
+        _pipe(-.01, 1.5, -2.04),
+        if (t > 4.9 && t < 16)
+          knob
+        else if (off < 1)
+          _prop(
+            On('bulb', -.01, -2.05 + 1.2 * off, y: 1.42 + 1.4 * off, r: t * 2),
           ),
-        ),
       ],
       air: t > 16.4 ? _sparkle(t * 2.4, 0, -1) : const [],
     );
@@ -1351,21 +1478,22 @@ final _starAlone = _inSpace(
     actors: [
       _stands(
         a,
-        -1.0,
+        -1.2,
         .6,
-        .9,
+        .12,
         t,
         sit: 1,
         reach: .3,
         talk: who == 'a',
         nod: .2 * (1 - _ease(12, 13, t)),
         roll: -.1,
+        turn: .6,
       ),
       _stands(
         b,
-        .2,
+        .3,
         .6,
-        -.7,
+        -.12,
         t,
         seed: 2,
         sit: 1,
@@ -1373,10 +1501,11 @@ final _starAlone = _inSpace(
         talk: who == 'b',
         nod: .1,
         roll: .12 * _ease(16, 17, t),
+        turn: -.5,
       ),
     ],
     bodies: [
-      _star(1.7, 1.1, -.4, .25 + .05 * math.sin(t * 7), t),
+      _star(-2.6, 1.1, -.4, .25 + .05 * math.sin(t * 7), t),
       _blackShip(-14 + t * .9, 7, -15),
     ],
   ),
@@ -1412,27 +1541,41 @@ final _starFace = _inSpace(
         then: -1.2,
         talk: who == 'Mr Grey',
       ),
+      // Up from the ground, both of them; {b} goes to stand behind.
       _stands(
         a,
-        -.5,
-        1.0,
-        1.4,
+        -1.2,
+        .75,
+        turnToward(.12, 1.4, _ease(.8, 2, t)),
         t,
+        sit: 1 - _ease(.3, 1.2, t),
         talk: who == 'a',
         mouth: .4 * _pulse(8, 12, t),
       ),
-      _stands(
-        b,
-        -.6 + .7 * _ease(22, 25, t),
-        -.4,
-        1.3,
-        t,
-        seed: 2,
-        talk: who == 'b',
-        tuck: 1 - _ease(21, 23, t),
-        reach: .8 * _ease(23, 25, t),
-        left: 0,
-      ),
+      if (t < 3.4)
+        _walks(
+          b,
+          const Offset(.3, .6),
+          const Offset(-.6, -1.2),
+          1.4,
+          3.2,
+          t,
+          then: 1.3,
+          talk: who == 'b',
+        ).copyWith(sit: 1 - _ease(.4, 1.3, t))
+      else
+        _stands(
+          b,
+          -.6 + .8 * _ease(22, 25, t),
+          -1.2 + .4 * _ease(22, 25, t),
+          1.3,
+          t,
+          seed: 2,
+          talk: who == 'b',
+          tuck: 1 - _ease(21, 23, t),
+          reach: .8 * _ease(23, 25, t),
+          left: 0,
+        ).copyWith(swing: strideAt(.9 * _ease(22, 25, t)) * .6),
     ],
     bodies: [_star(-2.4, 1.1, -.4, .3, t)],
   ),
@@ -1467,8 +1610,8 @@ final _starLookUp = _inSpace(
         talk: who == 'Mr Grey',
         nod: .3 - .62 * _ease(6.4, 8, t),
       ),
-      _stands(a, -1.0, .4, .8, t, talk: who == 'a'),
-      _stands(b, -2.2, .1, 1.0, t, seed: 2, talk: who == 'b'),
+      _stands(a, -2.9, .1, 1.0, t, talk: who == 'a'),
+      _stands(b, -1.0, .4, .8, t, seed: 2, talk: who == 'b'),
     ],
     bodies: [_star(2.9, 1.2, -.3, .9, t), _jar(.4, 0, 1.4, 0, t, crack: .5)],
   ),
@@ -1495,25 +1638,22 @@ final _starAir = _inSpace(
     return _cut(
       actors: [
         for (final (i, c) in [a, b].indexed)
-          _stands(
+          _inTub(
             c,
-            i == 0 ? -.52 : .52,
+            i,
             0,
-            i == 0 ? .3 : -.3,
+            y,
+            0,
             t,
-            y: y + .5,
-            sit: 1,
-            reach: .3,
-            wrap: .4,
             talk: who == (i == 0 ? 'a' : 'b'),
+            turn: (i == 0 ? .4 : -.4) * (1 - sleepy),
             roll: (i == 0 ? -.22 : .22) * sleepy,
             nod: .18 * sleepy,
             blink: sleepy > .8 ? 1 : 0,
-            seed: i * 2.0,
           ),
       ],
       bodies: [
-        _prop(On('bathtub', 0, 0, y: y, r: _pi / 2)),
+        _prop(On('bathtub', 0, 0, y: y)),
         for (var i = 0; i < 5; i++)
           _star(
             -5.6 + i * .5 + (i.isOdd ? -1.4 : 0),
@@ -1557,30 +1697,25 @@ final _starPond = _scene(
     final up = _ease(11, 12.4, t), up2 = _ease(13.4, 14.4, t);
     return _cut(
       actors: [
-        _stands(
+        _inTub(
           a,
-          -.6,
-          .1,
-          .4,
+          0,
+          0,
+          -.1,
+          0,
           t,
-          y: .3,
-          sit: 1,
-          reach: .3,
           nod: .5 * (1 - up) - .2 * _ease(20.6, 21.6, t),
           roll: -.2 * (1 - up),
           blink: t < 21 ? 1 : 0,
           talk: who == 'a',
         ),
-        _stands(
+        _inTub(
           b,
-          .7,
-          .1,
-          -.4,
+          1,
+          0,
+          -.1,
+          0,
           t,
-          y: .3,
-          seed: 2,
-          sit: 1,
-          reach: .3,
           nod: .5 * (1 - up2),
           roll: .2 * (1 - up2),
           blink: up2 < .5 ? 1 : 0,
@@ -1588,7 +1723,7 @@ final _starPond = _scene(
         ),
       ],
       bodies: [
-        _prop(const On('bathtub', 0, 0, y: .02, r: _pi / 2 + .12)),
+        _prop(const On('bathtub', 0, 0, y: .02, r: .12)),
         _prop(const On('umbrella', 2.6, .8, k: .4, y: -.2)),
       ],
     );
@@ -1636,5 +1771,18 @@ final _theLastStar = Film(
       'One bathtub, two umbrellas',
       'No stars were kept',
     ]),
+  ],
+  parts: [
+    (_starOnce, 'Counting Stars'),
+    (_starNote, 'A Note Under the Door'),
+    (_starVisit, 'The Man in Grey'),
+    (_starOutside, 'Run!'),
+    (_star4, 'The Flying Bathtub'),
+    (_starShip, 'Rocks and a Black Ship'),
+    (_star7, 'The Last Star'),
+    (_starDeal, 'The Sky in Jars'),
+    (_starAlone, 'Two Minutes of Air'),
+    (_starsBack, 'The Way Home'),
+    (_star9, 'Counting Again'),
   ],
 );

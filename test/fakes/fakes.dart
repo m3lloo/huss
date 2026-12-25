@@ -549,6 +549,7 @@ class FakeSpaceRepository implements SpaceRepository {
     String pairId,
     ({String text, int coins}) Function(String? current, int coins) change,
   ) async {
+    if (offline) throw const AppFailure('No connection.');
     final cur = live['life'];
     final next = change(cur?.data, space.coins);
     if (space.coins + next.coins < 0) {
@@ -595,6 +596,9 @@ class FakeSpaceRepository implements SpaceRepository {
     required SyncResult result,
   }) async {}
   final live = <String, LiveDoc>{};
+
+  /// Whether everything that needs an answer fails.
+  bool offline = false;
   @override
   Future<void> setLive(String pairId, String game, String data) async {
     live[game] = LiveDoc(v: (live[game]?.v ?? 0) + 1, data: data);
@@ -616,6 +620,7 @@ class FakeSpaceRepository implements SpaceRepository {
     String game,
     String Function(String? current) change,
   ) async {
+    if (offline) throw const AppFailure('No connection.');
     final cur = live[game];
     final next = change(cur?.data);
     live[game] = LiveDoc(v: (cur?.v ?? 0) + 1, data: next);

@@ -6,8 +6,13 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../theme/new_year.dart';
+
 /// Which song comes next: the theme first, then every song once in a random
 /// order before any comes back, and never the same one twice in a row.
+///
+/// Around New Year, Auld Lang Syne comes right after the theme and then every
+/// third time. The rest of the year it is not played by itself.
 class SongQueue {
   SongQueue([math.Random? random]) : _random = random ?? math.Random();
 
@@ -24,14 +29,34 @@ class SongQueue {
     'song_rain',
     'song_picnic',
     'song_stars',
+    'song_snow',
+    'song_sunset',
+    'song_morning',
+    'song_party',
+    newYear,
   ];
 
+  static const newYear = 'song_auld';
+
   final math.Random _random;
-  final _left = songs.sublist(1);
+  final _left = [..._others.skip(1)];
   String current = songs.first;
 
+  static final _others = [
+    for (final s in songs)
+      if (s != newYear) s,
+  ];
+
+  /// How many were played since the New Year one.
+  int _since = 2;
+
   void next() {
-    if (_left.isEmpty) _left.addAll(songs.where((s) => s != current));
+    if (NewYear.season() && current != newYear && _since >= 2) {
+      jump(newYear);
+      return;
+    }
+    _since++;
+    if (_left.isEmpty) _left.addAll(_others.where((s) => s != current));
     current = _left.removeAt(_random.nextInt(_left.length));
   }
 
@@ -39,6 +64,7 @@ class SongQueue {
   void jump(String song) {
     _left.remove(song);
     current = song;
+    song == newYear ? _since = 0 : _since++;
   }
 }
 

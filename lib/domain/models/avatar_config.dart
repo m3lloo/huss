@@ -24,6 +24,7 @@ class AvatarConfig {
     this.top = 0,
     this.bottom = 0,
     this.shoes = 0,
+    this.props = 0,
   }) : accessories = extras | (accessory > 0 ? 1 << accessory : 0);
 
   final int skin;
@@ -49,6 +50,25 @@ class AvatarConfig {
   }
 
   bool wears(int accessory) => (accessories & (1 << accessory)) != 0;
+
+  /// What is worn for a photo only (see [PhotoProp]), as a bitmask. Never on a
+  /// profile: it lives in the strips of the photobooth.
+  final int props;
+
+  bool has(PhotoProp p) => (props & (1 << p.index)) != 0;
+
+  /// Dressed up for a photo in the props of [mask]. They take the place of
+  /// what is worn there every day.
+  AvatarConfig dressedUp(int mask) {
+    var own = accessories;
+    for (final p in PhotoProp.values) {
+      if (mask & (1 << p.index) == 0) continue;
+      for (final slot in p.place.instead) {
+        own &= ~_bits(accessorySlots[slot]);
+      }
+    }
+    return copyWith(accessories: own, props: mask);
+  }
 
   /// Accessories that sit in the same place, so only one of each can be worn:
   /// the top of the head, the eyes, the lip, the neck and the back.
@@ -554,6 +574,7 @@ class AvatarConfig {
     int? top,
     int? bottom,
     int? shoes,
+    int? props,
   }) {
     return AvatarConfig(
       skin: skin ?? this.skin,
@@ -567,6 +588,7 @@ class AvatarConfig {
       top: top ?? this.top,
       bottom: bottom ?? this.bottom,
       shoes: shoes ?? this.shoes,
+      props: props ?? this.props,
     );
   }
 
@@ -607,6 +629,7 @@ class AvatarConfig {
     'top': top,
     'bottom': bottom,
     'shoes': shoes,
+    if (props != 0) 'props': props,
   };
 
   /// Reads a stored map, clamping anything out of range so a bad document can
@@ -636,6 +659,7 @@ class AvatarConfig {
       top: pick('top', topCount),
       bottom: pick('bottom', bottomCount),
       shoes: pick('shoes', shoeCount),
+      props: pick('props', 1 << PhotoProp.values.length),
     );
   }
 
@@ -652,7 +676,8 @@ class AvatarConfig {
       other.face == face &&
       other.top == top &&
       other.bottom == bottom &&
-      other.shoes == shoes;
+      other.shoes == shoes &&
+      other.props == props;
 
   @override
   int get hashCode => Object.hash(
@@ -667,7 +692,87 @@ class AvatarConfig {
     top,
     bottom,
     shoes,
+    props,
   );
+}
+
+/// Where a photo prop goes. Only one fits in each place, and it hides what is
+/// worn there every day: [instead] are the [AvatarConfig.accessorySlots].
+enum PropPlace {
+  head('Hats', [0]),
+  eyes('Glasses', [1]),
+  face('Faces', [2]),
+  neck('Necks', [3, 8]),
+  back('Backs', [4]),
+  shoulder('Friends', []),
+  above('Words', []);
+
+  const PropPlace(this.label, this.instead);
+  final String label;
+  final List<int> instead;
+}
+
+/// Things to dress up in for a photo. A strip remembers them by their place in
+/// this list, so new ones go at the end.
+enum PhotoProp {
+  cake('Birthday cake', PropPlace.head),
+  pirate('Pirate hat', PropPlace.head),
+  wizard('Wizard hat', PropPlace.head),
+  viking('Viking helmet', PropPlace.head),
+  chefHat('Chef hat', PropPlace.head),
+  santa('Santa hat', PropPlace.head),
+  sombrero('Sombrero', PropPlace.head),
+  propeller('Propeller cap', PropPlace.head),
+  unicorn('Unicorn horn', PropPlace.head),
+  frog('Frog hat', PropPlace.head),
+  shark('Shark hat', PropPlace.head),
+  astronaut('Space helmet', PropPlace.head),
+  duck('Rubber duck', PropPlace.head),
+  antlers('Antlers', PropPlace.head),
+  heartSprings('Bouncy hearts', PropPlace.head),
+  starSprings('Bouncy stars', PropPlace.head),
+  newYear('New Year crown', PropPlace.head),
+  pixelShades('Pixel shades', PropPlace.eyes),
+  starShades('Star shades', PropPlace.eyes),
+  hugeGlasses('Huge glasses', PropPlace.eyes),
+  goggles('Ski goggles', PropPlace.eyes),
+  eyePatch('Eye patch', PropPlace.eyes),
+  redBlue('3D glasses', PropPlace.eyes),
+  clown('Clown nose', PropPlace.face),
+  beard('Big beard', PropPlace.face),
+  curlyMoustache('Curly moustache', PropPlace.face),
+  whiskers('Whiskers', PropPlace.face),
+  bubblegum('Bubblegum', PropPlace.face),
+  kisses('Kisses', PropPlace.face),
+  lei('Flower garland', PropPlace.neck),
+  medal('Gold medal', PropPlace.neck),
+  chain('Heart chain', PropPlace.neck),
+  boa('Feather boa', PropPlace.neck),
+  butterfly('Butterfly wings', PropPlace.back),
+  cape('Hero cape', PropPlace.back),
+  jetpack('Jetpack', PropPlace.back),
+  balloons('Balloons', PropPlace.back),
+  parrot('Parrot', PropPlace.shoulder),
+  kitten('Kitten', PropPlace.shoulder),
+  ghost('Little ghost', PropPlace.shoulder),
+  love('LOVE', PropPlace.above),
+  haha('HA HA', PropPlace.above),
+  huss('HUSS', PropPlace.above),
+  wow('WOW', PropPlace.above);
+
+  const PhotoProp(this.label, this.place);
+  final String label;
+  final PropPlace place;
+
+  /// [mask] with this put on, or taken off when it was on. What was in the same
+  /// place makes room.
+  int toggled(int mask) {
+    if (mask & (1 << index) != 0) return mask & ~(1 << index);
+    for (final p in values) {
+      if (p.place == place) mask &= ~(1 << p.index);
+    }
+    return mask | (1 << index);
+  }
 }
 
 /// Two outfits that belong together.

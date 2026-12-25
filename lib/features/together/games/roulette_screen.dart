@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:go_router/go_router.dart';
@@ -7,9 +9,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/router.dart';
 import '../../../core/responsive/responsive.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/shared_clock.dart';
 import '../../../core/widgets/ui.dart';
 import '../../../domain/couple_games.dart';
 import '../../../domain/models/space.dart';
+import '../together_providers.dart';
 import 'game_frame.dart';
 
 const _slice = <Color>[
@@ -21,7 +25,9 @@ const _slice = <Color>[
   Color(0xFFFF8F7A),
 ];
 
-/// Date Roulette: spin for a date idea, then plan it in your calendar.
+/// Date Roulette: spin for a date idea, then plan it in your calendar. With
+/// both of you here it is one wheel: whoever spins it, it turns on both phones
+/// and stops at the same date.
 class RouletteScreen extends ConsumerStatefulWidget {
   const RouletteScreen({super.key, required this.uid});
 
@@ -50,25 +56,73 @@ class _RouletteScreenState extends ConsumerState<RouletteScreen>
   double get _angle =>
       _from + (_to - _from) * Curves.easeOutCubic.transform(_spin.value);
 
-  void _go() {
+  /// When the wheel was last spun, on the shared clock, and by whom.
+  int _at = 0;
+  bool _theirs = false;
+
+  void _go(LiveGame live) {
     if (_spin.isAnimating) return;
-    final n = dateIdeas.length;
-    final pick = math.Random().nextInt(n);
+    final pick = math.Random().nextInt(dateIdeas.length);
+    final turns = 5 + math.Random().nextInt(3);
+    final at = SharedClock.ms;
+    _turn(pick, turns, at, theirs: false);
+    unawaited(
+      live.edit(
+        context,
+        'room',
+        (_) => jsonEncode({
+          'k': 'spin',
+          'i': pick,
+          't': turns,
+          'l': '',
+          'by': live.me,
+          'n': at,
+        }),
+      ),
+    );
+  }
+
+  /// My partner spun it. When we both did, the last one counts, on both phones.
+  void _hear(LiveDoc doc) {
+    try {
+      final m = jsonDecode(doc.data) as Map<String, dynamic>;
+      if (m['k'] != 'spin' || m['by'] != widget.uid) return;
+      final at = (m['n'] as num).toInt();
+      final pick = (m['i'] as num).toInt(), turns = (m['t'] as num).toInt();
+      if (at <= _at || SharedClock.ms - at > 60000) return;
+      if (pick < 0 || pick >= dateIdeas.length || turns < 1 || turns > 20) {
+        return;
+      }
+      _turn(pick, turns, at, theirs: true);
+    } catch (_) {
+      // Something else that went on between us.
+    }
+  }
+
+  void _turn(int pick, int turns, int at, {required bool theirs}) {
     // The pointer is at the top. Slice i spans i*step .. (i+1)*step, drawn from
     // the top, so spin until the middle of slice [pick] sits under the pointer.
-    final step = 2 * math.pi / n;
+    final step = 2 * math.pi / dateIdeas.length;
     final target = -(pick + 0.5) * step;
-    final turns = 5 + math.Random().nextInt(3);
     _from = _angle % (2 * math.pi);
     _to = _from + turns * 2 * math.pi + ((target - _from) % (2 * math.pi));
-    setState(() => _picked = null);
-    _spin.forward(from: 0).whenComplete(() {
-      if (mounted) setState(() => _picked = pick);
+    setState(() {
+      _picked = null;
+      _at = at;
+      _theirs = theirs;
+    });
+    final gone = (SharedClock.ms - at) / _spin.duration!.inMilliseconds;
+    // Heard of it when it was over already: the same date, at once.
+    _spin.forward(from: gone >= 1 ? 1 : gone.clamp(0.0, .9)).whenComplete(() {
+      if (mounted && _at == at) setState(() => _picked = pick);
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(liveProvider((otherUid: widget.uid, game: 'room')), (_, next) {
+      if (next.value case final doc?) _hear(doc);
+    });
     return GameFrame(
       uid: widget.uid,
       title: 'Date Roulette',
@@ -112,6 +166,17 @@ class _RouletteScreenState extends ConsumerState<RouletteScreen>
               ),
             ),
             const SizedBox(height: 8),
+            if (_theirs)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  _picked == null
+                      ? '${c.other.displayName} is spinning the wheel...'
+                      : '${c.other.displayName} spun:',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppColors.textMuted),
+                ),
+              ),
             if (_picked != null) ...[
               Center(
                 child: Text(
@@ -135,7 +200,7 @@ class _RouletteScreenState extends ConsumerState<RouletteScreen>
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(52),
               ),
-              onPressed: _go,
+              onPressed: () => _go(live),
               icon: const Icon(Icons.casino_rounded),
               label: Text(_picked == null ? 'Spin' : 'Spin again'),
             ),

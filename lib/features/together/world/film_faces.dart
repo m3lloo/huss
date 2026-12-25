@@ -55,7 +55,7 @@ const _faces = <String, List<String>>{
     'happy',
   ],
   'sea': [
-    'calm sad doubt sad',
+    'calm sad doubt//think sad//shy',
     'dream calm hope',
     'calm doubt glad shock',
     'hope hope moved soft happy',
@@ -142,14 +142,14 @@ const _faces = <String, List<String>>{
     'glad calm think/calm calm dream/calm',
     'calm calm glad dream',
     'calm brave think dream',
-    '/glad /happy /glad /dream',
+    '/glad/glad /happy/happy /glad/happy /dream/happy',
     'calm/glad dream/glad dream/glad love/happy',
-    '/worry /shy /brave /glad',
+    '/worry/think /shy/glad /brave/glad /glad/happy',
     'worry worry hope scared worry',
     'pain shock worry shy',
     'blank worry think worry',
     'shock happy love love',
-    '/glad /glad /happy /love',
+    '/glad/glad /glad/happy /happy/happy /love/happy',
     'dream dream happy dream',
     'dream/glad hope/glad think/calm love/glad',
     'shy love/shy love/happy dream/shy',
@@ -174,15 +174,22 @@ const _faces = <String, List<String>>{
     'glad/happy dream/happy love/glad shy/laugh',
     'love/doubt love/shy love/laugh love happy/shy',
     'dream/glad glad love love/happy',
+    'happy/glad/happy glad/happy/glad love/happy/laugh love/bliss/happy',
+    'dream/happy/happy sly/laugh/happy love/shy/glad love/bliss/happy',
     'love/glad love/laugh soft/shy love',
     'happy soft glad love',
     'happy sad/soft hope/soft love bliss',
+    'happy//happy glad/happy/glad happy//happy shock/laugh/hope '
+        'love/shy/hope',
+    'shock/shock/shock happy/happy/happy laugh/laugh/laugh '
+        'love/love/happy',
+    'soft/happy/happy love/dream/happy love/shy/laugh love/bliss/happy',
     'think/glad dream/glad soft/glad love',
     'think/happy glad/happy laugh love/happy love/laugh',
-    'glad laugh soft moved',
-    '/brave /glad /happy /moved',
-    'brave glad dream love',
-    'laugh laugh happy bliss',
+    'glad//happy laugh//happy soft//happy moved//happy',
+    'happy/brave/glad love/glad/glad laugh/happy/happy love/moved/happy',
+    'brave/glad/glad glad/happy/glad dream/love/happy love/love/happy',
+    'laugh//happy laugh//happy happy//happy bliss//happy',
     'happy glad/happy shy/glad love/sly happy',
     'calm calm calm calm',
     'soft dream sad moved',
@@ -197,7 +204,7 @@ const _faces = <String, List<String>>{
     'love love happy love',
     'dream happy moved love',
     'happy happy laugh laugh happy',
-    '/brave /glad /happy /love',
+    '/brave/glad /glad/happy /happy/happy /love/laugh',
     'glad shy think love',
     'happy love/glad love happy love',
     'glad think/laugh glad love',
@@ -222,8 +229,8 @@ const _faces = <String, List<String>>{
     'love/laugh glad/happy soft dream',
     'shock moved brave love love',
     'love soft happy love',
-    'love shy brave love',
-    'love/moved love brave/soft love/moved',
+    'love shy hope love',
+    'love/moved love soft love/moved',
     'worry worry brave brave',
     'brave worry hope',
     'hope calm dream hope',
@@ -458,6 +465,75 @@ const _ways = <Mood, _Way>{
 };
 
 /// Puts the feelings on the people in a shot.
+/// Two people side by side keep the arms between them to themselves, a hand on
+/// the lap, and are never closer than shoulder to shoulder: nobody's arm goes
+/// through anybody, and every arm stays on its shoulder. [felt] is everybody
+/// with their feelings on, and [planned] as the scene has them: who holds, waves
+/// or carries something in it means it.
+List<Actor> _elbows(List<Actor> planned, List<Actor> felt) {
+  if (planned.length < 2) return felt;
+  double out(Actor p) => math.sin((p.arms * 2.6).clamp(0.0, _pi / 2)) * .9;
+  bool free(Actor p, double arm, V3? hand) =>
+      p.arms * arm < .04 &&
+      p.reach * arm < .55 &&
+      (hand == null || p.grip < .5);
+  return [
+    for (final (i, p) in planned.indexed)
+      () {
+        final f = felt[i];
+        if (p.stage != null) return f;
+        final l = free(p, p.leftArm, p.handLeft),
+            r = free(p, p.rightArm, p.handRight);
+        if (!l && !r) return f;
+        var left = 0.0, right = 0.0, move = const V3(0, 0, 0);
+        final s = math.sin(p.facing), c = math.cos(p.facing);
+        for (final (k, o) in planned.indexed) {
+          if (k == i || (o.pos.y - p.pos.y).abs() > 1.4) continue;
+          final dx = o.pos.x - p.pos.x, dz = o.pos.z - p.pos.z;
+          if (dx.abs() > 3.2 || dz.abs() > 3.2) continue;
+          final side = dx * c - dz * s, ahead = dx * s + dz * c;
+          final by =
+              (1 - _ease(.9, 1.4, ahead.abs())) * _ease(.2, .5, side.abs());
+          if (by == 0) continue;
+          // Arms that go up on both sides take more room.
+          final near =
+              by *
+              Actor.fold(
+                p.config,
+                side.abs(),
+                size: p.size,
+                raised: (out(f) + out(felt[k])) / 2,
+              );
+          if (side < 0) {
+            left = math.max(left, near);
+          } else {
+            right = math.max(right, near);
+          }
+          // Both looking along the same line, nobody in anybody's arms.
+          final along = math.cos(o.facing - p.facing).abs();
+          final theirs = side * math.cos(o.facing - p.facing) < 0
+              ? free(o, o.rightArm, o.handRight)
+              : free(o, o.leftArm, o.handLeft);
+          final room = Actor.beside * (p.size + o.size) / 2 - side.abs();
+          if (room <= 0 || !theirs || !(side < 0 ? l : r)) continue;
+          final step =
+              room / 2 * by * _ease(.6, .9, along) * (side < 0 ? 1 : -1);
+          move += V3(c * step, 0, -s * step);
+        }
+        if (!l || left <= f.tuckLeft) left = f.tuckLeft;
+        if (!r || right <= f.tuckRight) right = f.tuckRight;
+        return left == f.tuckLeft && right == f.tuckRight && move.length < .001
+            ? f
+            : f.copyWith(pos: f.pos + move, tuckLeft: left, tuckRight: right);
+      }(),
+  ];
+}
+
+/// What a scene shows at [t], for the tests: with the feelings and all.
+@visibleForTesting
+Moment shownIn(Film f, FilmShot s, double t, AvatarConfig a, AvatarConfig b) =>
+    _Acting(f, s, t).play(a, b);
+
 class _Acting {
   _Acting(this.film, this.shot, this.t);
   final Film film;
@@ -533,7 +609,7 @@ class _Acting {
         ? ib
         : -1;
     return (
-      actors: [
+      actors: _elbows(m.actors, [
         for (final (i, p) in m.actors.indexed)
           _with(
             p,
@@ -568,9 +644,10 @@ class _Acting {
                   )
                 : _noTouch,
           ),
-      ],
+      ]),
       bodies: m.bodies,
       air: m.air,
+      out: m.out,
     );
   }
 

@@ -7,8 +7,7 @@ import '../../../core/graphics/solid.dart';
 import '../../../domain/models/avatar_config.dart';
 import '../room/room3d.dart' show furnitureFor;
 import 'level.dart';
-import 'props.dart' show wheelHub, wheelReach;
-import 'uses.dart' show usesOf;
+import 'rides.dart' show FairRides;
 
 // Every place in the world. Positions in a room are from its middle, or along
 // the wall a piece stands against; exits are in the place's own coordinates.
@@ -94,6 +93,137 @@ const vendor = AvatarConfig(
   top: 25,
   bottom: 1,
   extras: 1 << 1,
+);
+
+const cometGuard = AvatarConfig(
+  skin: 4,
+  hair: 2,
+  shirt: 12,
+  pants: 0,
+  top: 6,
+  bottom: 0,
+  extras: 1 << 3,
+);
+const slideGirl = AvatarConfig(
+  skin: 2,
+  hair: 5,
+  hairColor: 3,
+  shirt: 4,
+  pants: 6,
+  top: 2,
+  body: 1,
+  extras: 1 << 3,
+);
+const churroMan = AvatarConfig(
+  skin: 5,
+  hair: 9,
+  hairColor: 1,
+  shirt: 9,
+  pants: 13,
+  top: 6,
+  bottom: 0,
+);
+const juiceLady = AvatarConfig(
+  skin: 2,
+  hair: 5,
+  hairColor: 3,
+  shirt: 16,
+  pants: 2,
+  top: 13,
+  body: 1,
+  face: 5,
+);
+const grillMan = AvatarConfig(
+  skin: 7,
+  hair: 1,
+  shirt: 1,
+  pants: 0,
+  top: 6,
+  bottom: 0,
+  body: 2,
+);
+const snackMan = AvatarConfig(
+  skin: 1,
+  hair: 3,
+  hairColor: 5,
+  shirt: 20,
+  pants: 6,
+  top: 25,
+);
+const popcornLady = AvatarConfig(
+  skin: 3,
+  hair: 4,
+  hairColor: 0,
+  shirt: 5,
+  pants: 13,
+  top: 13,
+  body: 1,
+  face: 3,
+);
+const strikerMan = AvatarConfig(
+  skin: 6,
+  hair: 0,
+  shirt: 22,
+  pants: 0,
+  top: 13,
+  bottom: 8,
+  body: 2,
+  extras: 1 << 14,
+);
+const duckLady = AvatarConfig(
+  skin: 8,
+  hair: 18,
+  hairColor: 0,
+  shirt: 11,
+  pants: 2,
+  top: 25,
+  body: 1,
+);
+const fairGuide = AvatarConfig(
+  skin: 2,
+  hair: 6,
+  hairColor: 6,
+  shirt: 26,
+  pants: 13,
+  top: 13,
+  body: 1,
+  face: 5,
+);
+
+// Out for the evening, like the two of us.
+const visitorA = AvatarConfig(
+  skin: 1,
+  hair: 5,
+  hairColor: 2,
+  shirt: 14,
+  pants: 6,
+  top: 25,
+  body: 1,
+);
+const visitorB = AvatarConfig(
+  skin: 5,
+  hair: 2,
+  shirt: 3,
+  pants: 2,
+  top: 6,
+  bottom: 1,
+);
+const visitorC = AvatarConfig(
+  skin: 7,
+  hair: 4,
+  hairColor: 1,
+  shirt: 18,
+  pants: 13,
+  body: 1,
+  face: 3,
+);
+const visitorD = AvatarConfig(
+  skin: 3,
+  hair: 8,
+  hairColor: 4,
+  shirt: 7,
+  pants: 0,
+  bottom: 1,
 );
 
 // --- the house ---------------------------------------------------------------
@@ -255,7 +385,7 @@ const _homeGround = Level(
           Put.n('sconce', -7.2),
           Put.n('photos', -.2),
           Put.n('sconce', 1.8),
-          Put.n('wallclock', 8),
+          Put.n('wallclock', -2.3),
           Put.s('photos', -8),
           Put.s('sconce', -6),
           Put.s('sconce', -10),
@@ -753,7 +883,7 @@ const _town = Level(
               Put('flowertub', 3, 2.4),
               Put('balloons', -7.6, 1.2),
               Put('giftstack', 7.6, 1.2),
-              Put('trash', 9.6, 3.2),
+              Put('trash', 10.0, 3.2),
             ],
           ),
           Room(
@@ -881,7 +1011,9 @@ const _town = Level(
                 Put('wildflowers', 11, -4.4),
                 Put('mushrooms', -10.4, 4.6),
                 Put('birdbath', -5.6, -4),
+                Put('churrostall', -8.4, -.6),
               ],
+              people: [Extra(-8.4, -1.8, 0, churroMan, id: 'churros')],
             ),
             kind: _wide,
           ),
@@ -1210,6 +1342,7 @@ final _mall = Level(
         puts: [
           Put.w('foodstall', -3.6),
           Put.w('foodstall', 1.0),
+          Put.w('drinkstall', 5.2),
           for (final (x, z) in _tables) ...[
             Put('roundtable', x, z),
             Put('chairred', x - 1.35, z, 1),
@@ -1223,6 +1356,7 @@ final _mall = Level(
         people: [
           Extra(-7.4, -3.6, _pi / 2, vendor, id: 'snacks'),
           Extra(-7.4, 1.0, _pi / 2, barista, id: 'snacks'),
+          Extra(-7.4, 5.2, _pi / 2, juiceLady, id: 'drinks'),
         ],
       ),
       Cut.x(
@@ -1464,7 +1598,10 @@ final _cinema = Level(
 );
 
 const _rows = [-1.6, 1.2, 4.0];
-const _seats = [-7.2, -5.9, -4.6, -3.3, -.65, .65, 3.3, 4.6, 5.9, 7.2];
+const _seats = [
+  -7.76, -6.24, -4.72, -3.2, -.76, //
+  .76, 3.2, 4.72, 6.24, 7.76,
+];
 
 // --- by the sea and under the lights -------------------------------------------
 
@@ -1621,6 +1758,7 @@ final _beach = Level(
         Put('lamppost', 11, -2.8),
         Put('lamppost', 22, -2.8),
         Put('foodstall', 18.4, 2.2, 2),
+        Put('grillstall', 22.6, 2.2, 2),
         Put('swings', -19.4, 1.6, 2),
         Put('palm', -26.4, 2.4),
         Put('palm', 25.4, 2.2),
@@ -1631,21 +1769,24 @@ final _beach = Level(
         Put('flowertub', -4.3, 1.8),
         Put('flowertub', 4.3, 1.8),
         Put('bike', -15.8, 2),
-        Put('trash', 21.4, 1.8),
+        Put('trash', 15.4, 1.9),
+      ],
+      people: [
+        Extra(18.4, 3.4, _pi, snackMan, id: 'snacks'),
+        Extra(22.6, 3.4, _pi, grillMan, id: 'griller'),
       ],
     ),
     kind: _wide,
   ),
 );
 
-/// Where the giant wheel stands.
-const wheelAt = Offset(-10, -8);
-
+/// Everything here is given in the fair's own coordinates (see [Put.at]),
+/// because the rides that move are too (`rides.dart`).
 const _fair = Level(
   id: 'fair',
   name: 'Starlight Fair',
   icon: Icons.attractions_rounded,
-  bounds: Rect.fromLTRB(-22, -14, 22, 12),
+  bounds: Rect.fromLTRB(-84, -37, 111, 12),
   start: Offset(0, 9),
   north: Edge(_wide),
   south: Edge(_wide),
@@ -1654,7 +1795,7 @@ const _fair = Level(
   outdoors: true,
   distance: 17,
   pitch: .2,
-  motion: GiantWheel.new,
+  motion: FairRides.new,
   exits: [
     Exit(
       Offset(0, 11.2),
@@ -1665,83 +1806,358 @@ const _fair = Level(
       icon: Icons.signpost_rounded,
     ),
   ],
-  plan: Cut.z(
-    -4,
+  plan: Cut.x(
+    62,
     Cut.x(
-      0,
+      -52,
       Room(
-        'wheel',
-        'Giant wheel',
-        Ground.paving,
+        'hill',
+        'Starlight Hill',
+        Ground.grass,
         puts: [
-          Put('wheelbase', 1, 1),
-          Put('pine', -9.6, -3),
-          Put('pine', 9.4, -3.4),
-          Put('lamppost', -6, 3.4),
-          Put('flowertub', -9.4, 3),
-          Put('stringlights', 7.4, 3.6),
-          Put('tulips', -8.6, .8),
+          Put.at('fireworks', -68, -4),
+          Put.at('hillrug', -76.4, -10),
+          Put.at('hillrug2', -59.8, -10.8),
+          Put.at('hillsign', -57.6, 2.6),
+          Put.at('lamppost', -53.6, 8.6),
+          Put.at('lamppost', -80, 6),
+          Put.at('parkbench', -73.6, 9.6, 2),
+          Put.at('pine', -82, -14),
+          Put.at('pine', -81, -24),
+          Put.at('pine', -54.6, -16),
+          Put.at('pine', -55.4, -27),
+          Put.at('bush', -78.4, -19),
+          Put.at('bush', -55.6, -7),
+          Put.at('tulips', -65, 9.4),
+          Put.at('wildflowers', -72.4, -15),
+          Put.at('wildflowers', -62, -13),
+          Put.at('tulips', -79.6, -7),
+        ],
+        people: [
+          // In the middle of the room is (0, 0).
+          Extra(-8.97, 2.4, _pi, visitorA, sit: .12, nod: -.2, id: 'visitor'),
+          Extra(-7.83, 2.4, _pi, visitorD, sit: .12, nod: -.24, id: 'visitor'),
+          Extra(7.63, 1.6, _pi, visitorB, sit: .12, nod: -.22, id: 'visitor'),
+          Extra(8.77, 1.6, _pi, visitorC, sit: .12, nod: -.2, id: 'visitor'),
         ],
       ),
-      Room(
-        'rides',
-        'Carousel',
-        Ground.paving,
-        puts: [
-          Put('carousel', -2.6, -.6),
-          Put('pine', 4, -3.4),
-          Put('lamppost', 3, 3.4),
-          Put.e('balloonstall', .4),
-          Put('stringlights', -6.6, 3.8),
-          Put('tulips', 7.4, -3.6),
-          Put('giftstack', 6.2, 3.2),
-        ],
+      Cut.z(
+        -4.5,
+        Cut.x(
+          -16.5,
+          Room(
+            'comet',
+            'The Comet',
+            Ground.grass,
+            puts: [Put.at('coaster', -33, -19)],
+            people: [
+              Extra(-.8, 15.6, 0, cometGuard, id: 'comet'),
+              Extra(9.6, 15.6, 2.6, visitorA, id: 'visitor'),
+              Extra(10.9, 15.5, -2.5, visitorB, id: 'visitor'),
+            ],
+          ),
+          Cut.z(
+            -18,
+            Cut.x(
+              10.2,
+              Room(
+                'wheel',
+                'Giant wheel',
+                Ground.paving,
+                puts: [
+                  Put.at('wheelbase', -3, -26.5),
+                  Put.at('pine', -14.4, -33.6),
+                  Put.at('pine', 8, -34),
+                  Put.at('pine', -9.6, -35),
+                  Put.at('lamppost', -11.4, -20.6),
+                  Put.at('lamppost', 5.4, -20.6),
+                  Put.at('flowertub', -8, -23.2),
+                  Put.at('flowertub', 2, -23.2),
+                  Put.at('parkbench', -13.6, -23, 1),
+                  Put.at('tulips', -12.6, -30),
+                  Put.at('tulips', 6.6, -31),
+                ],
+              ),
+              Cut.x(
+                29.8,
+                Room(
+                  'ship',
+                  'Pirate ship',
+                  Ground.paving,
+                  puts: [
+                    Put.at('pirateship', 20, -26.5),
+                    Put.at('pine', 12, -34.4),
+                    Put.at('pine', 28, -34.6),
+                    Put.at('lamppost', 12.4, -20.4),
+                    Put.at('flowertub', 27.4, -20.6),
+                    Put.at('bush', 20, -34.8),
+                  ],
+                  people: [Extra(-6, 3.9, -.7, visitorC, id: 'visitor')],
+                ),
+                Cut.x(
+                  43,
+                  Room(
+                    'tower',
+                    'Star Drop',
+                    Ground.paving,
+                    puts: [
+                      Put.at('droptower', 36, -26.5),
+                      Put.at('pine', 31.6, -34.6),
+                      Put.at('pine', 41, -34.4),
+                      Put.at('lamppost', 31.4, -20.4),
+                      Put.at('lamppost', 41, -20.4),
+                      Put.at('tulips', 40.6, -30),
+                    ],
+                  ),
+                  Room(
+                    'chairs',
+                    'Flying chairs',
+                    Ground.paving,
+                    puts: [
+                      Put.at('flyingchairs', 52, -26.4),
+                      Put.at('pine', 45, -35.2),
+                      Put.at('pine', 60.4, -35),
+                      Put.at('flowertub', 44.6, -19.6),
+                      Put.at('parkbench', 60, -20, 3),
+                    ],
+                  ),
+                  kind: _wide,
+                ),
+              ),
+              kind: _wide,
+            ),
+            Cut.x(
+              13,
+              Room(
+                'square',
+                'Carousel',
+                Ground.paving,
+                puts: [
+                  Put.at('carousel', 5, -11.5),
+                  Put.at('fountain', -8.6, -11.4),
+                  Put.at('parkbench', -8.6, -16),
+                  Put.at('parkbench', -14.4, -11.4, 1),
+                  Put.at('lamppost', -14.6, -6.4),
+                  Put.at('lamppost', -1.4, -16.6),
+                  Put.at('flowertub', -14.4, -16.4),
+                  Put.at('flowertub', 11.4, -16.4),
+                  Put.at('tulips', -4, -15.8),
+                  Put.at('stringlights', -7.4, -5.6),
+                ],
+                people: [
+                  Extra(-3.6, 1.2, -1.3, visitorD, id: 'visitor'),
+                  Extra(-1.0, 3.6, .5, visitorB, id: 'visitor'),
+                ],
+              ),
+              Cut.x(
+                31,
+                Room(
+                  'bumpers',
+                  'Bumper cars',
+                  Ground.paving,
+                  puts: [
+                    Put.at('bumpercars', 21.5, -11.5),
+                    Put.at('trash', 30, -6),
+                    Put.at('flowertub', 30, -16.6),
+                  ],
+                ),
+                Cut.x(
+                  40.5,
+                  Room(
+                    'corner',
+                    'Quiet corner',
+                    Ground.paving,
+                    puts: [
+                      Put.at('photobooth', 35.6, -15.4),
+                      Put.at('parkbench', 32.6, -9.6, 1),
+                      Put.at('parkbench', 39, -9.6, 3),
+                      Put.at('lamppost', 32.4, -14),
+                      Put.at('flowertub', 39.2, -14),
+                      Put.at('lovesign', 35.8, -6.6),
+                    ],
+                  ),
+                  Room(
+                    'cups',
+                    'Teacups',
+                    Ground.paving,
+                    puts: [
+                      Put.at('teacups', 47.5, -11.5),
+                      Put.at('pine', 60, -16.4),
+                      Put.at('lamppost', 55.4, -6),
+                      Put.at('parkbench', 60, -10.4, 3),
+                      Put.at('tulips', 56.6, -15.6),
+                    ],
+                    people: [Extra(4.9, 1.4, -1.6, visitorA, id: 'visitor')],
+                  ),
+                  kind: _wide,
+                ),
+                kind: _wide,
+              ),
+              kind: _wide,
+            ),
+            kind: _wide,
+          ),
+          kind: _wide,
+        ),
+        Cut.x(
+          -30,
+          Room(
+            'grove',
+            'Lantern grove',
+            Ground.grass,
+            puts: [
+              Put.at('gazebo', -44.6, 3.6),
+              Put.at('pine', -50, -2),
+              Put.at('pine', -50, 9.6),
+              Put.at('pine', -39.4, 10),
+              Put.at('stonelamp', -48.6, -.4),
+              Put.at('stonelamp', -40.4, -.4),
+              Put.at('parkbench', -35.4, -1.6),
+              Put.at('lamppost', -32.4, -2.4),
+              Put.at('stringlights', -36, 7),
+              Put.at('wildflowers', -48.4, 8),
+              Put.at('wildflowers', -33, 9.6),
+              Put.at('mushrooms', -51, 4.4),
+            ],
+          ),
+          Cut.x(
+            -12,
+            Room(
+              'games',
+              'Games',
+              Ground.paving,
+              puts: [
+                Put.at('highstriker', -27.4, -1.8),
+                Put.at('ringtoss', -23.4, -1.7),
+                Put.at('duckpond', -18.8, -1.7),
+                Put.at('balloonstall', -14.4, -1.8),
+                Put.at('claw', -28.6, 5.4, 1),
+                Put.at('claw', -28.6, 7.6, 1),
+                Put.at('flagline', -21, 4.2),
+                Put.at('parkbench', -20.6, 8.4, 2),
+                Put.at('giftstack', -16.4, 8.8),
+                Put.at('trash', -23.4, 9),
+                Put.at('stringlights', -17, 10.4),
+                Put.at('bush', -13.6, 10.4),
+              ],
+              people: [
+                Extra(-4.5, -6.0, .3, strikerMan, id: 'striker'),
+                Extra(4.4, -5.0, -.3, duckLady, id: 'ducks'),
+                Extra(6.6, -5.7, 0, showman, id: 'showman'),
+                Extra(-1.6, -1.4, 3.4, visitorC, id: 'visitor'),
+              ],
+            ),
+            Cut.x(
+              12,
+              Room(
+                'gate',
+                'Entrance',
+                Ground.paving,
+                puts: [
+                  Put.at('fairgate', 0, 6.2),
+                  Put.at('fairboard', -7.4, .4),
+                  Put.at('dancepad', 8, -1.6),
+                  Put.at('lamppost', -10.6, 6.4),
+                  Put.at('lamppost', 10.6, 6.4),
+                  Put.at('flowertub', -7.4, 6.6),
+                  Put.at('flowertub', 7.4, 6.6),
+                  Put.at('balloons', 9.8, 2),
+                  Put.at('giftstack', -10.4, 1.6),
+                  Put.at('bush', -10.4, 10.4),
+                  Put.at('bush', 10.4, 10.4),
+                  Put.at('stringlights', 0, -3.4),
+                ],
+                people: [Extra(-4.9, -3.0, .4, fairGuide, id: 'guide')],
+              ),
+              Cut.x(
+                38,
+                Room(
+                  'stalls',
+                  'Food stalls',
+                  Ground.paving,
+                  puts: [
+                    Put.at('icecart', 14, -1.6),
+                    Put.at('candystall', 17.2, -1.6),
+                    Put.at('churrostall', 20.9, -1.6),
+                    Put.at('drinkstall', 24.5, -1.6),
+                    Put.at('grillstall', 28.1, -1.6),
+                    Put.at('foodstall', 31.9, -1.6),
+                    Put.at('popcorn', 35.8, -1.6),
+                    Put.at('picnictable', 17.4, 5),
+                    Put.at('picnictable', 24.6, 6.6),
+                    Put.at('picnictable', 31.8, 5),
+                    Put.at('parkbench', 21, 9.4, 2),
+                    Put.at('parkbench', 28.4, 9.4, 2),
+                    Put.at('trash', 14, 8.6),
+                    Put.at('flagline', 25, 2.6),
+                    Put.at('stringlights', 16, 10.6),
+                    Put.at('stringlights', 33.6, 10.6),
+                  ],
+                  people: [
+                    Extra(-11, -6.65, 0, vendor, id: 'ice'),
+                    Extra(-7.8, -6.55, 0, ticketLady, id: 'candy'),
+                    Extra(-4.1, -6.45, 0, churroMan, id: 'churros'),
+                    Extra(-.5, -6.45, 0, juiceLady, id: 'drinks'),
+                    Extra(3.1, -6.45, 0, grillMan, id: 'griller'),
+                    Extra(6.9, -6.55, 0, snackMan, id: 'snacks'),
+                    Extra(10.8, -6.55, 0, popcornLady, id: 'popcorn'),
+                    Extra(-5.4, 1.4, -2.4, visitorD, id: 'visitor'),
+                  ],
+                ),
+                Room(
+                  'meadow',
+                  'Picnic meadow',
+                  Ground.grass,
+                  puts: [
+                    Put.at('picnictable', 43.4, 1),
+                    Put.at('picnictable', 51.4, 3.4),
+                    Put.at('pond', 56.4, 7.4),
+                    Put.at('pine', 60.2, -2),
+                    Put.at('pine', 60.4, 10.6),
+                    Put.at('pine', 40.4, 10.4),
+                    Put.at('parkbench', 47.4, 8.8, 2),
+                    Put.at('log', 55.6, -.6),
+                    Put.at('wildflowers', 45.6, 6),
+                    Put.at('wildflowers', 58.4, 2.4),
+                    Put.at('lamppost', 40, -2.6),
+                    Put.at('tulips', 40.2, 5),
+                  ],
+                ),
+                kind: _wide,
+              ),
+              kind: _wide,
+            ),
+            kind: _wide,
+          ),
+          kind: _wide,
+        ),
+        kind: _wide,
       ),
       kind: _wide,
     ),
-    Cut.x(
-      0,
-      Room(
-        'stalls',
-        'Stalls',
-        Ground.paving,
-        puts: [
-          Put('balloonstall', -6.6, -1.4),
-          Put('candystall', -2.2, -1.4),
-          Put('flagline', -4.4, 3.4),
-          Put('parkbench', -8.6, 4.2),
-          Put('balloons', 5.6, 4),
-          Put('bush', -9.8, 6.8),
-          Put('stringlights', -5.4, 6.6),
-          Put('giftstack', -9.2, 2),
-          Put('flowertub', -.6, 1.4),
-          Put('trash', -6.6, 4.4),
-        ],
-        people: [
-          Extra(-6.6, -1.55, 0, showman, id: 'showman'),
-          Extra(-2.2, -2.6, 0, ticketLady, id: 'candy'),
-        ],
-      ),
-      Room(
-        'games',
-        'Games',
-        Ground.paving,
-        puts: [
-          Put('claw', -5, -2.2),
-          Put('claw', -3, -2.2),
-          Put('dancepad', .8, -1.8),
-          Put('icecart', 5.6, -1.6),
-          Put('flagline', 3, 3.4),
-          Put('parkbench', 7.4, 4.2),
-          Put('bush', 9.6, 6.8),
-          Put('stringlights', 5, 6.6),
-          Put('lovesign', -6.4, 5.6),
-          Put('giftstack', 8, -1.4),
-          Put('trash', 9.2, 4.2),
-        ],
-        people: [Extra(5.6, -2.9, 0, vendor, id: 'ice')],
-      ),
-      kind: _wide,
+    Room(
+      'slide',
+      'Rainbow Slide',
+      Ground.grass,
+      puts: [
+        Put.at('bigslide', 86, -17),
+        Put.at('lamppost', 66, 5.4),
+        Put.at('lamppost', 79, 5.4),
+        Put.at('lamppost', 104.6, 5.4),
+        Put.at('parkbench', 72, 9.8, 2),
+        Put.at('parkbench', 79, 9.8, 2),
+        Put.at('flowertub', 75.5, 9.8),
+        Put.at('icecart', 100.6, 9.8, 2),
+        Put.at('stringlights', 90, 10.8),
+        Put.at('pine', 64.4, 10.4),
+        Put.at('pine', 108.6, 10.4),
+        Put.at('tulips', 69, 5),
+        Put.at('wildflowers', 104, 10.2),
+      ],
+      people: [
+        Extra(-1.9, 17.2, .3, slideGirl, id: 'slide'),
+        Extra(16.6, 19.4, 3.4, visitorC, id: 'visitor'),
+      ],
     ),
     kind: _wide,
   ),
@@ -1952,125 +2368,5 @@ class Waves extends Mover {
       );
     }
     return out;
-  }
-}
-
-/// The big wheel: twelve cabins that stay upright as it turns.
-class GiantWheel extends Mover {
-  static const cabins = 12, lap = 88.0;
-
-  /// Above a cabin's middle: over the riders' heads, clear of the next cabin.
-  static const cabinRoof = 1.95;
-
-  /// The middle of cabin [i]'s seat at [t].
-  static V3 cabin(double t, int i) {
-    final a = t / lap * 2 * _pi + i * 2 * _pi / cabins - _pi / 2;
-    return V3(
-      wheelAt.dx + math.cos(a) * wheelReach,
-      wheelHub + math.sin(a) * wheelReach,
-      wheelAt.dy,
-    );
-  }
-
-  /// Where the rider on [seat] sits at [t]: two to a cabin, side by side.
-  static V3 rider(double t, int seat) {
-    final c = cabin(t, (seat ~/ 2) % cabins);
-    return V3(c.x + usesOf['wheelbase']!.seats[seat % 2].x, c.y - .2, c.z);
-  }
-
-  @override
-  List<Body> at(double t, double dt, List<Offset> people) {
-    final polys = <Poly>[];
-    const colors = [0xFF5C84, 0x6CCBFF, 0xFFC857, 0x5CE8C0];
-    for (var i = 0; i < cabins; i++) {
-      final a = t / lap * 2 * _pi + i * 2 * _pi / cabins - _pi / 2;
-      final c = math.cos(a), s = math.sin(a);
-      V3 turn(V3 p) => V3(
-        wheelAt.dx + p.x * c - p.y * s,
-        wheelHub + p.x * s + p.y * c,
-        wheelAt.dy + p.z,
-      );
-      addBox(
-        polys,
-        const V3(.5, -.09, -.72),
-        const V3(wheelReach, .09, -.6),
-        const Color(0xFFF3EDE2),
-        place: turn,
-      );
-      final r = wheelReach * math.cos(_pi / cabins);
-      final half = wheelReach * math.sin(_pi / cabins);
-      V3 rim(V3 p) {
-        final b = a + _pi / cabins;
-        final cb = math.cos(b), sb = math.sin(b);
-        return V3(
-          wheelAt.dx + p.x * cb - p.y * sb,
-          wheelHub + p.x * sb + p.y * cb,
-          wheelAt.dy + p.z,
-        );
-      }
-
-      addBox(
-        polys,
-        V3(r - .08, -half, -.74),
-        V3(r + .08, half, -.58),
-        const Color(0xFFFFE27A),
-        place: rim,
-        finish: Finish.glow,
-      );
-      // An inner ring, and lamps that run along the spokes.
-      addBox(
-        polys,
-        V3(r * .6 - .06, -half * .6, -.72),
-        V3(r * .6 + .06, half * .6, -.62),
-        const Color(0xFF8FA0FF),
-        place: rim,
-      );
-      for (var k = 1; k < 6; k++) {
-        final on = ((t * 2).floor() + k + i) % 3 == 0;
-        addBox(
-          polys,
-          V3(k * 1.75 - .13, -.13, -.6),
-          V3(k * 1.75 + .13, .13, -.5),
-          on ? const Color(0xFFFFF3B0) : Color(0xFF000000 | colors[i % 4]),
-          place: turn,
-          finish: Finish.glow,
-        );
-      }
-      final p = cabin(t, i);
-      final col = Color(0xFF000000 | colors[i % 4]);
-      addBox(
-        polys,
-        V3(p.x - 1.2, p.y - .75, p.z - .5),
-        V3(p.x + 1.2, p.y - .62, p.z + 1),
-        col,
-      );
-      addBox(
-        polys,
-        V3(p.x - 1.2, p.y - .62, p.z + .92),
-        V3(p.x + 1.2, p.y - .2, p.z + 1),
-        col,
-      );
-      addBox(
-        polys,
-        V3(p.x - 1.2, p.y - .62, p.z - .5),
-        V3(p.x + 1.2, p.y + .1, p.z - .42),
-        col,
-      );
-      addBox(
-        polys,
-        V3(p.x - 1.27, p.y + cabinRoof, p.z - .56),
-        V3(p.x + 1.27, p.y + cabinRoof + .12, p.z + 1.06),
-        col,
-      );
-      for (final dx in [-1.15, 1.15]) {
-        addBox(
-          polys,
-          V3(p.x + dx - .04, p.y - .1, p.z - .46),
-          V3(p.x + dx + .04, p.y + cabinRoof, p.z - .38),
-          const Color(0xFFF3EDE2),
-        );
-      }
-    }
-    return [Body(polys)];
   }
 }

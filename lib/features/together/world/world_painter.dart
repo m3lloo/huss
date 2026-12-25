@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/graphics/solid.dart';
 import '../room/room3d.dart';
 import 'level.dart';
+import 'weather.dart';
 
 /// Draws a whole place: its floors, the walls that drop out of the way, all
 /// that stands in it and the people. Rooms are drawn far to near along the
@@ -26,14 +27,20 @@ class WorldPainter extends CustomPainter {
     this.selected,
     this.grid,
     this.marker,
+    Weather? weather,
+    this.calm = false,
     super.repaint,
-  });
+  }) : weather = weather ?? (dark ? Weather.starry : Weather.sunny);
 
   final WorldScene scene;
   final RoomCamera camera;
   final List<Actor> actors;
   final Color accent;
   final bool dark;
+  final Weather weather;
+
+  /// Without flashes and anything quick, for whoever gets dizzy.
+  final bool calm;
 
   /// Where I am: walls between here and the camera are low.
   final Offset focus;
@@ -91,7 +98,19 @@ class WorldPainter extends CustomPainter {
       groundHeight: 1.4,
       size: size,
     );
-    _sky(canvas, size, cam);
+    _half = Offset(
+      math.max(cam.center.dx, size.width - cam.center.dx) / cam.focal,
+      math.max(cam.center.dy, size.height - cam.center.dy) / cam.focal,
+    );
+    final air = WeatherPaint(
+      weather,
+      cam,
+      size,
+      yaw: camera.yaw,
+      time: time,
+      calm: calm,
+    );
+    _sky(canvas, size, cam, air);
 
     final b = scene.level.bounds;
     batch.tiles(
@@ -101,15 +120,13 @@ class WorldPainter extends CustomPainter {
         b.right + 700,
         b.bottom + 700,
       ]),
-      Int32List.fromList([
-        _tone(_c(scene.level.beyond), dark ? .42 : 1).toARGB32(),
-      ]),
+      Int32List.fromList([_far(scene.level.beyond).toARGB32()]),
       -.03,
     );
     for (final (r, c) in scene.level.aprons) {
       batch.tiles(
         Float32List.fromList([r.left, r.top, r.right, r.bottom]),
-        Int32List.fromList([_tone(_c(c), dark ? .42 : 1).toARGB32()]),
+        Int32List.fromList([_far(c).toARGB32()]),
         -.02,
       );
     }
@@ -120,7 +137,7 @@ class WorldPainter extends CustomPainter {
     };
     for (final a in seen) {
       if (a.tiles == null) _lay(a);
-      batch.tiles(a.tiles!, dark ? a.night! : a.day!, 0);
+      batch.tiles(a.tiles!, _floor(a), 0);
     }
     for (final a in seen) {
       _underfoot(batch, a, cam);
@@ -160,6 +177,18 @@ class WorldPainter extends CustomPainter {
     ]);
     batch.flush(canvas);
 
+    air.inFront(
+      canvas,
+      focus,
+      outside: scene.level.outdoors
+          ? null
+          : scene.level.dim
+          ? const []
+          : [
+              for (final a in seen)
+                if (_isOut(a)) a.rect,
+            ],
+    );
     _glow(canvas, cam);
     paintSleep(canvas, cam, actors, time: time, dark: dark);
     paintParticles(canvas, cam, particles);
@@ -180,68 +209,66 @@ class WorldPainter extends CustomPainter {
     );
   }
 
-  void _sky(Canvas canvas, Size size, SolidCamera cam) {
+  /// Under the open sky.
+  static bool _isOut(Area a) => a.room.ground.index >= Ground.grass.index;
+
+  static const _white = 0xF1F5FB;
+
+  /// The ground out there, where nobody can walk.
+  Color _far(int color) {
+    // Snow does not stay on the sea.
+    final snowy = weather.white && !scene.level.dim && color != 0x55B9E1;
+    final c = snowy ? Color.lerp(_c(color), _c(_white), .82)! : _c(color);
+    return _tone(c, dark ? .42 : 1);
+  }
+
+  /// The colours of the floor of [a] as it is now.
+  Int32List _floor(Area a) {
+    final wet = weather.sky.rain > .5, white = weather.white;
+    if (!(wet || white) || !_isOut(a) || a.room.ground == Ground.water) {
+      return dark ? a.night! : a.day!;
+    }
+    return a.looks.putIfAbsent((dark ? 1 : 0) | (white ? 2 : 0), () {
+      final from = dark ? a.night! : a.day!;
+      final to = white ? _tone(_c(_white), dark ? .62 : 1) : _c(0x26303F);
+      return Int32List.fromList([
+        for (final (i, c) in from.indexed)
+          Color.lerp(
+            Color(c),
+            to,
+            // Uneven, the way it falls and is walked on.
+            white ? .74 + .1 * ((i * 73) % 5) / 4 : .18 + .02 * (i % 3),
+          )!.toARGB32(),
+      ]);
+    });
+  }
+
+  void _sky(Canvas canvas, Size size, SolidCamera cam, WeatherPaint air) {
     final rect = Offset.zero & size;
     final level = scene.level;
-    // The sky ends where the ground does.
-    final pitch = math.asin(-cam.forward.y.clamp(-1.0, 1.0));
-    final line = cam.center.dy - math.tan(pitch) * cam.focal;
-    final end = (line / size.height).clamp(.02, 1.0);
-    final colors = level.dim
-        ? const [Color(0xFF08060C), Color(0xFF1B1220)]
-        : level.sunset
-        ? dark
-              ? const [Color(0xFF10152F), Color(0xFF3B3164), Color(0xFF7A4A72)]
-              : const [Color(0xFF6FA6E0), Color(0xFFFFC79E), Color(0xFFFFE6B8)]
-        : dark
-        ? const [Color(0xFF10152F), Color(0xFF3A3565)]
-        : const [Color(0xFF7CC6F2), Color(0xFFE9F6FB)];
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: colors,
-          stops: colors.length == 3 ? [0, end * .72, end] : [0, end],
-        ).createShader(rect),
-    );
+    if (level.dim) {
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF08060C), Color(0xFF1B1220)],
+          ).createShader(rect),
+      );
+      return;
+    }
+    air.behind(canvas, open: level.outdoors);
+    final line = air.line;
     if (!level.outdoors || line < -size.height * .2) return;
 
     // Which way a column of the picture looks: 0 is north, over the sea.
     double way(double x) =>
         camera.yaw - math.atan((x - cam.center.dx) / cam.focal);
-    if (level.sunset) {
-      final off = math.atan2(
-        math.sin(camera.yaw - _sunWay),
-        math.cos(camera.yaw - _sunWay),
-      );
-      if (off.abs() < 1.3) {
-        final at = Offset(
-          cam.center.dx + math.tan(off) * cam.focal,
-          line - cam.focal * .06,
-        );
-        final r = cam.focal * .062;
-        final c = dark ? const Color(0xFFEFF2FF) : const Color(0xFFFFF1C2);
-        canvas
-          ..drawCircle(
-            at,
-            r * 6,
-            Paint()
-              ..shader = RadialGradient(
-                colors: [
-                  c.withValues(alpha: dark ? .3 : .6),
-                  c.withValues(alpha: 0),
-                ],
-              ).createShader(Rect.fromCircle(center: at, radius: r * 6)),
-          )
-          ..drawCircle(at, r, Paint()..color = c);
-      }
-    }
     // Hills all round; by the sea only on the land's side, islands on the other.
     for (final (tall, seed, color) in [
-      (.085, 0.0, dark ? const Color(0xFF2B2C55) : const Color(0xFFA9CFC4)),
-      (.05, 2.4, dark ? const Color(0xFF24284A) : const Color(0xFF86BE93)),
+      (.085, 0.0, _c(weather.sky.hills.first)),
+      (.05, 2.4, _c(weather.sky.hills.last)),
     ]) {
       final path = Path()..moveTo(0, line + 10);
       for (var x = 0.0; x <= size.width + 12; x += 12) {
@@ -264,9 +291,6 @@ class WorldPainter extends CustomPainter {
       canvas.drawPath(path, Paint()..color = color);
     }
   }
-
-  /// Where the sun goes down.
-  static const _sunWay = -.3;
 
   bool _inView(Area a, SolidCamera cam, Size size) {
     var x0 = double.infinity, x1 = -x0, y0 = x0, y1 = -x0;
@@ -520,6 +544,70 @@ class WorldPainter extends CustomPainter {
 
   // ---- rooms and walls ---------------------------------------------------------
 
+  /// From here on a [Body.simple] one is drawn the simple way.
+  static double simply = 15;
+
+  static bool _afar(Body b, V3 eye) {
+    if (!b.simple) return false;
+    final r = b.within ?? Rect.fromLTRB(b.x0, b.z0, b.x1, b.z1);
+    final x = eye.x.clamp(r.left, r.right) - eye.x;
+    final z = eye.z.clamp(r.top, r.bottom) - eye.z;
+    return x * x + z * z > simply * simply;
+  }
+
+  static List<Clump> _clumps(List<Body> moving, SolidCamera cam) => [
+    for (final b in moving)
+      if (b.tree != null && !_afar(b, cam.eye))
+        Clump(b.polys, tree: b.tree)
+      else if ([
+            for (final q in b.polys)
+              if (q.facing(cam.eye)) q,
+          ]
+          case final faces when faces.isNotEmpty)
+        Clump(
+          faces,
+          order: b.layered && cam.eye.z > b.z1
+              ? FaceOrder.given
+              : _afar(b, cam.eye)
+              ? FaceOrder.distance
+              : FaceOrder.exact,
+        ),
+  ];
+
+  /// Half the picture, seen from one away.
+  Offset _half = Offset.zero;
+
+  /// Whether any of [c] can be in the picture.
+  bool _shows(Clump c, SolidCamera cam) {
+    double across(V3 v) =>
+        c.half.x * v.x.abs() + c.half.y * v.y.abs() + c.half.z * v.z.abs();
+    final d = c.center - cam.eye, deep = across(cam.forward);
+    final depth = d.dot(cam.forward);
+    if (depth < -deep) return false;
+    final far = depth + deep;
+    return d.dot(cam.right).abs() <= far * _half.dx + across(cam.right) &&
+        d.dot(cam.up).abs() <= far * _half.dy + across(cam.up);
+  }
+
+  /// The smallest face of [c] worth drawing: far off the little ones are less
+  /// than a dot.
+  static double _least(Clump c, V3 eye) {
+    double off(double e, double m, double h) => math.max(0, (e - m).abs() - h);
+    final x = off(eye.x, c.center.x, c.half.x);
+    final y = off(eye.y, c.center.y, c.half.y);
+    final z = off(eye.z, c.center.z, c.half.z);
+    final d = x * x + y * y + z * z;
+    var least = 0.0;
+    for (final (far, size) in Area.farther) {
+      if (d > far * far) least = size;
+    }
+    return least;
+  }
+
+  /// How much snow lies on what stands or hangs in [a]: none under a roof.
+  @visibleForTesting
+  double snowOn(Area a) => weather.white && _isOut(a) ? .78 : 0;
+
   void _visit(
     Node? node,
     SolidCamera cam,
@@ -530,17 +618,22 @@ class WorldPainter extends CustomPainter {
     switch (node) {
       case null:
         // Out beyond the edge: ships, birds.
-        SolidTree.visit(null, cam.eye, batch.still, [
-          for (final b in moving)
-            for (final q in b.polys)
-              if (q.facing(cam.eye)) q,
-        ], batch.add);
+        SolidRoom(const []).draw(
+          cam.eye,
+          seen: (_) => true,
+          least: (_) => 0,
+          still: batch.still,
+          moving: _clumps(moving, cam),
+          live: batch.add,
+        );
       case Leaf l:
         if (!seen.contains(l.area)) return;
-        SolidTree.visit(
-          l.area.tree,
+        batch.snow = snowOn(l.area);
+        l.area.solids.draw(
           cam.eye,
-          (q) {
+          seen: (c) => _shows(c, cam),
+          least: (c) => _least(c, cam.eye),
+          still: (q) {
             final of = q.of;
             if (of is! Standing || of.seen >= 1) {
               batch.still(q);
@@ -548,12 +641,8 @@ class WorldPainter extends CustomPainter {
               batch.ghost(q, of.seen);
             }
           },
-          [
-            for (final b in moving)
-              for (final q in b.polys)
-                if (q.facing(cam.eye)) q,
-          ],
-          batch.add,
+          moving: _clumps(moving, cam),
+          live: batch.add,
         );
       case Branch b:
         final line = b.line;
@@ -777,9 +866,12 @@ class WorldPainter extends CustomPainter {
       final side = l.alongX
           ? (high ? Side.north : Side.south)
           : (high ? Side.west : Side.east);
+      final was = batch.snow;
+      batch.snow = snowOn(a);
       for (final p in a.hung[side] ?? const <Standing>[]) {
         SolidTree.visit(_hung(p), cam.eye, batch.still);
       }
+      batch.snow = was;
     }
   }
 

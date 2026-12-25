@@ -10,7 +10,9 @@ import '../../../core/widgets/mood.dart';
 import '../../../domain/models/avatar_config.dart';
 import '../room/room3d.dart';
 import '../room/room_choreo.dart';
+import 'fireworks.dart';
 import 'level.dart';
+import 'places.dart' show sushiHelper;
 import 'story.dart' show Shot;
 import 'uses.dart';
 
@@ -24,6 +26,8 @@ part 'film_sea.dart';
 part 'film_bolt.dart';
 part 'film_moon.dart';
 part 'film_moves.dart';
+part 'film_outside.dart';
+part 'film_people.dart';
 
 // A thriller, a drama and a horror of about eleven minutes each and a long love
 // story, drawn live by the same engine as the world and starring the two of you. Every shot is a
@@ -53,7 +57,89 @@ class FilmLine {
   final String text;
 }
 
-typedef Moment = ({List<Actor> actors, List<Body> bodies, List<Particle> air});
+/// A road that goes on and on. Everybody on it really gets ahead, the camera
+/// goes along, and all that stands beside it stands still. It looks the same
+/// again after every [round] metres, and there they start over: nobody can tell,
+/// and it never ends in the picture.
+class _Road {
+  const _Road(
+    this.pace,
+    this.round, {
+    this.across = false,
+    required this.things,
+  });
+
+  /// Coming toward us, with [beside] on both sides, each [every] metres.
+  _Road.toUs({
+    double pace = 1.5,
+    List<String> beside = const ['cherry', 'lamppost'],
+    double every = 7,
+  }) : this(
+         pace,
+         every * 2,
+         things: [
+           for (var i = 0; i * every < 72; i++)
+             for (final side in [-1.0, 1.0])
+               On(
+                 beside[(i + (side > 0 ? 1 : 0)) % beside.length],
+                 side * (3.7 + (i % 2) * .5),
+                 _along(every * 2, every) -
+                     i * every -
+                     (side > 0 ? every / 2 : 0),
+                 r: side * -.3,
+               ),
+         ],
+       );
+
+  /// Where the things beside the road begin: behind the camera, wherever they
+  /// have got to.
+  static double _along(double round, double every) =>
+      ((round + 14) / every).ceil() * every;
+
+  /// Nothing is drawn farther away than this, and it comes up out of the haze.
+  static const seen = 50.0, clear = 34.0;
+
+  /// Metres a second.
+  final double pace;
+  final double round;
+
+  /// From the left to the right, instead of toward us.
+  final bool across;
+  final List<On> things;
+
+  /// How far they have got, [t] seconds in.
+  V3 at(double t) {
+    final d = (t * pace) % round;
+    return across ? V3(d, 0, 0) : V3(0, 0, d);
+  }
+}
+
+/// The road of the shot whose people are being asked for.
+_Road? _onRoad;
+
+/// Everything in [m], [by] further on.
+Moment _ahead(Moment m, V3 by) => (
+  actors: [for (final p in m.actors) p.copyWith(pos: p.pos + by)],
+  bodies: [
+    for (final o in m.bodies)
+      Body([for (final q in o.polys) q.moved(by)], simple: o.simple),
+  ],
+  air: [for (final p in m.air) Particle(p.kind, p.pos + by, p.life)],
+  out: m.out,
+);
+
+/// How far the people of [s] have got along their road, for the tests.
+@visibleForTesting
+V3 roadAt(FilmShot s, double t) => s.road?.at(t) ?? const V3(0, 0, 0);
+
+/// Who is there, what moves, what floats in the air, and [out] what is on the
+/// other side of the windows.
+typedef Moment = ({
+  List<Actor> actors,
+  List<Body> bodies,
+  List<Particle> air,
+  List<Body> out,
+});
 
 class FilmShot {
   FilmShot({
@@ -62,7 +148,7 @@ class FilmShot {
     required this.low,
     required this.from,
     required this.to,
-    required this.play,
+    required Moment Function(double t, AvatarConfig a, AvatarConfig b) play,
     this.ground,
     this.ground2,
     this.far,
@@ -84,9 +170,23 @@ class FilmShot {
     this.pink = 0,
     this.petals = 0,
     this.cut = false,
-  });
+    this.later = false,
+    this.seeker,
+    this.road,
+  }) : _play = play;
 
   final double seconds;
+
+  /// Where the eyes are that the two hide from. Whoever hides has to be hidden:
+  /// from there nothing of them may be seen.
+  final V3 Function(double t)? seeker;
+
+  /// Time has passed since the scene before, though the place is the same.
+  final bool later;
+
+  /// The road everybody is on the way along, and the camera with them. Without
+  /// one nobody may walk or run on the spot.
+  final _Road? road;
 
   /// The sky, and the ground's two colours (no ground out in space).
   final int top, low;
@@ -130,14 +230,33 @@ class FilmShot {
   /// Ends at once, in the middle of a word, instead of fading out.
   final bool cut;
 
+  final Moment Function(double t, AvatarConfig a, AvatarConfig b) _play;
+
   /// Who and what moves, [t] seconds in, with the two leads.
-  final Moment Function(double t, AvatarConfig a, AvatarConfig b) play;
+  Moment play(double t, AvatarConfig a, AvatarConfig b) {
+    final on = road;
+    if (on == null) return _play(t, a, b);
+    _onRoad = on;
+    try {
+      return _ahead(_play(t, a, b), on.at(t));
+    } finally {
+      _onRoad = null;
+    }
+  }
 
   /// The set never changes, so it is sorted once, ahead of time if there is a
   /// [FilmReady].
   _Built? _built;
   _Built get _still => _built ??= _buildShot(this);
   late final _Place? _place = _placeOf(this);
+
+  /// Where the front of the back wall is, in a room.
+  late final double? _wall = () {
+    for (final o in set) {
+      if (o.id.endsWith('wall')) return o.z + .15;
+    }
+    return null;
+  }();
   late final (Float32List, Int32List) _floor = FilmPainter._floorOf(this);
   late final List<_Room> _own = [
     for (final o in set)
@@ -153,8 +272,16 @@ class FilmShot {
       yaw: mix(from.yaw, to.yaw) + .012 * shiver(3.1, 7.3),
       pitch: mix(from.pitch, to.pitch) + .008 * shiver(3.7, 8.9),
       dist: mix(from.dist, to.dist),
-      target: V3(mix(from.x, to.x), mix(from.y, to.y), mix(from.z, to.z)),
+      target:
+          V3(mix(from.x, to.x), mix(from.y, to.y), mix(from.z, to.z)) +
+          (road?.at(t) ?? const V3(0, 0, 0)),
     );
+  }
+
+  /// The camera for what is so far away that it hardly moves when they do.
+  RoomCamera farCamera(double t) {
+    final c = camera(t);
+    return c..target = c.target - (road?.at(t) ?? const V3(0, 0, 0));
   }
 
   /// The line being said at [t].
@@ -195,6 +322,8 @@ FilmShot _scene({
   double Function(double t)? shade,
   double Function(double t)? flash,
   String title = '',
+  _Road? road,
+  V3 Function(double t)? seeker,
 }) => FilmShot(
   seconds: seconds,
   top: top,
@@ -215,6 +344,8 @@ FilmShot _scene({
   shade: shade,
   flash: flash,
   title: title,
+  road: road,
+  seeker: seeker,
   play: (t, a, b) => act(t, a, b, _lineAt(lines, t)?.who ?? ''),
 );
 
@@ -229,6 +360,9 @@ String filmTime(double seconds) {
   return '${s ~/ 60}:${'${s % 60}'.padLeft(2, '0')}';
 }
 
+/// A part of a film to go to, and from which second it plays.
+typedef FilmChapter = ({String name, double at});
+
 class Film {
   Film(
     this.id,
@@ -239,6 +373,7 @@ class Film {
     this.shots, {
     this.cues = const [],
     this.told = false,
+    this.parts = const [],
   });
 
   /// [kind] is what sort of film it is, for the booth.
@@ -252,6 +387,17 @@ class Film {
 
   /// Told by `a` to `b`, so it matters who is who (see [flips]).
   final bool told;
+
+  /// Where the chapters begin, and what each is called.
+  final List<(FilmShot, String)> parts;
+
+  late final List<FilmChapter> chapters = [
+    for (final (shot, name) in parts) (name: name, at: startOf(shot)),
+  ];
+
+  /// The chapter playing at [t].
+  int chapterAt(double t) =>
+      math.max(0, chapters.lastIndexWhere((c) => c.at <= t + .01));
 
   /// Whether the two swap parts. In a [told] film the girl of a boy and a girl
   /// is the one it is told to; any other two keep their places.
@@ -375,16 +521,47 @@ final _props = <String, List<Box>>{
     _b(-.4, 0, 1.6, 1.2, .8, .5, 0xF4F8FC),
   ],
   'screen': [_b(0, 0, 26, .2, -4, 16, 0x0E0C14)],
+  // A cinema: its wall with the light of the projector, and its steps.
+  'velvetwall': [
+    _b(0, 0, 24, .3, 0, 7, 0x6B2A48),
+    _b(0, .2, 24, .1, 0, 2.2, 0x4E1D36),
+    _b(0, .22, 1.3, .1, 4.7, .7, 0xFFF3C4, true),
+  ],
+  'cinefloor': [
+    _b(0, -2.05, 24, 1.9, 0, .55, 0x56223C),
+    _b(0, -4.6, 24, 3.2, 0, 1.1, 0x4E1D36),
+  ],
+  'cornbucket': [
+    _b(0, 0, .42, .42, 0, .46, 0xE5484D),
+    for (final x in [-.13, .13]) _b(x, 0, .08, .44, .01, .44, 0xFFF9EC),
+    _b(0, 0, .46, .46, .46, .1, 0xFFE9A8),
+    _b(.06, -.05, .3, .28, .56, .08, 0xFFF3C9),
+  ],
+  // Tall and wide enough for two to hide behind.
+  'bigwardrobe': [
+    _b(0, 0, 3.0, 1.0, .1, 3.3, 0x6A5A8C),
+    _b(0, 0, 3.2, 1.2, 3.4, .16, 0x54467A),
+    _b(0, 0, 3.1, 1.1, 0, .12, 0x54467A),
+    for (final s in [-1.0, 1.0]) ...[
+      _b(s * .74, .52, 1.36, .06, .24, 3.0, 0x7D6CA3),
+      _b(s * .14, .57, .08, .06, 1.6, .5, 0xFFD36A),
+    ],
+  ],
+  // A hollow in a rock out in space: a back, a roof and a floor.
+  'rockcave': [
+    _b(0, -3.6, 9.6, 2.6, -3.4, 7.4, 0x6B6E77),
+    _b(-3.9, -2.4, 3.4, 3.0, -3.0, 5.4, 0x757883),
+    _b(4.1, -2.2, 3.2, 3.2, -3.2, 5.8, 0x70737D),
+    _b(-.4, -1.7, 8.6, 3.6, 3.1, 1.1, 0x7C7F88),
+    _b(1.2, -1.2, 5.0, 3.0, 4.0, .7, 0x868A93),
+    _b(.2, -1.0, 7.4, 4.2, -2.6, 1.3, 0x7C7F88),
+    _b(-2.6, .6, 2.4, 1.6, -1.6, .8, 0x868A93),
+    _b(3.0, .3, 2.6, 1.8, -1.7, .9, 0x757883),
+  ],
   // Indoors after dark.
   'nightwall': [
     _b(0, 0, 24, .3, 0, 6, 0x48506E),
     _b(0, .2, 24, .1, 0, 1.0, 0x5B6484),
-  ],
-  'nightwindow': [
-    _b(0, 0, 2.2, .14, 1.3, 2.2, 0xD9DCE6),
-    _b(0, .08, 1.9, .06, 1.45, 1.9, 0x16203E),
-    _b(0, .12, .1, .06, 1.45, 1.9, 0xD9DCE6),
-    _b(0, .12, 1.9, .06, 2.36, .09, 0xD9DCE6),
   ],
   'stonewall': [
     _b(0, 0, 24, .3, 0, 6, 0x9A9FA6),
@@ -528,6 +705,7 @@ final _made = {
     ..._moonProps,
     ..._dressing,
     ..._filmBeds,
+    ..._frames,
   }.entries)
     e.key: Furniture(e.value),
 };
@@ -547,7 +725,7 @@ List<Poly> _stand(On o) {
   );
 }
 
-Body _prop(On o) => Body(_stand(o));
+Body _prop(On o) => _holes.containsKey(o.id) ? _Pane(o) : Body(_stand(o));
 
 /// The star that is left: five points, two eyes, and as bright as it feels.
 Body _star(double x, double y, double z, double glow, double t) {
@@ -589,6 +767,11 @@ Body _star(double x, double y, double z, double glow, double t) {
 }
 
 /// Bolt. [arms] forward 0..1, [open] spreads them, [on] lights the eyes.
+/// A robot: somebody, not something.
+class _Machine extends Body {
+  _Machine(super.polys);
+}
+
 Body _bolt(
   double x,
   double z,
@@ -733,7 +916,7 @@ Body _bolt(
     on > .5 ? Finish.glow : Finish.lit,
     head,
   );
-  return Body(polys);
+  return _Machine(polys);
 }
 
 /// The sea: rows of swell, [rough] 0..1. Along a [shore] it lies on the sand.
@@ -843,6 +1026,122 @@ Actor _stands(
   blink: math.max(blink, (t + seed * 1.7) % 3.7 < .13 ? 1 : 0),
 );
 
+/// Where the palms are around a thing before the chest, for every build: to the
+/// side, up from the feet and forward, in room units.
+const _before = V3(.3, 1.475, .5);
+
+/// [p] with [make] in the hands: the hands really go to it and it goes with
+/// them, however [p] stands, sits, walks or bends. [take] is how far they are:
+/// at 0 it still lies at [from], if there. [up] and [out] move it all a little,
+/// and with [side] only that hand has it, held out next to the body.
+(Actor, Body) _holdsUp(
+  Actor p,
+  Body Function(V3 at, double face) make, {
+  double take = 1,
+  double up = 0,
+  double out = 0,
+  int side = 0,
+  V3? from,
+}) {
+  final at = _before + V3(0, up, out);
+  final own = side == 0 ? at : V3(.68, at.y + .02, .56 + out);
+  final who = p.copyWith(
+    handLeft: side > 0 ? null : V3(-own.x, own.y, own.z),
+    handRight: side < 0 ? null : own,
+    grip: take,
+    busy: math.max(p.busy, take),
+  );
+  final full = who.copyWith(grip: 1);
+  final l = full.palm(left: true), r = full.palm(left: false);
+  final hand = side < 0
+      ? l
+      : side > 0
+      ? r
+      : (l + r) * .5;
+  // In one hand it is just before the palm.
+  final face = V3(math.sin(p.facing), 0, math.cos(p.facing));
+  final spot = side == 0 ? hand : hand + face * .2;
+  return (
+    who,
+    make(from == null ? spot : from + (spot - from) * take, p.facing),
+  );
+}
+
+/// The same for a thing with a name, [drop] of it below the palms.
+(Actor, Body) _inHands(
+  Actor p,
+  String id, {
+  double take = 1,
+  double up = 0,
+  double out = 0,
+  double drop = .05,
+  double k = 1,
+  double r = _pi,
+  int side = 0,
+  On? from,
+}) => _holdsUp(
+  p,
+  (at, face) => _prop(
+    On(
+      id,
+      at.x,
+      at.z,
+      y: at.y - drop * take,
+      r: from == null ? face + r : turnToward(from.r, face + r, take),
+      k: k,
+    ),
+  ),
+  take: take,
+  up: up,
+  out: out,
+  side: side,
+  from: from == null ? null : V3(from.x, from.y, from.z),
+);
+
+/// [p] at a desk with both hands on it: on the keys, or on a page. [busy] is
+/// how fast the fingers go.
+Actor _atDesk(Actor p, double t, {double busy = 1}) {
+  double tap(double s) => .02 * busy * math.sin(t * 11 + s).abs();
+  return p.copyWith(
+    handLeft: V3(-.33, 1.33 + tap(0), .42),
+    handRight: V3(.33, 1.33 + tap(1.9), .42),
+    grip: 1,
+    busy: 1,
+  );
+}
+
+/// Walking along [path], to each spot by its time: turning before setting off,
+/// and standing still where two times have the same spot.
+Actor _roams(
+  AvatarConfig c,
+  List<(double, Offset)> path,
+  double t, {
+  double? then,
+  bool talk = false,
+}) {
+  var i = 0;
+  while (i < path.length - 2 && t >= path[i + 1].$1) {
+    i++;
+  }
+  final (t0, p) = path[i];
+  final (t1, q) = path[i + 1];
+  if (p != q) {
+    final last = i == path.length - 2;
+    return _walks(c, p, q, t0, t1, t, then: last ? then : null, talk: talk);
+  }
+  final before = i > 0 ? headingOf(path[i - 1].$2, p) : null;
+  final after = i + 2 < path.length ? headingOf(q, path[i + 2].$2) : then;
+  final from = before ?? after ?? 0;
+  return _stands(
+    c,
+    p.dx,
+    p.dy,
+    turnToward(from, after ?? from, _ease(t0, t1, t)),
+    t,
+    talk: talk,
+  );
+}
+
 /// Walking from [p] to [q] between [t0] and [t1], standing before and after.
 Actor _walks(
   AvatarConfig c,
@@ -912,7 +1211,8 @@ Moment _cut({
   List<Actor> actors = const [],
   List<Body> bodies = const [],
   List<Particle> air = const [],
-}) => (actors: actors, bodies: bodies, air: air);
+  List<Body> out = const [],
+}) => (actors: actors, bodies: bodies, air: air, out: out);
 
 List<Particle> _sparkle(double t, double x, double z, {String kind = 'star'}) =>
     [
@@ -948,6 +1248,7 @@ Actor _sits(
   double seed = 0,
   double blink = 0,
   double mouth = 0,
+  double tuck = 0,
 }) => _stands(
   c,
   x + .1 * math.sin(face),
@@ -961,6 +1262,7 @@ Actor _sits(
   left: left,
   right: right,
   wrap: .4,
+  tuck: tuck,
   talk: talk,
   nod: nod,
   turn: turn,
@@ -973,65 +1275,55 @@ Actor _sits(
 /// A big bed at (0, -1.2) for two, and whoever is in it.
 const _bedZ = -1.2;
 
+/// [up] goes from lying down (0) to sitting up against the pillow (1), and all
+/// that is between: the hips slide back while the legs stay flat.
 Actor _inBed(
   AvatarConfig c,
   double x,
   double t, {
-  bool up = false,
+  double up = 0,
   bool talk = false,
   double blink = 0,
   double turn = 0,
   double nod = 0,
   double mouth = 0,
-}) => up
-    ? _stands(
-        c,
-        x,
-        _bedZ - .95,
-        0,
-        t,
-        y: .84,
-        sit: 1,
-        tuck: 1,
-        talk: talk,
-        blink: blink,
-        turn: turn,
-        nod: nod,
-        mouth: mouth,
-      )
-    : _stands(
-        c,
-        x,
-        _bedZ + 1.35,
-        0,
-        0,
-        y: 1.2 + .01 * math.sin(t * 1.6 + x),
-        lean: -_pi / 2,
-        // On a good thick pillow.
-        nod: .4,
-        blink: blink,
-        turn: turn,
-        mouth: mouth,
-      );
+}) {
+  final back = -_pi / 2 * (1 - up);
+  final hips = V3(x, 1.2 - .135 * up, _bedZ + .35 - 1.3 * up);
+  final low = up >= 1;
+  return _stands(
+    c,
+    hips.x,
+    hips.z - math.sin(back),
+    0,
+    low ? t : 0,
+    y: hips.y - math.cos(back) + .775 * up + .01 * math.sin(t * 1.6 + x),
+    sit: up,
+    lean: back,
+    tuck: 1,
+    talk: talk && low,
+    blink: blink,
+    turn: turn,
+    // On a good thick pillow.
+    nod: nod + .4 * (1 - up),
+    mouth: mouth,
+  );
+}
 
 /// The blanket over that bed.
-Body _quilt({bool up = false}) {
+Body _quilt({double up = 0}) {
   final polys = <Poly>[];
+  double at(double lying, double sitting) => lying + (sitting - lying) * up;
   void box(double y1, double z0, double z1, int c) => addBox(
     polys,
     V3(-1.68, .74, _bedZ + z0),
     V3(1.68, y1, _bedZ + z1),
     Color(0xFF000000 | c),
   );
-  if (up) {
-    box(1.42, -.62, 1.78, 0x5E6FC0);
-    box(1.46, -.8, -.6, 0xF4F6FF);
-  } else {
-    box(1.52, -.3, 1.2, 0x5E6FC0);
-    // Feet.
-    box(1.72, 1.2, 1.78, 0x5E6FC0);
-    box(1.55, -.5, -.28, 0xF4F6FF);
-  }
+  box(at(1.52, 1.42), at(-.3, -.62), at(1.2, 1.78), 0x5E6FC0);
+  // Feet.
+  if (up < 1) box(at(1.72, 1.42), 1.2, 1.78, 0x5E6FC0);
+  box(at(1.55, 1.46), at(-.5, -.8), at(-.28, -.6), 0xF4F6FF);
   return Body(polys);
 }
 
@@ -1144,9 +1436,19 @@ class FilmPainter extends CustomPainter {
             stops: [0, horizon],
           ).createShader(rect),
       );
-    if (shot.stars > 0) _stars(canvas, size, shot, t, horizon);
+    if (shot.stars > 0) {
+      // They come out one after another in the shot that calls them back.
+      _stars(
+        canvas,
+        size,
+        shot.stars,
+        t,
+        horizon,
+        late: identical(shot, _starsBack),
+      );
+    }
 
-    final batch = SolidBatch(
+    SolidBatch solids() => SolidBatch(
       cam,
       light: sunlight,
       ambient: shot.dark ? .6 : .72,
@@ -1155,11 +1457,13 @@ class FilmPainter extends CustomPainter {
       groundHeight: 1.4,
       size: size,
     );
+    var batch = solids();
     if (shot.ground != null) {
       _ground(batch, shot);
       _shine(batch, shot);
     }
     final still = shot._still;
+    final away = shot.road == null ? cam : shot.farCamera(t).at(size);
     // Clouds behind the hills, birds before them, the rest among the set.
     final near = <Poly>[], sky = <Poly>[], birds = <Poly>[];
     for (final o in shot._place?.moves?.call(t, shot) ?? const <Body>[]) {
@@ -1171,16 +1475,49 @@ class FilmPainter extends CustomPainter {
           ? birds
           : near;
       for (final q in o.polys) {
-        if (q.facing(cam.eye)) to.add(q);
+        if (to == near ? q.facing(cam.eye) : q.facing(away.eye)) to.add(q);
       }
     }
-    sky.forEach(batch.add);
-    for (final q in still.far) {
-      if (q.facing(cam.eye)) batch.still(q);
+    if (shot.road != null) {
+      // The hills and the skyline stay where they are.
+      batch.flush(canvas);
+      batch = SolidBatch(
+        away,
+        light: sunlight,
+        ambient: shot.dark ? .6 : .72,
+        diffuse: .32,
+        groundShade: .14,
+        groundHeight: 1.4,
+        size: size,
+      );
+      sky.forEach(batch.add);
+      for (final q in still.far) {
+        if (q.facing(away.eye)) batch.still(q);
+      }
+      birds.forEach(batch.add);
+      batch.flush(canvas);
+      batch = solids();
+    } else {
+      sky.forEach(batch.add);
+      for (final q in still.far) {
+        if (q.facing(cam.eye)) batch.still(q);
+      }
+      birds.forEach(batch.add);
     }
-    birds.forEach(batch.add);
     final flip = film.flips(a, b);
     final m = _Acting(film, shot, t).play(flip ? b : a, flip ? a : b);
+    final panes = [
+      ...still.panes,
+      for (final o in m.bodies)
+        if (o is _Pane) o.at,
+    ];
+    if (panes.isNotEmpty) {
+      // The walls, the world behind them, and then all that is in the room.
+      SolidTree.visit(still.walls, cam.eye, batch.still);
+      batch.flush(canvas);
+      _outside(canvas, size, cam, away, shot, t, m, still, panes, horizon);
+      batch = solids();
+    }
     if (shot.ground != null) {
       for (final p in m.actors) {
         if (p.pos.y > .3) continue;
@@ -1193,19 +1530,37 @@ class FilmPainter extends CustomPainter {
         );
       }
     }
-    visitClumps(still.tree, cam.eye, batch.still, [
+    // Whatever is behind the wall of a room with windows is not in the room.
+    final wall = panes.isEmpty ? null : shot._wall;
+    List<Poly> inside(List<Poly> faces, double z0) =>
+        wall == null || z0 > wall ? faces : splitSouth(faces, wall);
+    void still0(Poly q) {
+      final p = q.pts;
+      final far =
+          (p[0] - cam.eye.x) * cam.forward.x +
+          (p[1] - cam.eye.y) * cam.forward.y +
+          (p[2] - cam.eye.z) * cam.forward.z;
+      if (far < _Road.clear) return batch.still(q);
+      final k = (_Road.seen - far) / (_Road.seen - _Road.clear);
+      if (k > 0) batch.ghost(q, k);
+    }
+
+    visitClumps(still.tree, cam.eye, shot.road == null ? batch.still : still0, [
       for (final p in m.actors)
-        if (_inView(cam, size, p)) Clump(p.faces(cam.eye)),
+        if (_inView(cam, size, p))
+          Clump(inside(p.faces(cam.eye), p.pos.z - 1.4)),
       for (final o in m.bodies)
-        Clump([
-          for (final q in o.polys)
-            if (q.facing(cam.eye)) q,
-        ]),
+        Clump(
+          inside([
+            for (final q in o.polys)
+              if (q.facing(cam.eye)) q,
+          ], o.z0),
+        ),
       if (near.isNotEmpty) Clump(near),
     ], batch.add);
     batch.flush(canvas);
     paintParticles(canvas, cam, m.air);
-    if (shot.rain) _rain(canvas, size, t);
+    if (shot.rain && panes.isEmpty) _rain(canvas, size, t);
 
     if (shot.petals > 0) _petals(canvas, size, shot.petals, t);
     if (shot.pink > 0) _blush(canvas, rect, shot.pink);
@@ -1233,6 +1588,107 @@ class FilmPainter extends CustomPainter {
       );
     }
     canvas.restore();
+  }
+
+  /// What there is to see through [panes], and only through them.
+  void _outside(
+    Canvas canvas,
+    Size size,
+    SolidCamera cam,
+    SolidCamera away,
+    FilmShot shot,
+    double t,
+    Moment m,
+    _Built still,
+    List<On> panes,
+    double horizon,
+  ) {
+    final view = still.view!, glass = Path();
+    final sides = <Poly>[];
+    for (final o in panes) {
+      for (final h in _holes[o.id]!) {
+        final at = _seenHole(o, h, cam);
+        if (at == null) continue;
+        glass.addPolygon(at, true);
+        sides.addAll(_reveal(o, h));
+      }
+    }
+    final rect = Offset.zero & size;
+    if (glass.getBounds().isEmpty || !glass.getBounds().overlaps(rect)) return;
+    canvas
+      ..save()
+      ..clipPath(glass)
+      ..drawRect(
+        rect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF000000 | view.top),
+              Color(0xFF000000 | view.low),
+            ],
+            stops: [0, view.space ? 1 : horizon],
+          ).createShader(rect),
+      );
+    if (view.stars > 0) {
+      _stars(canvas, size, view.stars, t, view.space ? 1 : horizon);
+    }
+    SolidBatch out(SolidCamera cam) => SolidBatch(
+      cam,
+      light: sunlight,
+      ambient: view.dark ? .6 : .72,
+      diffuse: .32,
+      groundShade: 0,
+      size: size,
+    );
+    // From where we stand: what is out there does not run along.
+    final batch = out(away);
+    if (!view.space) {
+      final k = view.dark ? .62 : 1.0;
+      batch.tiles(
+        Float32List.fromList([-90, -80, 90, 60]),
+        Int32List.fromList([_tone(view.ground, k)]),
+        view.floor,
+      );
+      if (!view.sea) {
+        // The road that goes by.
+        batch.tiles(
+          Float32List.fromList([-90, -13.4, 90, -8.6]),
+          Int32List.fromList([_tone(view.ground2, k * .86)]),
+          view.floor,
+        );
+      }
+    }
+    if (view.sea) {
+      for (final q in _sea(
+        t,
+        view.dark ? .25 : .1,
+        z0: -40,
+        z1: 24,
+        tone: _tone(view.ground, view.dark ? .8 : 1),
+      ).polys) {
+        if (q.facing(away.eye)) batch.add(q);
+      }
+    }
+    visitClumps(view.tree, away.eye, batch.still, [
+      for (final o in m.out)
+        Clump([
+          for (final q in o.polys)
+            if (q.facing(away.eye)) q,
+        ]),
+    ], batch.add);
+    batch.flush(canvas);
+    final frames = out(cam);
+    for (final q in sides) {
+      if (q.facing(cam.eye)) frames.add(q);
+    }
+    frames.flush(canvas);
+    if (shot.rain) _rain(canvas, size, t);
+    // A little of the room in the glass.
+    canvas
+      ..drawRect(rect, Paint()..color = const Color(0x0CFFFFFF))
+      ..restore();
   }
 
   /// Rose light, most of it round the edges.
@@ -1311,9 +1767,10 @@ class FilmPainter extends CustomPainter {
     final at = <double>[], cs = <int>[];
     final k = s.dark ? .55 : 1.0;
     final one = _tone(s.ground!, k), two = _tone(s.ground2 ?? s.ground!, k);
-    at.addAll([-70, -60, 70, 40]);
+    at.addAll([-130, -60, 130, 60]);
     cs.add(one);
-    for (var i = -7; i < 7; i++) {
+    // Not on a road: they would see where the pattern starts over.
+    for (var i = -7; i < 7 && s.road == null; i++) {
       for (var j = -5; j < 4; j++) {
         at.addAll([i * 2.0, j * 2.0, i * 2.0 + 2, j * 2.0 + 2]);
         cs.add((i + j).isEven ? one : two);
@@ -1369,8 +1826,15 @@ class FilmPainter extends CustomPainter {
     }
   }
 
-  void _stars(Canvas canvas, Size size, FilmShot s, double t, double horizon) {
-    final n = (150 * s.stars).round();
+  void _stars(
+    Canvas canvas,
+    Size size,
+    double many,
+    double t,
+    double horizon, {
+    bool late = false,
+  }) {
+    final n = (150 * many).round();
     final paint = Paint();
     for (var i = 0; i < n; i++) {
       double r(double k) {
@@ -1378,8 +1842,7 @@ class FilmPainter extends CustomPainter {
         return v - v.floor();
       }
 
-      // They come out one after another in the shot that calls them back.
-      final born = s == _starsBack ? 15 + r(3.3) * 7 : 0.0;
+      final born = late ? 15 + r(3.3) * 7 : 0.0;
       if (t < born) continue;
       final glint = .55 + .45 * math.sin(t * 2 + i);
       paint.color = Colors.white.withValues(alpha: glint * .9);

@@ -8,6 +8,7 @@ import 'package:huss/features/together/world/cinema.dart';
 import 'package:huss/features/together/world/films.dart';
 import 'package:huss/features/together/world/photobooth.dart';
 import 'package:huss/features/together/world/places.dart';
+import 'package:huss/features/together/world/uses.dart';
 import 'package:huss/features/together/world/world_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -166,6 +167,8 @@ void main() {
     );
     expect(find.text('Bobby is here'), findsOneWidget);
     final far = worldOf(tester).camera.dist;
+    await tester.tap(find.bySemanticsLabel('Together'));
+    await wait(tester, .6);
     await tester.tap(find.bySemanticsLabel('Hug'));
     await wait(tester, 5);
     expect(h.space.live['room']!.data, contains('hug'));
@@ -204,7 +207,7 @@ void main() {
     await wait(tester, 1);
     await g.up();
     expect((s.me.pos - at).distance, greaterThan(.8));
-    await tester.tap(find.bySemanticsLabel('More'));
+    await tester.tap(find.bySemanticsLabel('Together'));
     await wait(tester, 1);
     await shot(tester, 'w_menu');
     await tester.tap(find.bySemanticsLabel('Close'));
@@ -264,7 +267,11 @@ void main() {
         expect(find.byType(WorldScreen), findsOneWidget, reason: p.name);
       }
     }
-    expect(seen.length, 13);
+    // The photo booth and the fountain included: nothing is out of reach.
+    expect(seen, {
+      for (final u in usesOf.values)
+        if (u.panel != null) u.panel,
+    });
   });
 
   testWidgets('no ticket, no film; with one there is, to the end', (
@@ -295,6 +302,16 @@ void main() {
     expect(find.byType(CinemaView), findsOneWidget);
     expect(lifeOf(h).ticket!.idle, isTrue);
     await shot(tester, 'w_film');
+    // Another chapter, from the list.
+    await tester.tap(find.bySemanticsLabel('Chapters').first);
+    await wait(tester, .5);
+    await shot(tester, 'w_chapters');
+    final part = films.firstWhere((f) => f.id == 'star').chapters[2];
+    await tester.tap(find.text(part.name));
+    await wait(tester, .5);
+    expect(lifeOf(h).ticket!.held, (part.at * 1000).round());
+    expect(find.textContaining(part.name), findsOneWidget);
+    await shot(tester, 'w_chapter');
     tester.widget<CinemaView>(find.byType(CinemaView)).onEnd();
     await wait(tester, 1);
     expect(find.byType(CinemaView), findsNothing);
@@ -327,7 +344,10 @@ void main() {
       await tester.tap(find.text('14').last);
       await wait(tester, .5);
     }
-    await wait(tester, 2);
+    // The chef comes round with it, puts it down and is thanked.
+    for (var i = 0; i < 60 && !s.story.playing; i++) {
+      await wait(tester, .5);
+    }
     expect(s.story.playing, isTrue);
     expect(s.me.busy, isNotNull);
     expect(s.you.busy, isNotNull);
@@ -337,6 +357,23 @@ void main() {
       s.story.finish();
       await wait(tester, .3);
     }
+    await tester.tap(find.text('Eat together'));
+    await wait(tester, 2);
+    expect(h.space.live['room']!.data, contains('eat'));
+    expect(find.text('Eat together'), findsNothing);
+    await shot(tester, 'w_eating');
+    // A plate later there is something to say about it.
+    for (var i = 0; i < 60 && !s.story.playing; i++) {
+      await wait(tester, .5);
+    }
+    expect(s.story.playing, isTrue);
+    while (s.story.playing) {
+      s.story.finish();
+      await wait(tester, .3);
+    }
+    // Still at the table, until I get up.
+    expect(s.me.busy, isNotNull);
+    await tester.tap(find.text('Get up'));
     await wait(tester, 1);
     expect(s.me.busy, isNull);
     // And the other way round: Bobby pays.
@@ -398,7 +435,7 @@ void main() {
           ),
         );
     await wait(tester, 1);
-    expect(ok, had >= boothPrice);
+    expect(ok != null, had >= boothPrice);
     expect(h.space.space.coins, greaterThanOrEqualTo(0));
   });
 

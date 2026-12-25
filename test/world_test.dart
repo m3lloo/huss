@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:huss/core/theme/new_year.dart';
 import 'package:huss/domain/models/avatar_config.dart';
 import 'package:huss/domain/models/space.dart' show PlacedItem;
 import 'package:huss/features/together/room/room3d.dart';
@@ -19,9 +20,15 @@ final _shots = Platform.environment['SHOTS'] != null;
 void main() {
   final scenes = {for (final l in places) l.id: WorldScene(l)};
 
-  for (final level in places) {
-    final scene = scenes[level.id]!;
-    group(level.id, () {
+  // With the New Year decorations up as well.
+  NewYear.today = DateTime(2026, 12, 25);
+  final dressed = [for (final l in places) WorldScene(l)];
+  NewYear.today = DateTime(2026, 6, 15);
+
+  for (final scene in [...scenes.values, ...dressed]) {
+    final level = scene.level;
+    final season = dressed.contains(scene) ? ', New Year' : '';
+    group('${level.id}$season', () {
       test('every room, exit and useful thing can be walked to', () {
         final from = scene.walk.nearest(level.start);
         expect((from - level.start).distance, lessThan(.5), reason: 'start');

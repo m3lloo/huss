@@ -24,14 +24,17 @@ class _Walls {
     this.ceiling,
     this.beam, {
     this.stripe,
+    this.stripes = 1.1,
+    this.beams = 2.7,
   });
 
   /// Half as wide as the room, where the back wall is, how high it is.
   final double x, z, high;
   final int wall, dado, ceiling, beam;
 
-  /// Wallpaper.
+  /// Wallpaper, how far apart its stripes are, and the beams of the ceiling.
   final int? stripe;
+  final double stripes, beams;
 }
 
 class _Place {
@@ -126,9 +129,21 @@ class _Room {
 
 /// A shot's surroundings, chosen once.
 class _Around {
-  _Around(this.place, this.near, this.far, this.glows, this.shadows);
+  _Around(
+    this.place,
+    this.near,
+    this.far,
+    this.glows,
+    this.shadows, {
+    this.walls = const [],
+    this.panes = const [],
+  });
 
   static final none = _Around(null, const [], const [], const [], const []);
+
+  /// The walls round the room, and the windows chosen for them.
+  final List<Poly> walls;
+  final List<On> panes;
 
   final _Place? place;
   final List<Poly> near, far;
@@ -141,6 +156,38 @@ class _Around {
     final place = _placeOf(s);
     if (place == null) return none;
     const size = Size(900, 410);
+    if (s.road case final road?) {
+      // It has to look the same after every round, so nothing is left out.
+      final near = <Poly>[], glows = [...place.glows], shadows = <Rect>[];
+      for (final o in [...road.things, ...s.set]) {
+        if (o.id.endsWith('wall')) continue;
+        final faces = _stand(o), r = _Room.of(faces);
+        if (road.things.contains(o)) near.addAll(faces);
+        if (r.y0 < .3 && r.y1 > .25) {
+          shadows.add(
+            Rect.fromLTRB(r.x0 - .1, r.z0 - .1, r.x1 + .1, r.z1 + .14),
+          );
+        }
+        if (_lightOf[o.id] case final light?) {
+          glows.add((
+            (r.x0 + r.x1) / 2,
+            math.max((r.z0 + r.z1) / 2, r.z0),
+            light.$1 * o.k,
+            light.$2,
+            light.$3,
+          ));
+        }
+      }
+      final w = place.walls;
+      return _Around(
+        place,
+        near,
+        place.far?.call(s) ?? const [],
+        glows,
+        shadows,
+        walls: w == null ? const [] : _wallsOf(w),
+      );
+    }
 
     // Where everybody and everything is during the shot.
     final own = [for (final o in s.set) _Room.of(_stand(o))];
@@ -182,7 +229,7 @@ class _Around {
       views.add((cam, stars));
     }
 
-    final near = <Poly>[];
+    final near = <Poly>[], glass = <On>[];
     final glows = [...place.glows], shadows = <Rect>[];
     bool blocks(_Room r) {
       for (final (cam, stars) in views) {
@@ -237,12 +284,20 @@ class _Around {
         continue;
       }
       (pane ? panes : taken).add(r);
+      if (_holes.containsKey(o.id)) glass.add(o);
       near.addAll(faces);
       ground(o, r);
     }
     final w = place.walls;
-    if (w != null) near.insertAll(0, _wallsOf(w));
-    return _Around(place, near, place.far?.call(s) ?? const [], glows, shadows);
+    return _Around(
+      place,
+      near,
+      place.far?.call(s) ?? const [],
+      glows,
+      shadows,
+      walls: w == null ? const [] : _wallsOf(w),
+      panes: glass,
+    );
   }
 }
 
@@ -303,7 +358,7 @@ List<Poly> _wallsOf(_Walls w) {
 
     band(0, w.high, 0, w.wall);
     if (w.stripe != null) {
-      for (var z = w.z + .5; z < front; z += 1.1) {
+      for (var z = w.z + .5; z < front; z += w.stripes) {
         band(1.1, w.high, .01, w.stripe!, z, z + .5);
       }
     }
@@ -323,7 +378,7 @@ List<Poly> _wallsOf(_Walls w) {
     c,
   );
   if (w.stripe != null) {
-    for (var x = -w.x + .5; x < w.x - .5; x += 1.1) {
+    for (var x = -w.x + .5; x < w.x - .5; x += w.stripes) {
       quad(
         [
           V3(x, 1.1, w.z + .16),
@@ -348,7 +403,7 @@ List<Poly> _wallsOf(_Walls w) {
     V3(0, w.high + 1, 0),
     w.ceiling,
   );
-  for (var x = -w.x + 1.6; x < w.x; x += 2.7) {
+  for (var x = -w.x + 1.6; x < w.x; x += w.beams) {
     quad(
       [
         V3(x, w.high - .1, w.z),
@@ -641,6 +696,7 @@ List<Body> _fireflies(
   int n = 12,
   int c = 0xFFF3A0,
   double wide = 9,
+  double by = 0,
 }) => [
   for (var i = 0; i < n; i++)
     if (math.sin(t * (.8 + _rnd(i, 2.2)) + i * 2.1) > -.2)
@@ -649,7 +705,7 @@ List<Body> _fireflies(
         final x =
             (_rnd(i, 12.9) - .5) * 2 * wide + 1.1 * math.sin(t * .4 + i * 1.7);
         final y = .7 + 2.4 * _rnd(i, 4.4) + .4 * math.sin(t * .7 + i);
-        final z = -5.5 + 4.4 * _rnd(i, 7.1) + .6 * math.cos(t * .5 + i);
+        final z = by - 5.5 + 4.4 * _rnd(i, 7.1) + .6 * math.cos(t * .5 + i);
         final k =
             .045 * _ease(-.2, .6, math.sin(t * (.8 + _rnd(i, 2.2)) + i * 2.1));
         addBox(
@@ -704,6 +760,13 @@ _Place? _placeOf(FilmShot s) {
   double wall(String id) => s.set.firstWhere((o) => o.id == id).z;
   _Place get(String key, _Place Function() make) => _known[key] ??= make();
 
+  if (s.road case final road?) {
+    return has('nightwall')
+        ? get('longhall', _longHall)
+        : road.across
+        ? get('longstreet', _longStreet)
+        : get('stroll${s.dark}', () => _strollAround(s.dark));
+  }
   if (s.title == 'The End' || s.title == 'To Be Continued') {
     return get('bow', _theBow);
   }
@@ -727,7 +790,9 @@ _Place? _placeOf(FilmShot s) {
   if (has('stage')) return get('caps', _capsHall);
   if (has('rosewall')) {
     final z = wall('rosewall');
-    if (has('blackboard')) return get('class$z', () => _classroomAround(z));
+    if (has('blackboard') || has('schooldesk')) {
+      return get('class$z', () => _classroomAround(z));
+    }
     if (has('shoji')) return get('hiro$z', () => _hiroAround(z));
     if (has('watercooler')) return get('office$z', () => _officeAround(z));
     if (has('bed')) {
@@ -739,11 +804,16 @@ _Place? _placeOf(FilmShot s) {
     }
     return get('study$z', () => _officeAround(z));
   }
+  if (has('cineseat')) {
+    return get('cinema${has('velvetwall')}', () => _cinema(has('velvetwall')));
+  }
+  if (has('candystall')) return get('fair', _fairground);
+  if (has('hillbench')) return get('hill', _underTheSky);
   if (has('telescope')) return get('roof', _roofTop);
   if (has('lighthouse')) {
     return get('isle${s.dark || s.rain}', () => _isleAround(s.dark || s.rain));
   }
-  if (has('umbrella') && s.far != null) {
+  if ((has('umbrella') || has('cottage')) && s.far != null) {
     final grey = s.top == 0x6F7F92;
     return get('shore$grey${s.dark}', () => _shoreAround(grey, s.dark));
   }
@@ -1269,10 +1339,6 @@ _Place _capsHall() => _Place(
       On('pottree', s * 9.4, 1.4),
       On('balloons', s * 7.4, 2.0),
       On('giftstack', s * 10.6, 1.4, r: -s * .4),
-      // The families in their rows.
-      for (var row = 0; row < 2; row++)
-        for (var i = 0; i < 4; i++)
-          On('chair', s * (2.2 + i * 1.1), 3.4 + row * 1.6, r: _pi),
     ],
   ],
 );
@@ -1303,12 +1369,6 @@ _Place _classroomAround(double z) => _Place(
     const On('shelf', -8.5, 1.0, r: _pi / 2),
     const On('planter', 8.2, -.6, r: -_pi / 2),
     const On('radiator', -8.4, -.6, r: _pi / 2),
-    const On('schooldesk', -4.8, 1.1),
-    const On('schooldesk', 4.8, 1.1),
-    const On('schooldesk', -4.8, 2.9),
-    const On('schooldesk', 4.8, 2.9),
-    const On('bookstack', -4.8, 1.1, y: .95, r: .3, k: .8),
-    const On('bookstack', 4.8, 1.1, y: .95, r: -.4, k: .8),
     const On('trash', -6.3, -2.4),
     const On('striplight', -3.6, -.4, y: .5),
     const On('striplight', 3.6, -.4, y: .5),
@@ -1468,18 +1528,6 @@ _Place _hiroAround(double z) => _Place(
     On('tallbooks', 7.4, z + .7, k: .9),
     On('lantern', -5.8, z + 1.3),
     On('lantern', 5.8, z + 1.3),
-    const On('chabudai', -6.6, .2),
-    const On('zabuton', -6.6, 1.5),
-    const On('zabuton', -6.6, -1.1),
-    const On('sushiset', -6.6, .2, y: .88, k: .8),
-    const On('teacup', -6.0, .5, y: .88),
-    const On('teacup', -7.2, -.1, y: .88),
-    const On('chabudai', 6.6, .4),
-    const On('zabuton', 6.6, 1.7),
-    const On('zabuton', 6.6, -.9),
-    const On('noodles', 6.2, .4, y: .88),
-    const On('noodles', 7.1, .3, y: .88),
-    const On('teacup', 6.6, .8, y: .88),
     const On('shoji', -8.4, .4, r: _pi / 2, k: 1.1),
     const On('shoji', -8.4, 3.6, r: _pi / 2, k: 1.1),
     const On('shoji', 8.4, .4, r: -_pi / 2, k: 1.1),
@@ -1544,6 +1592,100 @@ _Place _nightTown() => _Place(
   moves: (t, s) => [_smoke(t, -8.6, 6.9, -7.4, 0x5A5F78)],
 );
 
+/// The same town along a street without an end.
+final _townRoad = _Road(
+  13,
+  24,
+  across: true,
+  things: [
+    for (var i = -3; i < 5; i++)
+      for (final (id, x, z) in const [
+        ('fhouse2', -6.0, -7.4),
+        ('fhouse1', 6.0, -7.4),
+        ('lamppost', -12.0, -3.2),
+        ('lamppost', 0.0, -3.2),
+        ('hedge', 0.0, -5.4),
+        ('hedge', 11.6, -5.4),
+      ])
+        On(id, i * 24.0 + x, z),
+  ],
+);
+
+_Place _longStreet() => _Place(
+  'longstreet',
+  patches: [
+    (-130, -4.2, 130, -2.4, 0x6A7080),
+    for (var i = -60; i < 60; i++)
+      (i * 2.0, -4.2, i * 2.0 + .05, -2.4, 0x5A6070),
+    (-130, -2.4, 130, -2.2, 0x8C93A3),
+    (-130, -2.2, 130, 4.8, 0x3A3E4B),
+    for (var i = -30; i < 30; i++) (i * 4.0, 1.9, i * 4.0 + 2, 2.1, 0xC9CDD8),
+    (-130, 4.8, 130, 5.0, 0x8C93A3),
+    (-130, 5.0, 130, 8.4, 0x6A7080),
+  ],
+  far: (s) => _town(s, at: 19, tall: 11),
+);
+
+/// A hall of a house at night, longer than anybody can run.
+final _hallRoad = _Road(
+  7,
+  16,
+  across: true,
+  things: [
+    for (var i = -4; i < 6; i++)
+      for (final (id, x, z) in const [
+        ('curtainviolet', 0.0, -3.26),
+        ('curtainviolet', 8.0, -3.26),
+        ('flowertable', 4.0, -3.2),
+        ('painting', 4.0, -3.36),
+        ('coats', 11.4, -3.4),
+        ('nightstand', 13.0, -2.9),
+        ('frames', 13.4, -3.36),
+      ])
+        On(id, i * 16.0 + x, z),
+  ],
+);
+
+/// What belongs in the set of a scene in that hall: its wall, without an end,
+/// and the windows in it.
+final _hallSet = [
+  for (final i in [-3, -2, -1, 1, 2, 3, 4]) On('nightwall', i * 24.0, -3.6),
+  for (var i = -8; i < 12; i++) On('nightwindow', i * 8.0, -3.4),
+];
+
+_Place _longHall() => _Place(
+  'longhall',
+  walls: const _Walls(
+    88,
+    -3.6,
+    6,
+    0x48506E,
+    0x5B6484,
+    0x3E4664,
+    0x363D58,
+    stripe: 0x4D5675,
+    stripes: 1,
+    beams: 4,
+  ),
+  patches: [
+    for (var j = 0; j < 14; j++)
+      (-100, -3.6 + j * .9, 100, -2.7 + j * .9, j.isEven ? 0x8A6B58 : 0x836552),
+    for (var j = 0; j < 14; j++)
+      for (var i = -25; i < 25; i++)
+        (
+          i * 4.0 + (j * 1.3) % 4,
+          -3.6 + j * .9,
+          i * 4.0 + (j * 1.3) % 4 + .05,
+          -2.7 + j * .9,
+          0x6E5342,
+        ),
+    // A runner on the floor, all the way.
+    (-100, -1.5, 100, 2.1, 0xB9A3D6),
+    (-100, -1.36, 100, 1.96, 0x5E4A86),
+  ],
+  glows: [for (var i = -8; i < 12; i++) (i * 8.0, -1.6, 2.2, 0x8FB4FF, .16)],
+);
+
 /// The streets of the love story, by night.
 _Place _pinkStreet(bool shed) => _Place(
   'pinkstreet',
@@ -1600,13 +1742,16 @@ _Place _strollAround(bool dark) => _Place(
   'stroll',
   patches: [
     // A path that comes toward us.
-    (-2.3, -60, 2.3, 40, 0xFFE9EE),
-    (-2.5, -60, -2.3, 40, 0xF7BDD0),
-    (2.3, -60, 2.5, 40, 0xF7BDD0),
-    (-60, -60, -4.6, 40, 0xE6B9C9),
-    (4.6, -60, 60, 40, 0xE6B9C9),
-    (-9, -60, -7, 40, 0xF7C9D8),
-    (7, -60, 9, 40, 0xF7C9D8),
+    (-4.6, -60, 4.6, 60, 0xF2C8D5),
+    (-2.3, -60, 2.3, 60, 0xFFE9EE),
+    // Its stones go by under their feet.
+    for (var i = -40; i < 60; i++) (-2.3, i * 1.0, 2.3, i + .05, 0xF7D3DE),
+    (-2.5, -60, -2.3, 60, 0xF7BDD0),
+    (2.3, -60, 2.5, 60, 0xF7BDD0),
+    (-60, -60, -4.6, 60, 0xE6B9C9),
+    (4.6, -60, 60, 60, 0xE6B9C9),
+    (-9, -60, -7, 60, 0xF7C9D8),
+    (7, -60, 9, 60, 0xF7C9D8),
   ],
   far: (s) => [
     ..._hills(s, 0xC583A8, at: 34, high: 4),
@@ -1624,7 +1769,7 @@ _Place _strollAround(bool dark) => _Place(
   moves: (t, s) => s.rain
       ? const []
       : s.dark
-      ? _fireflies(t, n: 12, c: 0xFFE9A8)
+      ? _fireflies(t, n: 12, c: 0xFFE9A8, by: s.road?.at(t).z ?? 0)
       : [..._clouds(t, c: 0xFFF3F7), ..._birds(t, c: 0xB86A8E)],
 );
 
@@ -1671,7 +1816,7 @@ _Place _village(bool dark) => _Place(
     On('birdbath', 6.4, -1.8),
     On('parkbench', -7.6, -2.0),
     On('mailbox', -9.2, -.4),
-    On('swings', 14.0, -1.4, r: -.4),
+    On('swingset', 14.0, -1.4, r: -.4),
     On('slide', -12.6, .6, r: .6),
     On('bike', 9.0, -1.2, r: -.3),
     On('mushrooms', -4.2, -2.6),
@@ -2091,6 +2236,109 @@ _Place _parkAround() => _Place(
   moves: (t, s) => s.dark
       ? _fireflies(t, n: 16)
       : [..._clouds(t, c: 0xFFE9EE), ..._birds(t, c: 0xB86A8E)],
+);
+
+/// In the cinema, seen from the screen or ([wall] is behind us) toward it.
+_Place _cinema(bool wall) => _Place(
+  'cinema',
+  walls: _Walls(
+    8.4,
+    wall ? -6.2 : -11,
+    7,
+    0x6B2A48,
+    0x4E1D36,
+    0x2A1020,
+    0x3A162B,
+    stripe: 0x74304F,
+  ),
+  patches: [
+    ..._boards(8.4, wall ? -6.2 : -11, 0x4A1B33, 0x451930, 0x3A1428),
+    (-1.3, -11, 1.3, 9, 0x8C2F52),
+  ],
+  glows: [
+    if (!wall) (0, -8.4, 7, 0xBFD8FF, .3) else (0, 3.6, 6, 0xBFD8FF, .22),
+  ],
+  things: [
+    for (final s in [-1.0, 1.0])
+      for (final z in [-3.0, .6, 4.0])
+        On('sconce', s * 8.2, z, y: 1.2, r: -s * _pi / 2),
+  ],
+);
+
+/// The fair at night: stalls, strings of light and the wheel.
+_Place _fairground() => _Place(
+  'fair',
+  patches: [
+    (-60, -3.4, 60, 2.8, 0xC98FB2),
+    (-60, -3.5, 60, -3.4, 0xE7B6CF),
+    (-60, 2.8, 60, 2.9, 0xE7B6CF),
+    for (var i = 0; i < 26; i++)
+      (-26.0 + i * 2, -3.4, -25.94 + i * 2, 2.8, 0xBC82A6),
+  ],
+  things: const [
+    On('stringlights', -7.8, -2.8),
+    On('stringlights', 7.8, -2.8),
+    On('stringlights', -2.6, -7.6, k: 1.2),
+    On('stringlights', 3.6, -7.6, k: 1.2),
+    On('lamppost', -9.6, -1.4),
+    On('lamppost', 9.6, -1.4),
+    On('icecart', 10.4, -4.4, r: -.4),
+    On('balloonstall', -13.4, -4.6, r: .3),
+    On('candystall', 14.4, -4.8, r: -.3),
+    On('hedge', -4.6, -9.6),
+    On('hedge', 4.8, -9.6),
+    On('cherry', -16.0, -7.6),
+    On('cherry', 12.4, -8.8),
+    On('cherry', -11.0, -9.6),
+    On('flowertub', -3.4, -4.4),
+    On('flowertub', 3.4, -4.4),
+    On('trash', 3.2, -1.8),
+  ],
+  far: (s) => [
+    ..._hills(s, 0x7A4A86, at: 34, high: 5),
+    ..._wood(s, const [0x9A5F92, 0xB06E9C, 0x86548C], at: 17, haze: .3),
+  ],
+  moves: (t, s) => _fireflies(t, n: 8, c: 0xFFE9A8),
+);
+
+/// A meadow above the town, with nothing before it but the sky.
+_Place _underTheSky() => _Place(
+  'hill',
+  patches: [
+    for (final (x, z) in [
+      (-9.0, -3.0),
+      (3.0, 1.4),
+      (8.0, -2.0),
+      (-3.0, -4.0),
+      (-7.0, 1.0),
+    ])
+      (x, z, x + 2.6, z + 1.1, 0xA06A9A),
+    // The river, with the lights in it.
+    (-90, -17, 90, -11.4, 0x4A3C7A),
+    (-90, -11.4, 90, -11.1, 0xC98FB2),
+  ],
+  things: const [
+    On('hedge', -7.6, -6.4),
+    On('hedge', -2.6, -6.6),
+    On('hedge', 2.6, -6.6),
+    On('hedge', 7.6, -6.4),
+    On('cherry', -11.4, -5.2),
+    On('cherry', 11.8, -5.0),
+    On('lamppost', -9.2, -3.4),
+    On('lamppost', 9.2, -3.4),
+    On('wildflowers', -3.4, -2.4),
+    On('wildflowers', 3.4, -2.6),
+    On('tulips', 6.0, -3.4),
+    On('tulips', -6.0, -3.4),
+  ],
+  far: (s) => _town(
+    s,
+    at: 24,
+    tall: 4.6,
+    haze: .4,
+    paint: const [0xB87FA8, 0x8F74B0, 0xD08FA8, 0x7F7CB8],
+  ),
+  moves: (t, s) => _fireflies(t, n: 8, c: 0xFFE9A8),
 );
 
 _Place _hiroStreet() => _Place(

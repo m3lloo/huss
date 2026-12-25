@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:huss/domain/models/auth_user.dart';
 import 'package:huss/domain/models/avatar_config.dart';
@@ -40,13 +42,66 @@ void main() {
       expect(Life.photos(w, _day, 20, _card(7)).life.gallery, hasLength(1));
     });
 
+    test('printed by both phones it is paid once, however late', () {
+      StripCard card(int at, int shoot) => StripCard(
+        at: at,
+        poses: const ['Hug', 'Jump', 'Peace', 'Kiss'],
+        curtain: 'Sunset',
+        paper: 'Film roll',
+        a: const AvatarConfig(),
+        b: const AvatarConfig(),
+        names: 'Ann & Bo',
+        shoot: shoot,
+      );
+      const w = WorldLife();
+      final one = Life.photos(w, _day, 20, card(1000, 55));
+      expect(one.coins, -boothPrice);
+      // Saved and read again, and five minutes later.
+      final read = WorldLife.decode(one.life.encode());
+      final again = Life.photos(read, _day, 20, card(301000, 55));
+      expect((again.coins, again.life.gallery.length), (0, 1));
+      // The same four poses in new photos are a new strip, also right after.
+      final other = Life.photos(read, _day, 20, card(9000, 56));
+      expect((other.coins, other.life.gallery.length), (-boothPrice, 2));
+    });
+
+    test('a phone with the version before keeps the hats in the pictures', () {
+      const card = StripCard(
+        at: 7,
+        poses: ['Hug', 'Jump', 'Peace', 'Kiss'],
+        curtain: 'Sunset',
+        paper: 'Film roll',
+        a: AvatarConfig(props: 5),
+        b: AvatarConfig(props: 2),
+        names: 'Ann & Bo',
+      );
+      final w = Life.photos(const WorldLife(), _day, 20, card).life;
+      // It writes the strips again without what it does not know.
+      final m = jsonDecode(w.encode()) as Map<String, dynamic>;
+      for (final s in m['gallery'] as List) {
+        for (final who in ['a', 'b']) {
+          ((s as Map)[who] as Map).remove('props');
+        }
+      }
+      final back = WorldLife.decode(jsonEncode(m));
+      final s = back.gallery.single;
+      expect((s.a.props, s.b!.props), (5, 2));
+      // And when the strip is thrown away, that goes too.
+      final gone = Life.dropStrip(back, _day, 7).life;
+      expect(gone.encode(), isNot(contains('dress')));
+      m['dress'] = {
+        '7': ['x', -3],
+      };
+      expect(WorldLife.decode(jsonEncode(m)).gallery, hasLength(1));
+    });
+
     test('the oldest make room, and it stays small enough to save', () {
       var w = const WorldLife();
       for (var i = 0; i < galleryStrips + 5; i++) {
-        w = Life.photos(w, _day, 20, _card(i)).life;
+        w = Life.photos(w, _day, 20, _card(i * 60000)).life;
       }
       expect(w.gallery, hasLength(galleryStrips));
-      expect(w.gallery.first.at, 5);
+      expect(w.gallery.first.at, 5 * 60000);
       // The database takes 200000 letters.
       expect(w.encode().length, lessThan(50000));
     });
@@ -54,11 +109,11 @@ void main() {
     test('one can be taken out, and the rest of the life stays', () {
       var w = const WorldLife(xp: 40, pantry: {'rice': 2});
       for (final at in [1, 2, 3]) {
-        w = Life.photos(w, _day, 20, _card(at)).life;
+        w = Life.photos(w, _day, 20, _card(at * 60000)).life;
       }
-      final o = Life.dropStrip(w, _day, 2);
+      final o = Life.dropStrip(w, _day, 120000);
       expect(o.coins, 0);
-      expect(o.life.gallery.map((s) => s.at), [1, 3]);
+      expect(o.life.gallery.map((s) => s.at), [60000, 180000]);
       expect((o.life.xp, o.life.pantry), (w.xp, w.pantry));
     });
 
@@ -237,6 +292,35 @@ void main() {
       expect(w.ticket!.at(100000 + wait), 7000, reason: 'the same scene');
       expect(w.ticket!.at(100000 + wait + 900), 7900);
 
+      // Another chapter: a countdown first, on both phones, then from there.
+      WorldLife skip(WorldLife w, int at, int now) =>
+          WorldLife.decode(Life.skipTo(w, _day, film, at, now).life.encode());
+      final on = skip(w, 60000, 200000);
+      expect(on.ticket!.idle, isFalse);
+      expect(on.ticket!.go, 200000 + wait);
+      expect(on.ticket!.at(200000), 60000);
+      expect(on.ticket!.at(200000 + wait + 700), 60700);
+      expect(skip(on, 0, 300000).ticket!.at(300000 + wait + 5), 5);
+      // While it stands still, it only waits somewhere else.
+      final held = Life.holdFilm(on, _day, film, 61000, gone: 'b', stays: 'a');
+      final there = skip(held.life, 90000, 400000).ticket!;
+      expect((there.idle, there.held, there.gone), (true, 90000, 'b'));
+      expect(there.ready, {'a'});
+      final before = sit(swap.life, 'a', 3000);
+      expect(skip(before, 30000, 4000).ticket!.at(9999), 30000);
+      expect(skip(before, 0, 4000).ticket!.held, isNull);
+      expect(
+        go(
+          ready(ready(skip(before, 30000, 4000), 'a'), 'b'),
+          5000,
+        ).ticket!.at(5000 + wait + 10),
+        30010,
+      );
+      expect(
+        Life.skipTo(w, _day, 'cat', 5, 1).life.ticket!.start,
+        w.ticket!.start,
+      );
+
       final late = w.ticket!.start + len.inMilliseconds;
       expect(() => sit(w, 'a', late), _poor);
       expect(buy(w, 'cat', late).life.ticket!.film, 'cat');
@@ -294,7 +378,7 @@ void main() {
 
   test('every dish and recipe has something to look at', () {
     for (final id in [
-      for (final d in [...hiromitsuMenu, ...cafeMenu, ...snackMenu]) d.id,
+      for (final d in menus.expand((m) => m)) d.id,
       for (final r in recipes) r.dish,
     ]) {
       expect(hasFood(id), isTrue, reason: id);
@@ -381,11 +465,14 @@ void main() {
   });
 
   test('only groceries that still fit are paid for', () {
+    // Nothing to do with today's jobs, which pay coins.
+    final day = [for (var i = 10; i < 29; i++) '2026-12-$i']
+        .firstWhere((d) => !tasksOf(d).any((t) => t.id == 'grocery'));
     const w = WorldLife(pantry: {'rice': 97});
-    final o = Life.buyGroceries(w, _day, 50, {'rice': 9});
+    final o = Life.buyGroceries(w, day, 50, {'rice': 9});
     expect(o.life.pantry['rice'], 99);
     expect(o.coins, -2 * groceryById('rice').price);
-    expect(() => Life.buyGroceries(o.life, _day, 50, {'rice': 1}), _poor);
+    expect(() => Life.buyGroceries(o.life, day, 50, {'rice': 1}), _poor);
   });
 
   test('the end of an old showing leaves new tickets alone', () {

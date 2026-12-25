@@ -65,6 +65,21 @@ const _Sky _lateRoom = (
   dark: true,
   stars: 0,
 );
+const _Sky _filmDark = (
+  top: 0x1A0E1E,
+  low: 0x3A1E38,
+  ground: 0x5A2440,
+  ground2: 0x542039,
+  dark: true,
+  stars: 0,
+);
+
+/// How the light of a film plays over whoever watches it.
+double _screenLight(double t) =>
+    .05 +
+    .035 * math.sin(t * 2.3) * math.sin(t * 1.1) +
+    .02 * math.sin(t * 5.1).abs();
+
 const _Sky _greyNight = (
   top: 0x1C1A30,
   low: 0x5A4A6C,
@@ -114,6 +129,8 @@ FilmShot _verse(
   bool cut = false,
   double soft = 1.2,
   double Function(double t)? flash,
+  _Road? road,
+  bool later = false,
 }) {
   final lines = _verses(said, begin ?? (title.isEmpty ? 1.4 : 5.6));
   final last = lines.last;
@@ -144,6 +161,8 @@ FilmShot _verse(
     cut: cut,
     soft: soft,
     flash: flash,
+    road: road,
+    later: later,
     play: (t, a, b) => act(
       t,
       (t / seconds).clamp(0.0, 1.0),
@@ -182,10 +201,6 @@ final _moonProps = <String, List<Box>>{
       _b(-9.6 + i * .78, .34, .72, .4, .1, 2.2, i.isEven ? 0xF7A8C4 : 0xF9BCD1),
       _b(-9.36 + i * .78, .56, .07, .05, 1.2, .2, 0xFFF4F7),
     ],
-    for (final x in [6.4, 9.6]) ...[
-      _b(x, .2, 2.0, .1, 1.6, 2.2, 0xFFFFFF),
-      _b(x, .26, 1.7, .06, 1.75, 1.9, 0xBFE0F0),
-    ],
   ],
   'rosewall': [
     _b(0, 0, 26, .3, 0, 6, 0xF9CBD9),
@@ -210,6 +225,21 @@ final _moonProps = <String, List<Box>>{
       (1.6, 2.32, .28),
     ])
       _b(x, .12, w, .02, y, .22, 0xFFB3CF),
+  ],
+  // Wide enough for two next to each other, with all four legs under it.
+  'lowtable': [
+    _b(0, 0, 3.7, 1.6, .77, .12, 0x8A4B2E),
+    _b(0, 0, 3.4, 1.3, .68, .09, 0x6E3B24),
+    for (final x in [-1.7, 1.7])
+      for (final z in [-.66, .66]) _b(x, z, .18, .18, 0, .77, 0x6E3B24),
+  ],
+  'hillbench': [
+    for (final y in [.62]) _b(0, 0, 2.4, .7, y, .12, 0xB9785A),
+    for (final y in [.95, 1.22]) _b(0, .36, 2.4, .08, y, .18, 0xB9785A),
+    for (final x in [-1.0, 1.0]) ...[
+      _b(x, 0, .12, .6, 0, .62, 0x5A3A4E),
+      _b(x, .4, .12, .08, 0, 1.4, 0x5A3A4E),
+    ],
   ],
   'schooldesk': [
     _b(0, 0, 1.3, .8, .9, .1, 0xF0C79B),
@@ -245,9 +275,17 @@ final _moonProps = <String, List<Box>>{
   'stage': [
     _b(0, 0, 18, 6, 0, .5, 0xD98FA8),
     _b(0, 2.9, 18, .3, 0, .56, 0xF7C6D6),
-    _b(0, -2.8, 20, .3, 0, 8, 0xE0699A),
+    _b(0, -2.8, 26, .3, 0, 9, 0xE0699A),
     for (var i = 0; i < 12; i++)
-      _b(-9.2 + i * 1.67, -2.6, .7, .2, 0, 8, i.isEven ? 0xEC83AE : 0xD75C8E),
+      _b(
+        -9.2 + i * 1.67,
+        -2.6,
+        .7,
+        .2,
+        0,
+        10.5,
+        i.isEven ? 0xEC83AE : 0xD75C8E,
+      ),
     _b(0, -2.4, 9, .1, 5, 1.3, 0xFFF6F9),
     _b(0, -2.32, 7.4, .06, 5.55, .2, 0xE8B84A),
   ],
@@ -288,20 +326,6 @@ final _moonProps = <String, List<Box>>{
     for (final z in [-.62, .62])
       _b(2.51, z, .06, .36, .75, .28, 0xFFF6D0, true),
     for (final z in [-.62, .62]) _b(-2.51, z, .06, .3, .8, .22, 0xFF5C6E, true),
-  ],
-  'fancywindow': [
-    _b(0, 0, 3.4, .14, 1.0, 3.2, 0xFFF4F7),
-    _b(0, .08, 3.1, .06, 1.15, 2.9, 0x2A1746),
-    _b(0, .13, .1, .06, 1.15, 2.9, 0xFFF4F7),
-    _b(0, .13, 3.1, .06, 2.6, .09, 0xFFF4F7),
-    _b(0, .3, 3.8, .5, .9, .12, 0xFFF4F7),
-  ],
-  'daywindow': [
-    _b(0, 0, 3.4, .14, 1.0, 3.2, 0xFFF4F7),
-    _b(0, .08, 3.1, .06, 1.15, 2.9, 0xBFE3F5),
-    _b(0, .13, .1, .06, 1.15, 2.9, 0xFFF4F7),
-    _b(0, .13, 3.1, .06, 2.6, .09, 0xFFF4F7),
-    _b(0, .3, 3.8, .5, .9, .12, 0xFFF4F7),
   ],
   'sushiset': [
     _b(0, 0, 1.0, .5, 0, .06, 0x4A2C3A),
@@ -383,6 +407,10 @@ Body _moonFace(
   }
   return Body(polys);
 }
+
+/// [p] with a heart of size [k] in both hands.
+(Actor, Body) _heartOf(Actor p, double k, double t, {double take = 1}) =>
+    _holdsUp(p, (at, _) => _heartIn(at.x, at.y + .12, at.z, k, t), take: take);
 
 /// A heart one can hold, beating.
 Body _heartIn(double x, double y, double z, double k, double t) {
@@ -466,33 +494,12 @@ AvatarConfig _passer(int i) => AvatarConfig(
   double lift = 0,
   double seed = 0,
 }) {
-  final s = math.sin(face), n = math.cos(face);
-  final low = y == null ? 0.0 : -.72 + y;
-  return (
+  final nod = .2 - .3 * lift;
+  return _inHands(
     y == null
-        ? _stands(
-            c,
-            x,
-            z,
-            face,
-            t,
-            reach: .95,
-            wrap: .5,
-            nod: .2 - .3 * lift,
-            seed: seed,
-          )
-        : _sits(
-            c,
-            x,
-            z,
-            face,
-            t,
-            y: y,
-            reach: .95,
-            nod: .2 - .3 * lift,
-            seed: seed,
-          ),
-    _prop(On('phone', x + .66 * s, z + .66 * n, y: 1.22 + low, r: face + _pi)),
+        ? _stands(c, x, z, face, t, nod: nod, seed: seed)
+        : _sits(c, x, z, face, t, y: y, nod: nod, seed: seed),
+    'phone',
   );
 }
 
@@ -510,6 +517,7 @@ _MoonPlay _both(
   AvatarConfig Function(AvatarConfig)? wearB,
   List<Body> Function(double t, double k)? props,
   List<Particle> Function(double t, double k)? air,
+  List<Actor> Function(double t)? extra,
 }) =>
     (t, k, a, b, who) => _cut(
       actors: [
@@ -536,6 +544,7 @@ _MoonPlay _both(
           nod: nodB?.call(k) ?? 0,
           jump: shake?.call(t + 1.3) ?? 0,
         ),
+        ...?extra?.call(t),
       ],
       bodies: props?.call(t, k) ?? const [],
       air: air?.call(t, k) ?? const [],
@@ -543,7 +552,11 @@ _MoonPlay _both(
 
 /// Passing each other in the hall. With [smile] they slow down just before they
 /// meet, each looking at the other, so that both faces can be seen.
-_MoonPlay _passBy({bool smile = true, double wide = 5.6}) => (t, k, a, b, who) {
+_MoonPlay _passBy({
+  bool smile = true,
+  double wide = 5.6,
+  List<Actor> Function(double t)? extra,
+}) => (t, k, a, b, who) {
   final x = !smile
       ? wide * (2 * k - 1)
       : k < .3
@@ -552,33 +565,48 @@ _MoonPlay _passBy({bool smile = true, double wide = 5.6}) => (t, k, a, b, who) {
       ? -1.9 + .8 * (k - .3) / .44
       : -1.1 + (wide + 1.1) * math.pow((k - .74) / .26, 1.4);
   final near = smile ? _pulse(.22, .8, k) : 0.0;
-  Actor goes(AvatarConfig c, double way, double z) {
+  // Straight at each other, and a step to the side just before they meet.
+  final aside = smile ? .4 + .62 * _ease(-1.5, -.7, x) : 1.02;
+  Actor goes(AvatarConfig c, double way, double z, double other) {
     final stride = strideAt(x + 40);
+    // The way to the other's eyes.
+    final to = headingOf(Offset(way * x, z), Offset(-way * x, other));
+    var look = to - way * _pi / 2;
+    if (look > _pi) look -= 2 * _pi;
+    if (look < -_pi) look += 2 * _pi;
     return Actor(
       config: c,
-      pos: V3(way * x, 0, z),
+      // With others at their lockers, they keep to the middle of the hall.
+      pos: V3(way * x, 0, z + (extra == null ? 0 : .5)),
       facing: way * _pi / 2,
       swing: stride,
       jump: stride.abs() * .05,
-      // A little toward us as well.
-      turn: -way * .5 * near,
+      turn: look.clamp(-1.1, 1.1) * near,
       roll: way * .08 * near,
       blink: _stands(c, 0, 0, 0, t, seed: way).blink,
     );
   }
 
   return _cut(
-    actors: [goes(a, 1, .7), goes(b, -1, -.6)],
+    // Far enough apart for two pairs of shoulders.
+    actors: [
+      goes(a, 1, aside, -aside),
+      goes(b, -1, -aside, aside),
+      ...?extra?.call(t),
+    ],
     air: near > .4 ? _hearts(t, 0, 0, wide: .4, side: 0) : const [],
   );
 };
 
+/// From the middle of somebody to the outside of a hand that hangs down.
+double _halfOf(AvatarConfig c) => switch (c.body) {
+  0 => 1.06,
+  1 => .88,
+  _ => .96,
+};
+
 /// Side by side toward whoever is watching, with the street going by.
 _MoonPlay _stroll({
-  double pace = 1.5,
-  double gap = .86,
-  List<String> beside = const ['cherry', 'lamppost'],
-  double every = 7,
   double glance = .5,
   double tired = 0,
   bool hearts = false,
@@ -587,6 +615,8 @@ _MoonPlay _stroll({
   AvatarConfig Function(AvatarConfig)? wearB,
   List<Body> Function(double t, double k)? props,
 }) => (t, k, a, b, who) {
+  // They take the steps that bring them along the road, no more and no less.
+  final pace = _onRoad!.pace;
   Actor goes(AvatarConfig c, double x, double way, String me, double seed) {
     // Hand in hand they step as one, like a mirror.
     final stride =
@@ -607,82 +637,191 @@ _MoonPlay _stroll({
       mouth: base.mouth,
       blink: base.blink,
       busy: 1,
-      // The arm on the other one's side goes out to the hand.
-      arms: alone ? 0 : .06,
-      leftArm: way > 0 && !alone ? 0 : 1,
-      rightArm: way > 0 || alone ? 1 : 0,
       nod: base.nod + .3 * tired,
       bend: .12 * tired,
       roll: way * .12 * (1 - tired) * _ease(.2, .8, math.sin(t * .55 + seed)),
     );
   }
 
-  final n = (42 / every).ceil(), span = n * every;
   return _cut(
     actors: [
-      goes(wearA?.call(a) ?? a, alone ? 0 : -gap, 1, 'a', 0),
-      if (!alone) goes(wearB?.call(b) ?? b, gap, -1, 'b', .45),
+      // As close as it takes for the hands to meet.
+      goes(wearA?.call(a) ?? a, alone ? 0 : -_halfOf(a), 1, 'a', 0),
+      if (!alone) goes(wearB?.call(b) ?? b, _halfOf(b), -1, 'b', .45),
     ],
-    bodies: [
-      for (var i = 0; i < n; i++)
-        for (final side in [-1.0, 1.0])
-          _prop(
-            On(
-              beside[(i + (side > 0 ? 1 : 0)) % beside.length],
-              side * (3.7 + (i % 2) * .5),
-              // Away from us, since they are coming nearer.
-              4 - (i * every + (side > 0 ? every / 2 : 0) - t * pace) % span,
-              r: side * -.3,
-            ),
-          ),
-      ...?props?.call(t, k),
-    ],
+    bodies: [...?props?.call(t, k)],
     air: hearts ? _hearts(t, 0, .4) : const [],
   );
 };
 
-/// At the low table in Hiromitsu.
+/// At the low table in Hiromitsu, side by side: {b} always sits on his left.
 _MoonPlay _dine({
   bool cheers = false,
   AvatarConfig Function(AvatarConfig)? wearA,
   AvatarConfig Function(AvatarConfig)? wearB,
 }) => (t, k, a, b, who) {
   final up = cheers ? _pulse(.5, .95, k) : 0.0;
-  double eats(double s) => .18 * _ease(.3, .9, math.sin(t * 1.1 + s));
+  double eats(double s) => _ease(.3, .9, math.sin(t * 1.1 + s));
+  // Now one looks at the other, now both do.
+  double looks(double s, bool talk) => talk || up > .3
+      ? 1
+      : _ease(-.2, .5, math.sin(t * .42 + s)) * (1 - .8 * eats(s));
   return _cut(
     actors: [
       for (final (i, c) in [wearA?.call(a) ?? a, wearB?.call(b) ?? b].indexed)
         _stands(
           c,
-          i == 0 ? -1.75 : 1.75,
-          .1,
-          i == 0 ? _pi / 2 - .35 : -_pi / 2 + .35,
+          i == 0 ? -1.0 : 1.0,
+          -1.12,
+          0,
           t,
           y: .16,
           sit: 1,
-          reach: .62 + (up > 0 ? .4 * up : eats(i * 2.0)),
-          left: i == 0 ? .5 : 1,
-          right: i == 0 ? 1 : .5,
-          wrap: .3,
+          reach: .6 + .3 * math.max(up, eats(i * 2.0)),
+          // The hands that are not next to each other.
+          left: i == 0 ? 1 - .7 * up : 1,
+          right: i == 0 ? 1 : 1 - .7 * up,
+          wrap: .45,
           talk: who == (i == 0 ? 'a' : 'b'),
-          turn: (i == 0 ? .28 : -.28),
-          nod: up > 0 ? 0 : .12 * _ease(.3, .9, math.sin(t * 1.1 + i * 2.0)),
+          turn:
+              (i == 0 ? .85 : -.85) * looks(i * 1.6, who == 'a' || who == 'b'),
+          roll: (i == 0 ? -.08 : .08) * looks(i * 1.6, false),
+          nod: up > 0 ? 0 : .16 * eats(i * 2.0),
           seed: i * 2.0,
         ),
+      ..._guests(t),
     ],
     bodies: [
-      _prop(const On('chabudai', 0, 0)),
-      _prop(const On('zabuton', -1.75, .1)),
-      _prop(const On('zabuton', 1.75, .1)),
-      _prop(const On('noodles', -.62, .1, y: .88)),
-      _prop(const On('noodles', .62, .1, y: .88)),
-      _prop(const On('sushiset', 0, -.36, y: .88, k: .8)),
-      _prop(On('teacup', -.3 + .22 * up, .42, y: .88 + .7 * up)),
-      _prop(On('teacup', .3 - .22 * up, .42, y: .88 + .7 * up)),
+      _prop(On('teacup', -.26 + .14 * up, -.12, y: .88 + .5 * up)),
+      _prop(On('teacup', .26 - .14 * up, -.12, y: .88 + .5 * up)),
+      _prop(const On('sushiset', 3.42, -1.55, y: 1.5, k: .5, r: -.55)),
+      for (final (x, s) in const [(-.92, 0.0), (.92, 1.7)])
+        _steam(x, 1.16, -.34, t + s),
     ],
-    air: [if (!cheers || k > .7) ..._hearts(t, 0, -.2, wide: .8, side: 0)],
+    air: [if (!cheers || k > .7) ..._hearts(t, 0, -.9, wide: .8, side: 0)],
   );
 };
+
+/// What rises from a hot bowl.
+Body _steam(double x, double y, double z, double t) {
+  final polys = <Poly>[];
+  for (var i = 0; i < 4; i++) {
+    final k = (t * .28 + i / 4) % 1;
+    final r = .07 * math.sin(k * _pi) + .005;
+    final at = V3(x + .08 * math.sin(k * 7 + i * 2), y + k * .75, z);
+    addBox(
+      polys,
+      V3(at.x - r, at.y - r * 1.5, at.z - r * .4),
+      V3(at.x + r, at.y + r * 1.5, at.z + r * .4),
+      const Color(0x66FFFFFF),
+      finish: Finish.flat,
+    );
+  }
+  return Body(polys);
+}
+
+/// In the cinema, side by side, seen from the screen or, with [back], from the
+/// row behind. {b} sits on his left, whichever way we look.
+_MoonPlay _atFilm({bool back = false, double Function(double k)? rest}) =>
+    (t, k, a, b, who) {
+      final f = back ? _pi : 0.0, s = back ? -1.0 : 1.0;
+      final r = rest?.call(k) ?? 0, talk = who == 'a' || who == 'b';
+      // A laugh at the same time, from everybody.
+      final fun = _ease(.75, .95, math.sin(t * .37 + 1));
+      return _cut(
+        actors: [
+          _sits(
+            a,
+            -.76 * s,
+            0,
+            f,
+            t,
+            // One hand goes to the popcorn, the other one stays near hers.
+            reach: .35 + .55 * _ease(.6, .95, math.sin(t * .8)) * (1 - r),
+            right:
+                .35 / (.35 + .55 * _ease(.6, .95, math.sin(t * .8)) * (1 - r)),
+            // He should be looking at the screen.
+            turn: talk
+                ? .85
+                : .8 * _ease(-.1, .4, math.sin(t * .5 - .6)) * (1 - .4 * r),
+            roll: -.18 * r,
+            nod: -.06,
+            talk: who == 'a',
+            mouth: .3 * fun,
+          ),
+          _sits(
+            b,
+            .76 * s,
+            0,
+            f,
+            t,
+            seed: 2,
+            reach: .35,
+            turn: talk ? -.8 : 0,
+            roll: .32 * r,
+            nod: -.1,
+            talk: who == 'b',
+            mouth: .4 * fun,
+          ),
+          for (final (i, (x, row, who)) in _filmgoers.indexed)
+            // From behind, nobody sits in our way.
+            if (!back || row < 2 && x.abs() > 2)
+              _sits(
+                _passer(who),
+                x,
+                -row * 1.9 * s,
+                f,
+                t,
+                // They rise toward the back, wherever that is.
+                y: .74 + (back ? 0 : row * .55),
+                seed: i * 1.7,
+                reach: .3 + .3 * _ease(.6, .9, math.sin(t * .7 + i * 2)),
+                tuck: .5,
+                nod: -.08,
+                mouth: .4 * fun,
+                roll: .06 * math.sin(t * .4 + i),
+              ),
+        ],
+        bodies: [
+          _prop(On('cornbucket', -.5 * s, .56 * s, y: .92)),
+          if (back) ...[
+            _moonFace(-2.6, 4.5, -10.1, .5, 1, t),
+            _star(2.4, 4.3 + .2 * math.sin(t), -10.1, 1, t),
+            _heartIn(0, 4.1, -10.1, 1.1, t),
+          ],
+        ],
+        air: r > .8 && !back ? _hearts(t, 0, -.2, wide: .6) : const [],
+      );
+    };
+
+/// Everybody else in the cinema: which seat, which row behind, who.
+const _filmgoers = [
+  (-3.8, 0.0, 1),
+  (3.8, 0.0, 4),
+  (-2.28, 1.0, 5),
+  (-3.8, 1.0, 8),
+  (2.28, 1.0, 2),
+  (.76, 2.0, 7),
+  (3.8, 2.0, 0),
+  (-5.32, 2.0, 3),
+];
+
+/// Wide enough for shoulders side by side.
+const _filmSeats = [-5.32, -3.8, -2.28, -.76, .76, 2.28, 3.8, 5.32];
+
+final _filmRows = [
+  const On('velvetwall', 0, -6.2),
+  const On('cinefloor', 0, 0),
+  for (final row in [0, 1, 2])
+    for (final x in _filmSeats) On('cineseat', x, -row * 1.9, y: row * .55),
+];
+
+/// The same seats from behind, and the screen.
+final _filmScreen = [
+  const On('cinescreen', 0, -10.6, k: .72),
+  for (final row in [0, -1])
+    for (final x in _filmSeats) On('cineseat', x, row * 1.9, r: _pi),
+];
 
 /// On a park bench, close together; [rest] puts b's head on a's shoulder.
 _MoonPlay _onBench({
@@ -697,9 +836,9 @@ _MoonPlay _onBench({
     actors: [
       _sits(
         wearA?.call(a) ?? a,
-        -.5,
+        -.76,
         -.05,
-        .06,
+        0,
         t,
         talk: who == 'a',
         nod: .16 * tired * (1 - r),
@@ -708,9 +847,9 @@ _MoonPlay _onBench({
       ),
       _sits(
         wearB?.call(b) ?? b,
-        .5,
+        .76,
         -.05,
-        -.06,
+        0,
         t,
         seed: 2,
         talk: who == 'b',
@@ -725,30 +864,81 @@ _MoonPlay _onBench({
   );
 };
 
+/// Along to the bench, she on his left all the way, and down on it.
+List<Actor> _takeSeats(AvatarConfig a, AvatarConfig b, double t, String who) {
+  final down = _ease(0, 1.1, t - _seated);
+  return [
+    for (final (i, c) in [a, b].indexed)
+      () {
+        final x = i == 0 ? -.76 : .76, me = who == (i == 0 ? 'a' : 'b');
+        final up = _walks(
+          c,
+          Offset(i == 0 ? -7.6 : -6.6, i == 0 ? 2.1 : .5),
+          Offset(x, .75),
+          .3,
+          i == 0 ? 9.6 : 9.2,
+          t,
+          then: 0,
+          talk: me,
+        );
+        // She is the one who points.
+        final points = i == 1 ? _pulse(_seated - 5, _seated - 1, t) : 0.0;
+        final sat = _sits(c, x, -.05, 0, t, seed: i * 2.0, talk: me);
+        double mix(double p, double q) => p + (q - p) * down;
+        return up.copyWith(
+          pos: V3(
+            x == up.pos.x ? x : up.pos.x,
+            mix(up.pos.y, sat.pos.y),
+            mix(up.pos.z, sat.pos.z),
+          ),
+          sit: down,
+          knee: down,
+          reach: mix(math.max(up.reach, 1.3 * points), sat.reach),
+          leftArm: 1,
+          rightArm: 1 - points,
+          wrap: .4 * down,
+          tuckLeft: .6 * _ease(7.4, 9.4, t) * (1 - down),
+          tuckRight: .6 * _ease(7.4, 9.4, t) * (1 - down) * (1 - points),
+          bend: .3 * math.sin(down * _pi),
+          turn: (i == 0 ? .7 : -.7) * _pulse(_seated - 2.4, _seated + 4, t),
+          nod: -.2 * points,
+        );
+      }(),
+  ];
+}
+
+/// When they sit down, in the scene at the fair.
+double get _seated => _dateFair.seconds - 5.2;
+
 /// One of the couple's own moves, held for as long as the scene lasts.
 _MoonPlay _holds(
   Interaction move, {
   double y = 0,
   bool spin = false,
+  Offset pa = const Offset(-1.6, 0),
+  Offset pb = const Offset(1.6, 0),
+  // Already together, from the scene before.
+  bool near = false,
   AvatarConfig Function(AvatarConfig)? wearA,
   AvatarConfig Function(AvatarConfig)? wearB,
   List<Body> Function(double t, double k)? props,
+  List<Actor> Function(double t)? extra,
 }) => (t, k, a, b, who) {
   final a1 = wearA?.call(a) ?? a, b1 = wearB?.call(b) ?? b;
   final long = move.seconds - 3.0;
   final (actors, air) = move == Interaction.hug
-      ? _hug(t, a1, b1, const Offset(-1.6, 0), const Offset(1.6, 0), spin: spin)
+      ? _hug(t, a1, b1, pa, pb, spin: spin)
       : _together(
           move,
-          t < 1.5 ? t : 1.5 + (t - 1.5) % long,
+          t < 1.5 && !near ? t : 1.5 + (t - 1.5) % long,
           a1,
           b1,
-          const Offset(-1.6, 0),
-          const Offset(1.6, 0),
+          pa,
+          pb,
           y: y,
         );
   return _cut(
-    actors: actors,
+    actors: [...actors, ...?extra?.call(t)],
     bodies: props?.call(t, k) ?? const [],
     air: [...air, if (move != Interaction.hug) ..._hearts(t, 0, 0, wide: 1.3)],
   );
@@ -760,45 +950,115 @@ _MoonPlay _alone(
   bool other = false,
   List<Body> Function(double t, double k)? props,
   List<Particle> Function(double t, double k)? air,
+  List<Body> Function(double t, double k)? out,
 }) =>
     (t, k, a, b, who) => _cut(
       actors: [act(other ? b : a, t, k, who == (other ? 'b' : 'a'))],
       bodies: props?.call(t, k) ?? const [],
       air: air?.call(t, k) ?? const [],
+      out: out?.call(t, k) ?? const [],
     );
 
-/// Whoever goes by, before or behind the two; [still] slows them to a stop.
-List<Actor> _crowd(double t, {double still = 0, int n = 9, double clear = 0}) =>
-    [
-      for (var i = 0; i < n; i++)
-        () {
-          final way = i.isEven ? 1.0 : -1.0;
-          final speed = (.7 + (i % 3) * .22) * way;
-          final x = (i * 3.7 + t * speed * (1 - still)) % 20 - 10;
-          // Rows behind and in front, never through the middle.
-          final z = const [
-            -2.6,
-            -3.5,
-            -4.4,
-            -2.0,
-            -5.2,
-            -3.0,
-            -4.0,
-            3.4,
-            4.0,
-          ][i % 9];
-          final part = clear * (x < 0 ? -1 : 1) * math.max(0, 2.2 - x.abs());
-          final stride =
-              strideAt(t * speed.abs() * (1 - still) + i) * (1 - still * .7);
-          return Actor(
-            config: _passer(i),
-            pos: V3(x + part, 0, z),
-            facing: way * _pi / 2,
-            swing: stride,
-            jump: stride.abs() * .05,
-          );
-        }(),
-    ];
+/// Whoever goes by, in lanes behind the two and one before them; everybody in a
+/// lane goes the same way and just as fast, so nobody ever walks through
+/// anybody. [u] is how long they have been walking, and [still] slows the steps.
+/// [from] 7 leaves out who would walk between us and somebody seen from behind.
+List<Actor> _crowd(double u, {double still = 0, int from = 0, int n = 9}) => [
+  for (var i = from; i < n; i++)
+    () {
+      final (z, speed, first) =
+          const [
+            (-2.6, .92, 0.0),
+            (-4.8, -.7, 3.1),
+            (-7.0, 1.14, 5.2),
+            (3.9, -.86, 1.4),
+            (6.2, .78, 2.6),
+          ][i < 7
+              ? i % 3
+              : i < 9 || i > 11
+              ? 3
+              : 4];
+      final x =
+          (first +
+                  (i < 7
+                          ? i ~/ 3
+                          : i < 9
+                          ? i - 7
+                          : i == 12
+                          ? 2
+                          : i - 9) *
+                      7.4 +
+                  u * speed) %
+              22.2 -
+          11;
+      final stride = strideAt(u * speed.abs() + i) * (1 - still * .5);
+      return Actor(
+        config: _passer(i),
+        pos: V3(x, 0, z),
+        facing: speed.sign * _pi / 2,
+        swing: stride,
+        jump: stride.abs() * .05,
+      );
+    }(),
+];
+
+/// The same people when somebody comes through the middle of them: they stand
+/// on both sides, look, and make room.
+List<Actor> _parted(double u) => [
+  for (var i = 0; i < 7; i++)
+    () {
+      final side = i.isEven ? 1.0 : -1.0;
+      final (x, z) = const [
+        (2.7, -2.6),
+        (3.1, -3.4),
+        (3.5, -5.2),
+        (2.6, -6.2),
+        (5.4, -3.6),
+        (5.2, -5.0),
+        (2.9, -7.8),
+      ][i];
+      final base = _stands(
+        _passer(i),
+        side * (x + .06 * u),
+        z,
+        -side * 1.1,
+        u * .5,
+        seed: i * 1.7,
+      );
+      final stride = strideAt(.06 * u + i);
+      return base.copyWith(
+        facing: side * _pi / 2,
+        turn: -side * .7,
+        swing: stride * .6,
+      );
+    }(),
+];
+
+/// The scenes in the square, one after the other, and how slowly the crowd
+/// goes in each. Its walk goes on from scene to scene.
+final List<(FilmShot, double)> _yearWalk = [
+  (_yearCard, 0),
+  (_yearEarly, 0),
+  (_yearFaces, 0),
+  (_yearToes, 0),
+  (_yearSaw, .6),
+  (_yearColor, .8),
+  (_yearHeart, .85),
+  (_yearBeauty, .85),
+  (_yearSteps, .8),
+  (_yearHi, .8),
+  (_yearNow, .85),
+  (_yearCut, .9),
+];
+
+/// How long the crowd has walked, [t] into the scene [i] of [_yearWalk].
+double _walked(int i, double t) {
+  var u = t * (1 - _yearWalk[i].$2);
+  for (final (shot, still) in _yearWalk.take(i)) {
+    u += shot.seconds * (1 - still);
+  }
+  return u;
+}
 
 // --- the sets ---------------------------------------------------------------------------------
 
@@ -813,7 +1073,11 @@ const _campus = [
   On('flowertub', -2.2, -6),
   On('flowertub', 2.2, -6),
 ];
-const _lockers = [On('hallwall', 0, -2.6)];
+const _lockers = [
+  On('hallwall', 0, -2.6),
+  On('hallwindow', 6.4, -2.38),
+  On('hallwindow', 9.6, -2.38),
+];
 const _classroom = [
   On('rosewall', 0, -3.4),
   On('blackboard', 0, -3.1),
@@ -862,7 +1126,25 @@ const _hiroRoom = [
   On('tokonoma', 0, -3.0),
   On('lantern', -2.6, -2.2),
   On('lantern', 2.6, -2.2),
-  On('bonsai', 5.8, -1.6),
+  On('bonsai', 5.2, -2.4),
+  // Their table, and what is on it.
+  On('lowtable', 0, 0),
+  On('zabuton', -1.0, -1.12),
+  On('zabuton', 1.0, -1.12),
+  On('noodles', -.92, -.34, y: .88),
+  On('noodles', .92, -.34, y: .88),
+  On('sushiset', 0, .34, y: .88, k: .8),
+  // The others'.
+  On('chabudai', -6.6, .2),
+  On('zabuton', -6.6, 1.6),
+  On('zabuton', -6.6, -1.2),
+  On('sushiset', -6.6, .2, y: .88, k: .8),
+  On('teacup', -6.0, .5, y: .88),
+  On('teacup', -7.2, -.1, y: .88),
+  On('chabudai', 6.6, .4),
+  On('zabuton', 6.6, -1.0),
+  On('noodles', 6.6, -.1, y: .88),
+  On('teacup', 7.2, .1, y: .88),
 ];
 const _parkLights = [
   On('stringlights', -2.7, -2.6),
@@ -932,20 +1214,19 @@ const _square = [
   On('cherry', 5, 10.4),
 ];
 
-/// Children at their desks, seen from behind.
-List<Actor> _pupils(double t) => [
-  for (var i = 0; i < 4; i++)
-    _stands(
-      _passer(i + 3).copyWith(shirt: i.isEven ? 12 : 6),
-      -2.4 + i * 1.6,
-      2.5,
-      _pi,
-      t,
-      y: -.5,
-      sit: .6,
-      seed: i * 1.0,
-      arms: i == 2 ? .8 * _ease(.2, .7, math.sin(t * .5)) : 0,
-    ),
+const _fairLights = [
+  On('candystall', -5.6, -5.0),
+  On('balloonstall', 6.0, -5.0),
+  On('stringlights', -2.7, -2.8),
+  On('stringlights', 2.7, -2.8),
+  On('parkbench', 0, -.1),
+];
+
+/// On the meadow behind the fair, looking up.
+const _skyMeadow = [
+  On('hillbench', 0, .1),
+  On('parkbench', -5.0, -.6, r: _pi - .1),
+  On('parkbench', 5.0, -.6, r: _pi + .1),
 ];
 
 // --- the letter ---------------------------------------------------------------------------------
@@ -1037,12 +1318,30 @@ final _schoolGate = _verse(
   from: const Shot(0, -2, .4, .14, 15, y: 2.4),
   to: const Shot(0, -1, 0, .1, 9.5, y: 1.8),
   act: (t, k, a, b, who) => _cut(
+    // In at the door, one after the other.
     actors: [
-      _walks(a, const Offset(-8, .6), const Offset(-1.6, -5.6), 1, 24, t),
-      _walks(b, const Offset(8, 1.4), const Offset(1.2, -5.2), 5, 36, t),
-      _walks(_passer(2), const Offset(3, 2), const Offset(.6, -6), 0, 16, t),
-      _walks(_passer(5), const Offset(-3, 3), const Offset(-.4, -6), 8, 26, t),
-    ].where((p) => p.pos.z > -5.5).toList(),
+      _roams(a, const [
+        (1, Offset(-8, .6)),
+        (17.4, Offset(-.7, -4.6)),
+        (23, Offset(-.5, -7)),
+      ], t),
+      _roams(b, const [
+        (4, Offset(8, 1.4)),
+        (24, Offset(.9, -4.4)),
+        (30, Offset(.5, -7)),
+      ], t),
+      _roams(_passer(2), const [
+        (0, Offset(3, 2)),
+        (9, Offset(.7, -4.6)),
+        (12.4, Offset(.5, -7)),
+      ], t),
+      _roams(_passer(5), const [
+        (2, Offset(-3, 3)),
+        (12, Offset(-.7, -4.6)),
+        (15.4, Offset(-.5, -7)),
+      ], t),
+      ..._atGate(t),
+    ].where((p) => p.pos.z > -6.95).toList(),
   ),
 );
 
@@ -1057,7 +1356,7 @@ final _schoolHall = _verse(
   set: _lockers,
   from: const Shot(-1.4, 0, .3, .12, 9),
   to: const Shot(1.4, 0, -.3, .12, 9),
-  act: _passBy(smile: false),
+  act: _passBy(smile: false, extra: _atLockers),
 );
 
 final _schoolCode = _verse(
@@ -1079,15 +1378,18 @@ final _schoolCode = _verse(
   from: const Shot(0, 0, -.7, .2, 8),
   to: const Shot(0, -.4, -.25, .14, 5.4, y: 1.5),
   act: _alone(
-    (c, t, k, talk) => _sits(
-      c,
-      0,
-      -1,
-      0,
+    (c, t, k, talk) => _atDesk(
+      _sits(
+        c,
+        0,
+        -1,
+        0,
+        t,
+        nod: .2 - .3 * _ease(.6, .72, k),
+        turn: -.5 * _ease(.66, .8, k),
+      ),
       t,
-      reach: .82 + .05 * math.sin(t * 9),
-      nod: .2 - .3 * _ease(.6, .72, k),
-      turn: -.5 * _ease(.66, .8, k),
+      busy: 1 - _ease(.6, .66, k),
     ),
   ),
 );
@@ -1101,21 +1403,25 @@ final _schoolTeach = _verse(
   ],
   sky: _pinkRoom,
   petals: .3,
-  set: _classroom,
+  set: _littleClass,
   from: const Shot(0, -1, .5, .16, 8.5),
   to: const Shot(.4, -1.4, .1, .1, 5.6, y: 1.7),
-  act: _alone(
-    other: true,
-    (c, t, k, talk) => _stands(
-      c,
-      -.4,
-      -1.9,
-      turnToward(_pi - .4, .1, _ease(.35, .45, k)),
-      t,
-      reach: k < .4 ? 1.1 + .1 * math.sin(t * 5) : .5 * _pulse(.5, .8, k),
-      left: 0,
-      mouth: k > .45 ? .25 * math.sin(t * 6).abs() : 0,
-    ),
+  act: (t, k, a, b, who) => _cut(
+    actors: [
+      _stands(
+        b,
+        -.4,
+        -1.9,
+        turnToward(_pi - .4, .1, _ease(.35, .45, k)),
+        t,
+        reach: k < .4 ? 1.1 + .1 * math.sin(t * 5) : .5 * _pulse(.5, .8, k),
+        left: 0,
+        mouth: k > .45 ? .25 * math.sin(t * 6).abs() : 0,
+        // From one face to the next.
+        turn: .5 * math.sin(t * .7) * _ease(.45, .55, k),
+      ),
+      ..._children(t),
+    ],
   ),
 );
 
@@ -1159,30 +1465,38 @@ final _luckDemo = _verse(
   chapter: 'Chapter Two',
   title: 'Good Luck',
   sky: _pinkRoom,
-  set: _classroom,
+  set: _littleClass,
   from: const Shot(0, 0, -.35, .2, 10.5),
   to: const Shot(0, -1, .1, .16, 8, y: 1.6),
-  act: (t, k, a, b, who) => _cut(
-    actors: [
+  act: (t, k, a, b, who) {
+    final (her, notes) = _inHands(
       _stands(
         b,
-        1.5 * math.sin(t * .22),
+        0,
         -1.8,
-        .2 * math.sin(t * .3),
+        .3 * math.sin(t * .5),
         t,
         seed: 2,
-        reach: .9,
-        wrap: .5,
         nod: .24,
         mouth: .3 * math.sin(t * 5).abs(),
       ),
-    ],
-    bodies: [
-      _prop(On('letter', 1.5 * math.sin(t * .22), -1.25, y: 1.2, r: _pi)),
-      for (final x in [-2.4, -.8, .8, 2.4])
-        _prop(On('schooldesk', x, 1.6, r: _pi)),
-    ],
-  ),
+      'letter',
+    );
+    // The teacher who watches has a list.
+    final (guide, list) = _inHands(
+      _stands(
+        _teacher(_passer(9)),
+        4.9,
+        -.5,
+        -1.1,
+        t,
+        seed: 5,
+        nod: .2 * _ease(0, .6, math.sin(t * .6)),
+      ),
+      'letter',
+    );
+    return _cut(actors: [her, ..._children(t), guide], bodies: [notes, list]);
+  },
 );
 
 final _luckTyping = _verse(
@@ -1250,12 +1564,36 @@ final _luckWaiting = _verse(
   from: const Shot(0, 0, .3, .24, 9.5),
   to: const Shot(-.4, 0, -.1, .2, 8),
   act: _alone((c, t, k, talk) {
-    // Up and down the room.
-    const p = Offset(-1.8, .4), q = Offset(1.6, .4);
-    final round = (t / 5) % 2;
-    return round < 1
-        ? _walks(c, p, q, 0, 4.4, round * 5)
-        : _walks(c, q, p, 0, 4.4, (round - 1) * 5);
+    // From the bed, and then up and down the room.
+    const p = Offset(-1.8, .5), q = Offset(1.6, .5);
+    if (t < 2.6) {
+      final up = _ease(1.2, 2.4, t);
+      return _sits(
+        c,
+        2.2,
+        -.9 + .65 * up,
+        0,
+        t,
+        y: .74 * (1 - up),
+        reach: .95 * (1 - _ease(.2, 1, t)),
+        nod: .2 * (1 - _ease(.6, 1.2, t)),
+      ).copyWith(sit: 1 - up, knee: 1 - up);
+    }
+    return _roams(
+      c,
+      const [
+        (2.7, Offset(2.2, -.15)),
+        (6.2, p),
+        (6.8, p),
+        (10.2, q),
+        (10.8, q),
+        (14.2, p),
+        (14.8, p),
+        (17.0, Offset(0, .2)),
+      ],
+      t,
+      then: .15,
+    );
   }),
 );
 
@@ -1295,7 +1633,7 @@ final _luckThere = _verse(
   ],
   sky: _pinkRoom,
   petals: .5,
-  set: _classroom,
+  set: _littleClass,
   from: const Shot(0, 0, 0, .2, 11, y: 1.6),
   to: const Shot(0, -.6, .25, .14, 8, y: 1.6),
   act: (t, k, a, b, who) => _cut(
@@ -1311,11 +1649,7 @@ final _luckThere = _verse(
         left: .6,
         mouth: .3 * math.sin(t * 6).abs(),
       ),
-      ..._pupils(t),
-    ],
-    bodies: [
-      for (final x in [-2.4, -.8, .8, 2.4])
-        _prop(On('schooldesk', x, 1.5, r: _pi)),
+      ..._children(t),
     ],
     air: k > .6 ? _hearts(t, .2, -1.4, wide: .5) : const [],
   ),
@@ -1342,20 +1676,35 @@ final _luckAwake = _verse(
       t,
       nod: -.1,
     ),
-    props: (t, k) => [_smallMoon(-3.9, 3.0, -3.05, .3, .3, t)],
+    out: (t, k) => [
+      _farMoon(
+        const Shot(-2.8, -1, .2, .08, 5.6, y: 1.8),
+        -3.8,
+        3.2,
+        .2,
+        .3,
+        t,
+      ),
+    ],
     air: (t, k) => k > .7 ? _hearts(t, -3, -1.4, wide: .5) : const [],
   ),
 );
 
-/// The moon as seen through a window: small, and flat against the glass.
-Body _smallMoon(
-  double x,
-  double y,
-  double z,
-  double k,
-  double smile,
-  double t,
-) => Body(_shrunk(_moonFace(0, 0, 0, 1, smile, t).polys, x, y, z, k * .72));
+/// The moon through a window: far away in the sky, where somebody who looks
+/// from [seen] through ([x], [y]) of the glass finds it. [k] is how big it
+/// looks there.
+Body _farMoon(Shot seen, double x, double y, double k, double smile, double t) {
+  final eye = RoomCamera(
+    yaw: seen.yaw,
+    pitch: seen.pitch,
+    dist: seen.dist,
+    target: V3(seen.x, seen.y, seen.z),
+  ).eye;
+  final way = V3(x, y, -3.2) - eye;
+  const far = 9.0;
+  final at = eye + way * far;
+  return _moonFace(at.x, at.y, at.z, k * far, smile, t);
+}
 
 // --- three: just a smile ------------------------------------------------------------------------------
 
@@ -1375,8 +1724,8 @@ final _smileEverywhere = _verse(
   act: (t, k, a, b, who) => _cut(
     actors: [
       _stands(a, -2.8, .8, 1.7, t, turn: .6 * _ease(.3, .9, k)),
-      _walks(b, const Offset(9, -1.6), const Offset(-1.2, -4.6), 6, 32, t),
-      _walks(_passer(4), const Offset(-8, -3), const Offset(8, -3), 2, 24, t),
+      _walks(b, const Offset(9, -.9), const Offset(-1.2, -2.8), 6, 32, t),
+      _walks(_passer(4), const Offset(-9, -5), const Offset(9, -5), 2, 24, t),
     ],
   ),
 );
@@ -1391,9 +1740,10 @@ final _smileHall = _verse(
   sky: _pinkRoom,
   petals: .4,
   set: _lockers,
-  from: const Shot(-.6, 0, -.28, .1, 7.4, y: 1.5),
-  to: const Shot(.4, 0, .22, .1, 6.4, y: 1.6),
-  act: _passBy(),
+  // Over his shoulder at her smile, and round to his.
+  from: const Shot(-.2, 0, -1.1, .1, 6.8, y: 1.7),
+  to: const Shot(.2, 0, 1.1, .1, 6.8, y: 1.7),
+  act: _passBy(extra: _atLockers),
 );
 
 final _smileHeart = _verse(
@@ -1406,14 +1756,15 @@ final _smileHeart = _verse(
   sky: _pinkRoom,
   nerves: .5,
   set: _lockers,
-  from: const Shot(0, 0, .3, .12, 6.4, y: 1.5),
-  to: const Shot(0, 0, 0, .06, 3.6, y: 1.9),
+  // Where the hall has carried him.
+  from: const Shot(5.6, .9, .3, .12, 6.4, y: 1.5),
+  to: const Shot(5.6, .9, 0, .06, 3.6, y: 1.9),
   act: _alone(
     (c, t, k, talk) => _stands(
       c,
-      0,
-      0,
-      .1,
+      5.6,
+      .98,
+      turnToward(_pi / 2, .1, _ease(.4, 1.6, t)),
       t,
       reach: .8,
       left: 0,
@@ -1422,8 +1773,8 @@ final _smileHeart = _verse(
       jump: .05 * math.pow(math.sin(t * 4.4).abs(), 5),
       blink: k > .7 && k < .9 ? 1 : 0,
     ),
-    props: (t, k) => [_heartIn(.75, 2.9, .2, .5, t)],
-    air: (t, k) => _hearts(t * 1.6, 0, .3),
+    props: (t, k) => [_heartIn(6.35, 2.9, 1.1, .5, t)],
+    air: (t, k) => _hearts(t * 1.6, 5.6, 1.2),
   ),
 );
 
@@ -1436,8 +1787,8 @@ final _smileHouse = _verse(
   ],
   petals: 1,
   set: _blossoms,
-  from: const Shot(0, 0, .3, .12, 8, y: 1.6),
-  to: const Shot(0, 0, -.2, .1, 6.4, y: 1.6),
+  from: const Shot(0, 0, -1.05, .12, 7, y: 1.7),
+  to: const Shot(0, 0, 1.05, .1, 6.8, y: 1.7),
   act: _passBy(wide: 4.6),
 );
 
@@ -1449,28 +1800,28 @@ final _smileClass = _verse(
     'And then every clock was cruel, and ran.',
   ],
   sky: _pinkRoom,
-  set: [
-    ..._classroom,
-    const On('schooldesk', 0, 1.1),
-    const On('schooldesk', -2.4, 1.1),
-    const On('schooldesk', 2.4, 1.1),
-    const On('chair', 0, .1),
-  ],
+  set: _lesson,
   from: const Shot(0, .4, -.5, .2, 7.6),
   to: const Shot(0, .3, -.1, .14, 5, y: 1.5),
-  act: _alone(
-    (c, t, k, talk) => _sits(
-      c,
-      0,
-      .1,
-      0,
-      t,
-      reach: .7,
-      roll: .16 * math.sin(t * .5),
-      nod: -.12,
-      turn: .4 * math.sin(t * .4),
-    ),
-    air: (t, k) => _hearts(t, 0, .2, wide: .7),
+  act: (t, k, a, b, who) => _cut(
+    actors: [
+      _atDesk(
+        _sits(
+          a,
+          0,
+          .1,
+          0,
+          t,
+          roll: .16 * math.sin(t * .5),
+          nod: -.12,
+          turn: .4 * math.sin(t * .4),
+        ),
+        t,
+        busy: 0,
+      ),
+      ..._classmates(t),
+    ],
+    air: _hearts(t, 0, .2, wide: .7),
   ),
 );
 
@@ -1610,7 +1961,17 @@ final _chatDots = _verse(
     final (you, phone) = _texts(b, -2.2, -.9, 0, t, y: .74, seed: 2);
     return _cut(
       actors: [you],
-      bodies: [phone, _smallMoon(3.6, 2.9, -3.05, .3, .4, t)],
+      bodies: [phone],
+      out: [
+        _farMoon(
+          const Shot(-2, -.4, -.3, .15, 6.2, y: 1.5),
+          3.4,
+          3.2,
+          .2,
+          .4,
+          t,
+        ),
+      ],
     );
   },
 );
@@ -1740,14 +2101,31 @@ final _likeOpen = _verse(
   set: _blossoms,
   from: const Shot(-.4, .2, -.6, .08, 4.8, y: 1.9),
   to: const Shot(.4, .2, -.25, .08, 4.4, y: 1.9),
-  act: _both(
-    const Offset(-1.0, .2),
-    const Offset(1.0, .2),
-    nodB: (k) => .12 * _ease(.6, .7, k),
-    props: (t, k) => [
-      if (k > .3) _heartIn(-.1, 1.7, .5, .42 * _ease(.3, .42, k), t),
-    ],
-  ),
+  act: (t, k, a, b, who) {
+    // He holds it out to her in both hands.
+    final (me, heart) = _heartOf(
+      _stands(a, -1, .2, _pi / 2 - .3, t, talk: who == 'a'),
+      .46 * _ease(.3, .42, k),
+      t,
+      take: _ease(.24, .32, k),
+    );
+    return _cut(
+      actors: [
+        me,
+        _stands(
+          b,
+          1,
+          .2,
+          -_pi / 2,
+          t,
+          seed: 2,
+          talk: who == 'b',
+          nod: .12 * _ease(.6, .7, k),
+        ),
+      ],
+      bodies: [if (k > .3) heart],
+    );
+  },
 );
 
 final _likeOne = _verse(
@@ -1782,6 +2160,7 @@ final _likeGo = _verse(
   petals: 1,
   from: const Shot(0, 0, .3, .12, 9, y: 1.7),
   to: const Shot(0, 0, 0, .1, 6.4, y: 1.7),
+  road: _Road.toUs(),
   act: _stroll(hearts: true),
 );
 
@@ -1799,7 +2178,8 @@ final _dateHours = _verse(
   petals: 1,
   from: const Shot(0, 0, -.35, .12, 8.4, y: 1.7),
   to: const Shot(0, 0, .15, .1, 6.2, y: 1.7),
-  act: _stroll(hearts: true, pace: 1.7),
+  road: _Road.toUs(pace: 1.7),
+  act: _stroll(hearts: true),
 );
 
 final _dateLaugh = _verse(
@@ -1819,7 +2199,7 @@ final _dateLaugh = _verse(
       for (final (i, c) in [a, b].indexed)
         _stands(
           c,
-          i == 0 ? -.85 : .85,
+          i == 0 ? -1.05 : 1.05,
           .2,
           i == 0 ? 1.1 : -1.1,
           t,
@@ -1863,10 +2243,10 @@ final _dateDoor = _verse(
       ),
       _walks(
         b,
-        const Offset(-6, 1.6),
-        const Offset(.6, .1),
+        const Offset(-4.6, 1.0),
+        const Offset(.7, .1),
         .4,
-        11.4,
+        10,
         t,
         then: -1.2,
         talk: who == 'b',
@@ -1878,14 +2258,14 @@ final _dateDoor = _verse(
 final _dateSoup = _verse(
   [
     'Warm soup. Warm lights. Warm you.',
-    'The steam went up between us like a soft curtain,',
-    'and behind it, you were smiling.',
+    'The steam went up before us like a soft curtain,',
+    'and there beside me, you were smiling.',
     'I forgot to eat. The noodles did not forgive me.',
   ],
   sky: _pinkRoom,
   set: _hiroRoom,
-  from: const Shot(0, 0, .4, .3, 9, y: 1.2),
-  to: const Shot(0, 0, 0, .22, 6.4, y: 1.2),
+  from: const Shot(0, 0, .4, .26, 9, y: 1.2),
+  to: const Shot(0, -.4, 0, .18, 5.6, y: 1.2),
   act: _dine(),
 );
 
@@ -1900,8 +2280,8 @@ final _dateView = _verse(
   sky: _pinkRoom,
   pink: 1,
   set: _hiroRoom,
-  from: const Shot(.3, 0, -.3, .16, 5.6, y: 1.3),
-  to: const Shot(.7, 0, -.1, .14, 4.4, y: 1.4),
+  from: const Shot(0, -.6, -.35, .16, 5.4, y: 1.3),
+  to: const Shot(.2, -.9, -.1, .12, 4.2, y: 1.4),
   act: _dine(),
 );
 
@@ -1909,7 +2289,7 @@ final _dateHome = _verse(
   [
     'Some people travel far to find a place that feels like home.',
     'Mine had a small table, two cups of tea,',
-    'and you, on the other side of it.',
+    'and you, right beside me, on my left.',
     'I would order that evening again, and again, and again.',
   ],
   sky: _lateRoom,
@@ -1918,6 +2298,40 @@ final _dateHome = _verse(
   from: const Shot(0, 0, .1, .2, 5.6, y: 1.2),
   to: const Shot(0, 0, -.4, .3, 8.6, y: 1.2),
   act: _dine(cheers: true),
+);
+
+final _dateCinema = _verse(
+  [
+    'And we loved the cinema, you and I.',
+    'Two tickets, one popcorn, and the lights going down.',
+    'You always sit on my left.',
+    'I think it is because my heart is on that side.',
+  ],
+  sky: _filmDark,
+  pink: .5,
+  gloom: .35,
+  set: _filmRows,
+  flash: _screenLight,
+  from: const Shot(0, -1, -.3, .14, 8.6, y: 1.8),
+  to: const Shot(0, 0, .08, .08, 4.8, y: 1.6),
+  act: _atFilm(rest: (k) => _ease(.8, .92, k)),
+);
+
+final _dateFilm = _verse(
+  [
+    'I could not tell you how the movies ended.',
+    'b: You are not even watching!',
+    'a: I am. I am watching you.',
+    'Of all the stories in that room, ours was the one I followed.',
+  ],
+  sky: _filmDark,
+  pink: .5,
+  gloom: .3,
+  set: _filmScreen,
+  flash: _screenLight,
+  from: const Shot(0, -3, .2, .1, 9.4, y: 2.6),
+  to: const Shot(0, -1, -.1, .1, 6.2, y: 2.0),
+  act: _atFilm(back: true, rest: (k) => _ease(.8, .92, k)),
 );
 
 final _dateSong = _verse(
@@ -1966,6 +2380,152 @@ final _dateFive = _verse(
   act: _onBench(rest: (k) => _ease(.7, .85, k)),
 );
 
+final FilmShot _dateFair = _verse(
+  [
+    'And some nights, there was the fair.',
+    'The music, the lights, the sweet smell of sugar,',
+    'and people everywhere, all of them looking up.',
+    'b: Look! It is about to start!',
+    'a: Come here. On my left, where you belong.',
+  ],
+  sky: _pinkNight,
+  stars: .8,
+  set: _fairLights,
+  from: const Shot(-1.4, -1, -.3, .1, 12, y: 2.6),
+  to: const Shot(0, 0, .1, .08, 6.4, y: 1.7),
+  act: (t, k, a, b, who) => _cut(
+    actors: [..._takeSeats(a, b, t, who), ..._crowd(t + 4, n: 6)],
+    bodies: [_farWheel(7.6, 9.4, -15, 7.4, t)],
+  ),
+);
+
+final FilmShot _dateSky = _verse(
+  [
+    'And then the whole sky opened,',
+    'in pink, and gold, and blue.',
+    'Everybody looked up. Everybody said: oh.',
+    'And you took my hand, and held on.',
+  ],
+  sky: _pinkNight,
+  stars: .5,
+  pink: .5,
+  rest: 3.4,
+  set: _skyMeadow,
+  flash: _displayLight,
+  from: const Shot(0, -2, .12, .06, 9.4, y: 3.2),
+  to: const Shot(0, -2, -.06, -.03, 7.4, y: 3.7),
+  act: (t, k, a, b, who) => _cut(
+    actors: [
+      _sits(a, .76, .1, _pi, t, nod: -.3, reach: .35, roll: -.1 * k),
+      _sits(
+        b,
+        -.76,
+        .1,
+        _pi,
+        t,
+        seed: 2,
+        nod: -.34,
+        reach: .35,
+        roll: .24 * _ease(.55, .7, k),
+      ),
+      for (final (i, (x, z, who)) in const [
+        (-5.76, -.6, 1),
+        (-4.24, -.6, 4),
+        (4.24, -.6, 5),
+        (5.76, -.6, 8),
+      ].indexed)
+        _sits(
+          _passer(who),
+          x,
+          z,
+          _pi + (x < 0 ? -.1 : .1),
+          t,
+          seed: i * 1.7,
+          nod: -.3,
+          mouth: .5 * _ease(.5, .9, math.sin(t * .9 + i)),
+        ),
+      for (final (i, (x, z)) in const [
+        (-3.3, -3.2),
+        (3.0, -3.4),
+        (4.4, -3.8),
+      ].indexed)
+        _stands(
+          i == 1 ? _kid(4) : _passer(i + 2),
+          x,
+          z,
+          _pi,
+          t,
+          seed: i * 2.0,
+          nod: -.34,
+          arms: i == 1 ? .8 * _ease(.2, .7, math.sin(t * 1.2)) : 0,
+          jump: i == 1 ? .1 * math.sin(t * 5).abs() : 0,
+        ).copyWith(size: i == 1 ? _childSize : 1),
+    ],
+    bodies: _display(t, last: _dateSky.seconds - 4.2),
+  ),
+);
+
+final _dateEyes = _verse(
+  [
+    'I looked to my left.',
+    'And there it was, every single light,',
+    'falling softly into your eyes.',
+    'They all watched the sky that night. I watched you.',
+  ],
+  sky: _pinkNight,
+  stars: .8,
+  petals: .3,
+  set: _fairLights,
+  flash: _displayLight,
+  from: const Shot(.1, 0, .3, .06, 5.6, y: 1.6),
+  to: const Shot(.2, 0, -.12, .05, 3.9, y: 1.75),
+  act: (t, k, a, b, who) => _cut(
+    actors: [
+      _sits(
+        a,
+        -.76,
+        -.05,
+        0,
+        t,
+        nod: -.24 * (1 - _ease(.08, .16, k)),
+        turn: .85 * _ease(.08, .16, k),
+        roll: -.16 * _ease(.72, .82, k),
+      ),
+      _sits(
+        b,
+        .76,
+        -.05,
+        0,
+        t,
+        seed: 2,
+        // Up at the sky, then into his eyes, then her head on his shoulder.
+        nod: -.3 * (1 - _ease(.5, .58, k)),
+        turn: -.85 * _pulse(.5, .8, k),
+        roll: .3 * _ease(.74, .84, k),
+        mouth: .3 * _pulse(.1, .3, k),
+      ),
+      for (final (i, (x, z)) in const [
+        (-4.6, -2.0),
+        (-3.2, -2.3),
+        (3.4, -2.2),
+        (4.8, -1.9),
+      ].indexed)
+        _stands(
+          _passer(i * 3 + 1),
+          x,
+          z,
+          0,
+          t,
+          seed: i * 1.9,
+          nod: -.3,
+          mouth: .4 * _ease(.5, .9, math.sin(t * .9 + i)),
+        ),
+    ],
+    bodies: [_farWheel(7.6, 9.4, -15, 7.4, t + 60)],
+    air: k > .5 ? _hearts(t, 0, 0, wide: .7) : const [],
+  ),
+);
+
 final _dateHands = _verse(
   [
     'I used to think that happiness was a big thing.',
@@ -1977,7 +2537,8 @@ final _dateHands = _verse(
   petals: .4,
   from: const Shot(0, 0, .25, .1, 7.4, y: 1.7),
   to: const Shot(0, 0, -.1, .08, 5.4, y: 1.8),
-  act: _stroll(beside: const ['lamppost', 'cherry'], every: 8, pace: 1.2),
+  road: _Road.toUs(pace: 1.2, beside: const ['lamppost', 'cherry'], every: 8),
+  act: _stroll(),
 );
 
 final _dateFell = _verse(
@@ -2017,43 +2578,139 @@ final _capsDay = _verse(
     fb: -.15,
     wearA: _gowned,
     wearB: _gowned,
-    props: (t, k) => [_capOn(-.8, .2, .15), _capOn(.8, .2, -.15)],
+    extra: _others,
+    props: (t, k) => [
+      _capOn(-.8, .2, .15),
+      _capOn(.8, .2, -.15),
+      ..._othersCaps(t),
+    ],
   ),
 );
 
-/// Across the stage for the scroll.
+/// A thing on its way from [a] to [b].
+Body _between(Body a, Body b, double k) => Body([
+  for (final (i, p) in a.polys.indexed)
+    p.moved((_middle(b) - _middle(a)) * k)..of = b.polys[i].of,
+]);
+
+V3 _middle(Body o) {
+  var m = const V3(0, 0, 0);
+  for (final p in o.polys) {
+    m = m + V3(p.pts[0] + p.pts[6], p.pts[1] + p.pts[7], p.pts[2] + p.pts[8]);
+  }
+  return m * (.5 / o.polys.length);
+}
+
+/// Across the stage for the scroll, out of the dean's hand and to the heart,
+/// while the other one of the two looks on and claps.
 _MoonPlay _crosses({required bool other}) => (t, k, a, b, who) {
-  final c = _gowned(other ? b : a);
+  final c = _gowned(other ? b : a), rest = _gowned(other ? a : b);
   final p = _walks(
     c,
-    const Offset(-6, -1),
-    const Offset(0, -.8),
+    const Offset(-6, -.9),
+    const Offset(-.3, -.9),
     1,
     9,
     t,
-    then: 0,
+    then: _pi / 2,
   );
-  final got = _ease(10, 11, t);
+  // Both hands out for it, then it comes to the chest and stays there.
+  final asks = _ease(9.2, 10.2, t), got = _ease(10.4, 11, t);
+  final mine = _ease(11.2, 12.2, t);
+  final front = _ease(12, 12.8, t), glad = _ease(13, 13.8, t);
+  final face = turnToward(p.facing, 0, front);
+  final (own, scroll) = _inHands(
+    t < 9.2
+        ? p.copyWith(pos: V3(p.pos.x, .5 + p.pos.y, p.pos.z))
+        : _stands(
+            c,
+            p.pos.x,
+            p.pos.z,
+            face,
+            t,
+            y: .5,
+            mouth: .35 * glad,
+            roll: .08 * math.sin(t * 1.4) * glad,
+            turn: .5 * math.sin(t * .8) * glad,
+          ),
+    'scroll',
+    take: asks,
+    up: -.05 * (1 - mine) + .06 * glad,
+    out: .06 * (1 - mine),
+  );
+  final (dean, given) = _inHands(
+    _stands(
+      _dean,
+      1.45,
+      -.9,
+      turnToward(-_pi / 2, -.7, _ease(12, 13, t)),
+      t,
+      y: .5,
+      seed: 3,
+      // Afterwards he claps too.
+      reach: .8 * _ease(12, 12.6, t),
+      wrap: (.6 + .3 * math.sin(t * 9).abs()) * _ease(12, 12.6, t),
+      nod: .16 * _pulse(9.6, 11.6, t),
+    ),
+    'scroll',
+    take: _ease(8.4, 9.2, t) * (1 - _ease(11, 11.6, t)),
+    out: .06,
+    up: -.05,
+  );
+  final waits = _inHands(
+    _stands(
+      rest,
+      4.3,
+      -.9,
+      -1.0,
+      t,
+      y: .5,
+      seed: 2,
+      roll: .12 * _ease(.5, .7, k),
+      turn: -.4,
+      mouth: .2 * _ease(.5, .7, k),
+    ),
+    'scroll',
+  );
   return _cut(
     actors: [
-      _stands(
-        p.config,
-        p.pos.x,
-        p.pos.z,
-        p.facing,
-        t,
-        y: .5,
-        arms: .75 * _ease(13, 14, t),
-        reach: .7 * got * (1 - _ease(13, 14, t)),
-        mouth: .4 * _ease(13, 14, t),
-      ).withSwing(p.swing),
+      own,
+      dean,
+      if (other)
+        // In the first row, on his feet as soon as she has it.
+        _stands(
+          rest,
+          -2.2,
+          3.4,
+          _pi,
+          t,
+          y: .74 * (1 - _ease(12.4, 13.2, t)),
+          sit: 1 - _ease(12.4, 13.2, t),
+          knee: 1 - _ease(12.4, 13.2, t),
+          reach: .35 + .55 * _ease(12.6, 13.4, t),
+          wrap: .4 + _ease(12.6, 13.4, t) * (.2 + .3 * math.sin(t * 9).abs()),
+          jump: .1 * math.sin(t * 5).abs() * _ease(13.4, 14, t),
+        )
+      else
+        // Up there already, with hers, and with eyes for him only.
+        waits.$1,
+      ..._audience(t, 12.4, first: !other),
     ],
     bodies: [
-      _capOn(p.pos.x, p.pos.z, p.facing, y: .5),
-      if (t > 9.6)
-        _prop(On('scroll', 0, .2 - .1 * got, y: 1.7 + 1.5 * _ease(13, 14, t))),
+      _capOn(p.pos.x, p.pos.z, face, y: .5),
+      _capOn(1.45, -.9, turnToward(-_pi / 2, -.7, _ease(12, 13, t)), y: .5),
+      if (other)
+        _capOn(-2.2, 3.4, _pi, y: -.04 * (1 - _ease(12.4, 13.2, t)))
+      else ...[
+        _capOn(4.3, -.9, -1.0, y: .5),
+        waits.$2,
+      ],
+      ..._audienceCaps(first: !other),
+      // Out of his hands into the other two.
+      if (t > 9.2 && got < 1) _between(given, scroll, got),
+      if (got >= 1) scroll,
     ],
-    air: t > 13 ? _sparkle(t, 0, -.4) : const [],
+    air: t > 13.4 ? _sparkle(t, -.3, -1.4) : const [],
   );
 };
 
@@ -2066,9 +2723,9 @@ final _capsTeacher = _verse(
   ],
   sky: _pinkRoom,
   petals: .6,
-  set: _hallOfCaps,
-  from: const Shot(-1, 0, .35, .06, 11, y: 2.6),
-  to: const Shot(0, 0, 0, .04, 7, y: 2.4),
+  set: _capsSeats,
+  from: const Shot(-1, 0, .3, .16, 11, y: 2.4),
+  to: const Shot(.5, -.5, 0, .08, 4.3, y: 2.3),
   act: _crosses(other: true),
 );
 
@@ -2081,9 +2738,10 @@ final _capsCoder = _verse(
   ],
   sky: _pinkRoom,
   petals: .6,
-  set: _hallOfCaps,
-  from: const Shot(-1, 0, -.35, .06, 11, y: 2.6),
-  to: const Shot(0, 0, 0, .04, 7, y: 2.4),
+  set: _capsSeats,
+  later: true,
+  from: const Shot(-.6, 0, -.3, .16, 11, y: 2.4),
+  to: const Shot(1.5, -.6, -.12, .08, 4.0, y: 2.3),
   act: _crosses(other: false),
 );
 
@@ -2098,7 +2756,14 @@ final _capsHug = _verse(
   set: _campus,
   from: const Shot(0, 0, .3, .12, 7.6, y: 1.7),
   to: const Shot(0, 0, -.1, .1, 5.6, y: 1.7),
-  act: _holds(Interaction.hug, spin: true, wearA: _gowned, wearB: _gowned),
+  act: _holds(
+    Interaction.hug,
+    spin: true,
+    wearA: _gowned,
+    wearB: _gowned,
+    extra: _others,
+    props: (t, k) => _othersCaps(t),
+  ),
 );
 
 final _capsPicture = _verse(
@@ -2115,8 +2780,9 @@ final _capsPicture = _verse(
   to: const Shot(0, 0, 0, .06, 4.6, y: 1.8),
   flash: _pictureFlash,
   act: (t, k, a, b, who) {
-    final near = .34 * _ease(.3, .4, k) + .2 * _ease(.62, .7, k);
-    final xa = -1.2 + near, xb = 1.2 - near;
+    // Out of each other's arms, and side by side for the picture.
+    final near = .1 * _ease(.3, .4, k) + .1 * _ease(.62, .7, k);
+    final xa = -.92 + near, xb = .92 - near;
     return _cut(
       actors: [
         _stands(
@@ -2141,8 +2807,9 @@ final _capsPicture = _verse(
           roll: .14 * _ease(.62, .7, k),
           turn: -.8 * _ease(.8, .88, k),
         ),
+        ..._others(t),
       ],
-      bodies: [_capOn(xa, .4, .1), _capOn(xb, .4, -.1)],
+      bodies: [_capOn(xa, .4, .1), _capOn(xb, .4, -.1), ..._othersCaps(t)],
       air: k > .85 ? _hearts(t, 0, .4) : const [],
     );
   },
@@ -2184,11 +2851,17 @@ final _capsPaper = _verse(
   set: _myRoom,
   from: const Shot(1.6, -.4, -.4, .16, 6.4, y: 1.5),
   to: const Shot(2, -.6, 0, .1, 4.4, y: 1.5),
-  act: _alone(
-    (c, t, k, talk) => _sits(c, 2.2, -.9, 0, t, reach: .9, nod: .22),
-    props: (t, k) => [_prop(const On('letter', 2.2, -.2, y: 1.16, r: _pi))],
-    air: (t, k) => k > .6 ? _hearts(t, 2.2, -.4, wide: .5) : const [],
-  ),
+  act: (t, k, a, b, who) {
+    final (me, picture) = _inHands(
+      _sits(a, 2.2, -.9, 0, t, nod: .22),
+      'letter',
+    );
+    return _cut(
+      actors: [me],
+      bodies: [picture],
+      air: k > .6 ? _hearts(t, 2.2, -.4, wide: .5) : const [],
+    );
+  },
 );
 
 final _capsSky = _verse(
@@ -2213,7 +2886,7 @@ final _capsSky = _verse(
         for (final (i, c) in [a, b].indexed)
           _stands(
             _gowned(c),
-            i == 0 ? -.8 : .8,
+            i == 0 ? -1.42 : 1.42,
             .2,
             i == 0 ? .15 : -.15,
             t,
@@ -2227,9 +2900,10 @@ final _capsSky = _verse(
                 _ease(1.6, 2.2, t) *
                 (1 - _ease(12, 14, t)),
           ),
+        ..._others(t, cheer: 1.8),
       ],
       bodies: [
-        for (final (i, x) in [-.8, .8].indexed)
+        for (final (i, x) in [-1.42, 1.42].indexed)
           _prop(
             On(
               'mortarboard',
@@ -2242,6 +2916,7 @@ final _capsSky = _verse(
               r: t * (fly(2.0 + i * .2) > 0 ? 2 : 0),
             ),
           ),
+        ..._othersCaps(t, cheer: 1.8),
         _heartIn(0, 2.4 + 5.6 * _ease(.3, .9, k), .4, .8, t),
       ],
       air: _sparkle(t, 0, .2),
@@ -2264,12 +2939,8 @@ final _nightKept = _verse(
   stars: .8,
   from: const Shot(0, 0, -.3, .06, 10, y: 2.6),
   to: const Shot(0, 0, .1, .08, 7, y: 1.9),
-  act: _stroll(
-    pace: 1.1,
-    beside: const ['lamppost', 'cherry'],
-    every: 8,
-    props: (t, k) => [_moonFace(5, 9, -26, 1.1, .1, t)],
-  ),
+  road: _Road.toUs(pace: 1.1, beside: const ['lamppost', 'cherry'], every: 8),
+  act: _stroll(props: (t, k) => [_moonFace(5, 9, -26, 1.1, .1, t)]),
 );
 
 final _nightSlower = _verse(
@@ -2284,12 +2955,8 @@ final _nightSlower = _verse(
   stars: .8,
   from: const Shot(0, 0, .3, .1, 6.6, y: 1.7),
   to: const Shot(0, 0, 0, .08, 5, y: 1.8),
-  act: _stroll(
-    pace: .75,
-    beside: const ['lamppost', 'cherry'],
-    every: 8,
-    glance: .6,
-  ),
+  road: _Road.toUs(pace: .75, beside: const ['lamppost', 'cherry'], every: 8),
+  act: _stroll(glance: .6),
 );
 
 final _nightWait = _verse(
@@ -2329,7 +2996,7 @@ final _nightLove = _verse(
   act: _both(
     const Offset(-.85, .3),
     const Offset(.85, .3),
-    hands: .55,
+    hands: .5,
     air: (t, k) => k > .3 ? _hearts(t, 0, .3, wide: .8) : const [],
   ),
 );
@@ -2349,7 +3016,7 @@ final _nightListen = _verse(
   act: _both(
     const Offset(-.85, .3),
     const Offset(.85, .3),
-    hands: .55,
+    hands: .5,
     nodB: (k) => .3 * (1 - _ease(.78, .88, k)),
   ),
 );
@@ -2371,7 +3038,7 @@ final _nightToo = _verse(
   act: _both(
     const Offset(-.85, .3),
     const Offset(.85, .3),
-    hands: .55,
+    hands: .5,
     air: (t, k) => _hearts(t, 0, .3, wide: 1.2),
   ),
 );
@@ -2396,6 +3063,7 @@ final _moonSmiles = _verse(
       actors: m.actors,
       bodies: [_moonFace(0, 9.4, -20, 1.9, _ease(.26, .46, k), t)],
       air: m.air,
+      out: m.out,
     );
   },
 );
@@ -2416,6 +3084,7 @@ final _nightSilver = _verse(
   to: const Shot(0, 0, -.2, .02, 10, y: 3.6),
   act: _holds(
     Interaction.dance,
+    near: true,
     props: (t, k) => [_moonFace(0, 9, -21 + 4 * k, 1.8, 1, t)],
   ),
 );
@@ -2431,12 +3100,10 @@ final _nightThanks = _verse(
   stars: 1,
   from: const Shot(0, 0, .2, .06, 7, y: 2),
   to: const Shot(0, 0, 0, 0, 11, y: 3.4),
+  road: _Road.toUs(pace: 1.9, beside: const ['lamppost', 'cherry'], every: 8),
   act: (t, k, a, b, who) {
     final m = _stroll(
       alone: true,
-      pace: 1.9,
-      beside: const ['lamppost', 'cherry'],
-      every: 8,
       props: (t, k) => [_moonFace(0, 9.6, -24, 1.8, 1, t)],
     )(t, k, a, b, who);
     return _cut(
@@ -2486,7 +3153,7 @@ final _workTeacher = _verse(
   ],
   sky: _pinkRoom,
   petals: .5,
-  set: _classroom,
+  set: [..._classroom, ..._cushions(.2, -1.5)],
   from: const Shot(0, 0, .25, .2, 10.4, y: 1.6),
   to: const Shot(0, -1, 0, .12, 6.6, y: 1.7),
   act: (t, k, a, b, who) => _cut(
@@ -2501,13 +3168,26 @@ final _workTeacher = _verse(
         reach: .6 + .3 * math.sin(t * 1.3),
         right: .3,
         mouth: .35 * math.sin(t * 6).abs(),
+        // Down to the one who has painted something for her.
+        turn: .75 * _pulse(.45, .95, k),
+        nod: .3 * _pulse(.45, .95, k),
       ),
-      ..._pupils(t),
+      ..._storyCircle(.2, -1.5, t),
+      _stands(
+        _kid(0),
+        1.5,
+        -.75,
+        -2.2,
+        t,
+        seed: 6,
+        reach: .95,
+        wrap: .55,
+        nod: -.3,
+        jump: .08 * math.sin(t * 5).abs() * _pulse(.45, .95, k),
+        mouth: .4 * _pulse(.45, .95, k),
+      ).copyWith(size: _childSize),
     ],
-    bodies: [
-      for (final x in [-2.4, -.8, .8, 2.4])
-        _prop(On('schooldesk', x, 1.5, r: _pi)),
-    ],
+    bodies: [_prop(const On('letter', 1.23, -.95, y: .98, r: -2.2, k: .9))],
     air: _sparkle(t, .2, -1.6),
   ),
 );
@@ -2536,14 +3216,10 @@ final _workCoder = _verse(
   from: const Shot(0, 0, -.6, .2, 8),
   to: const Shot(0, -.4, -.2, .14, 5.2, y: 1.5),
   act: _alone(
-    (c, t, k, talk) => _sits(
-      _coder(c),
-      0,
-      -1,
-      0,
+    (c, t, k, talk) => _atDesk(
+      _sits(_coder(c), 0, -1, 0, t, nod: .16 - .24 * _ease(.72, .8, k)),
       t,
-      reach: .82 + .05 * math.sin(t * 9),
-      nod: .16 - .24 * _ease(.72, .8, k),
+      busy: 1 - _ease(.72, .76, k),
     ),
     air: (t, k) => k > .75 ? _hearts(t, 0, -.4, wide: .6) : const [],
   ),
@@ -2575,6 +3251,7 @@ final _workDreams = _verse(
   petals: .7,
   from: const Shot(0, 0, .3, .1, 7.4, y: 1.7),
   to: const Shot(0, 0, 0, .08, 5.6, y: 1.8),
+  road: _Road.toUs(),
   act: _stroll(hearts: true, wearA: _coder, wearB: _teacher),
 );
 
@@ -2604,16 +3281,19 @@ final _tiredHeavy = _verse(
   to: const Shot(0, 0, .1, .16, 5.2, y: 1.5),
   act: _alone(
     other: true,
-    (c, t, k, talk) => _sits(
-      _teacher(c),
-      0,
-      -.8,
-      0,
-      t,
-      seed: 2,
-      reach: .8 + .04 * math.sin(t * 5) * (1 - _ease(.5, .6, k)),
-      nod: .2 + .25 * _ease(.5, .62, k),
-      blink: k > .64 ? 1 : 0,
+    (c, t, k, talk) => _atDesk(
+      _sits(
+        _teacher(c),
+        0,
+        -.8,
+        0,
+        t,
+        seed: 2,
+        nod: .2 + .25 * _ease(.5, .62, k),
+        blink: k > .64 ? 1 : 0,
+      ),
+      t * .5,
+      busy: 1 - _ease(.5, .6, k),
     ),
   ),
 );
@@ -2631,14 +3311,9 @@ final _tiredLight = _verse(
   rain: true,
   from: const Shot(0, 0, -.3, .12, 8, y: 1.6),
   to: const Shot(0, 0, 0, .08, 4.8, y: 1.8),
-  act: (t, k, a, b, who) => _stroll(
-    alone: true,
-    pace: .8,
-    tired: 1,
-    beside: const ['lamppost', 'hedge'],
-    every: 8,
-    wearA: _teacher,
-  )(t, k, b, a, who),
+  road: _Road.toUs(pace: .8, beside: const ['lamppost', 'hedge'], every: 8),
+  act: (t, k, a, b, who) =>
+      _stroll(alone: true, tired: 1, wearA: _teacher)(t, k, b, a, who),
 );
 
 final _tiredMe = _verse(
@@ -2656,15 +3331,18 @@ final _tiredMe = _verse(
   from: const Shot(0, 0, .5, .2, 8.4),
   to: const Shot(0, -.4, .15, .12, 4.8, y: 1.5),
   act: _alone(
-    (c, t, k, talk) => _sits(
-      _coder(c),
-      0,
-      -1,
-      0,
-      t,
-      reach: .8 + .05 * math.sin(t * 8) * (1 - _ease(.55, .65, k)),
-      nod: .18 + .3 * _ease(.55, .68, k),
-      blink: k > .7 ? 1 : 0,
+    (c, t, k, talk) => _atDesk(
+      _sits(
+        _coder(c),
+        0,
+        -1,
+        0,
+        t,
+        nod: .18 + .3 * _ease(.55, .68, k),
+        blink: k > .7 ? 1 : 0,
+      ),
+      t * .8,
+      busy: 1 - _ease(.55, .65, k),
     ),
   ),
 );
@@ -2722,9 +3400,15 @@ final _tiredShore = _verse(
   gloom: .4,
   rain: true,
   set: _lampStreet,
-  from: const Shot(0, 0, .35, .12, 7, y: 1.7),
-  to: const Shot(0, 0, 0, .08, 4.8, y: 1.8),
-  act: _holds(Interaction.hug, wearA: _coder, wearB: _teacher),
+  from: const Shot(-1.4, .4, .35, .12, 7, y: 1.7),
+  to: const Shot(-1.4, .4, 0, .08, 4.8, y: 1.8),
+  act: _holds(
+    Interaction.hug,
+    pa: const Offset(-2.4, .4),
+    pb: const Offset(-.4, .4),
+    wearA: _coder,
+    wearB: _teacher,
+  ),
 );
 
 final _tiredRest = _verse(
@@ -2788,12 +3472,12 @@ final _tiredTwo = _verse(
   to: const Shot(-1, -1.4, .05, .1, 5.4, y: 1.6),
   act: (t, k, a, b, who) => _cut(
     actors: [
-      _sits(_coder(a), -1.5, -1.9, .05, t, nod: .1, roll: -.12),
+      _sits(_coder(a), -1.57, -1.9, 0, t, nod: .1, roll: -.12),
       _sits(
         _teacher(b),
-        -.5,
+        -.43,
         -1.9,
-        -.05,
+        0,
         t,
         seed: 2,
         nod: .14,
@@ -2816,15 +3500,8 @@ final _tiredStay = _verse(
   petals: .3,
   from: const Shot(0, 0, .25, .1, 6.6, y: 1.7),
   to: const Shot(0, 0, 0, .06, 4.8, y: 1.9),
-  act: _stroll(
-    pace: .8,
-    gap: .8,
-    tired: .4,
-    beside: const ['lamppost', 'cherry'],
-    every: 8,
-    wearA: _coder,
-    wearB: _teacher,
-  ),
+  road: _Road.toUs(pace: .8, beside: const ['lamppost', 'cherry'], every: 8),
+  act: _stroll(tired: .4, wearA: _coder, wearB: _teacher),
 );
 
 // --- eleven: where your ride waits ------------------------------------------------------------------------------------
@@ -2841,13 +3518,8 @@ final _rideEvery = _verse(
   sky: _pinkNight,
   from: const Shot(0, 0, -.35, .1, 9, y: 1.9),
   to: const Shot(0, 0, .05, .08, 6, y: 1.8),
-  act: _stroll(
-    pace: 1,
-    beside: const ['lamppost', 'hedge'],
-    every: 7,
-    wearA: _coder,
-    wearB: _teacher,
-  ),
+  road: _Road.toUs(pace: 1, beside: const ['lamppost', 'hedge'], every: 7),
+  act: _stroll(wearA: _coder, wearB: _teacher),
 );
 
 final _rideRoad = _verse(
@@ -2860,14 +3532,8 @@ final _rideRoad = _verse(
   sky: _pinkNight,
   from: const Shot(0, 0, .35, .06, 5.4, y: 1.7),
   to: const Shot(0, 0, .1, .1, 7.4, y: 1.8),
-  act: _stroll(
-    pace: .6,
-    beside: const ['lamppost', 'hedge'],
-    every: 7,
-    glance: .6,
-    wearA: _coder,
-    wearB: _teacher,
-  ),
+  road: _Road.toUs(pace: .6, beside: const ['lamppost', 'hedge'], every: 7),
+  act: _stroll(glance: .6, wearA: _coder, wearB: _teacher),
 );
 
 final _rideWait = _verse(
@@ -2972,7 +3638,9 @@ final _rideGone = _verse(
   set: _rideStop,
   from: const Shot(0, 0, .1, .2, 9.4, y: 1.8),
   to: const Shot(-1.2, 0, -.2, .1, 5.4, y: 1.8),
-  act: (t, k, a, b, who) => _rideScene(t, a, b, who, comes: -10, goes: 1),
+  // It goes on where the last scene stopped.
+  act: (t, k, a, b, who) =>
+      _rideScene(t + _rideLights.seconds, a, b, who, comes: 1.4, goes: 24),
 );
 
 final _rideBack = _verse(
@@ -2988,14 +3656,8 @@ final _rideBack = _verse(
   gloom: .45,
   from: const Shot(0, 0, 0, .08, 5.4, y: 1.8),
   to: const Shot(0, 0, -.3, .16, 11, y: 2.2),
-  act: _stroll(
-    alone: true,
-    pace: .9,
-    tired: .6,
-    beside: const ['lamppost', 'hedge'],
-    every: 8,
-    wearA: _coder,
-  ),
+  road: _Road.toUs(pace: .9, beside: const ['lamppost', 'hedge'], every: 8),
+  act: _stroll(alone: true, tired: .6, wearA: _coder),
 );
 
 // --- twelve: I wonder ---------------------------------------------------------------------------------------------------
@@ -3024,7 +3686,9 @@ final _wonderAwake = _verse(
       t,
       then: _pi - .3,
     ),
-    props: (t, k) => [_smallMoon(-3.9, 3.0, -3.05, .32, 0, t)],
+    out: (t, k) => [
+      _farMoon(const Shot(-2.8, -1, .3, .1, 6, y: 1.8), -3.8, 3.2, .22, 0, t),
+    ],
   ),
 );
 
@@ -3050,7 +3714,16 @@ final _wonderStay = _verse(
       t,
       nod: .12,
     ),
-    props: (t, k) => [_smallMoon(-3.9, 3.0, -3.05, .32, 0, t)],
+    out: (t, k) => [
+      _farMoon(
+        const Shot(-2.9, -1.2, -.3, .08, 5, y: 1.9),
+        -3.7,
+        3.2,
+        .22,
+        0,
+        t,
+      ),
+    ],
   ),
 );
 
@@ -3065,14 +3738,14 @@ final _wonderHall = _verse(
   pink: 1,
   petals: 1,
   set: _lockers,
-  from: const Shot(.6, 0, .3, .08, 6.4, y: 1.6),
-  to: const Shot(-.2, 0, 0, .08, 5.6, y: 1.7),
-  act: _passBy(wide: 4.8),
+  from: const Shot(0, 0, -1.05, .08, 6.6, y: 1.7),
+  to: const Shot(0, 0, 1.05, .08, 6.6, y: 1.7),
+  act: _passBy(wide: 4.8, extra: _atLockers),
 );
 
 final _wonderSoup = _verse(
   [
-    'I thought of warm soup, and your laugh behind the steam.',
+    'I thought of warm soup, and your laugh in the steam.',
     'I thought of two caps, and one picture,',
     'and tired eyes that still looked for mine,',
     'and a moon that has been keeping our secret.',
@@ -3118,7 +3791,8 @@ final _wonderMine = _verse(
   petals: .7,
   from: const Shot(0, 0, -.3, .1, 7, y: 1.8),
   to: const Shot(0, 0, 0, .06, 5, y: 1.9),
-  act: _stroll(hearts: true, pace: 1, beside: const ['cherry'], every: 5),
+  road: _Road.toUs(pace: 1, beside: const ['cherry'], every: 5),
+  act: _stroll(hearts: true),
 );
 
 final _wonderGive = _verse(
@@ -3133,11 +3807,14 @@ final _wonderGive = _verse(
   set: _myRoom,
   from: const Shot(0, 0, .3, .12, 5.8, y: 1.6),
   to: const Shot(0, .2, 0, .08, 3.8, y: 1.7),
-  act: _alone(
-    (c, t, k, talk) => _stands(c, 0, .1, 0, t, reach: .82, wrap: .5, nod: .2),
-    props: (t, k) => [_heartIn(0, 1.62 + .04 * math.sin(t * 2), .92, .5, t)],
-    air: (t, k) => _hearts(t, 0, .5, wide: .6),
-  ),
+  act: (t, k, a, b, who) {
+    final (me, heart) = _heartOf(_stands(a, 0, .1, 0, t, nod: .2), .56, t);
+    return _cut(
+      actors: [me],
+      bodies: [heart],
+      air: _hearts(t, 0, .5, wide: .6),
+    );
+  },
 );
 
 final _wonderCarry = _verse(
@@ -3152,18 +3829,16 @@ final _wonderCarry = _verse(
   set: _blossoms,
   from: const Shot(0, 0, -.35, .1, 6.6, y: 1.7),
   to: const Shot(0, 0, 0, .08, 4.8, y: 1.8),
-  act: _both(
-    const Offset(-.95, .2),
-    const Offset(.95, .2),
-    hands: .7,
-    nodA: (k) => .1,
-    nodB: (k) => .1,
-    props: (t, k) => [
-      _heartIn(-.2 + .16 * math.sin(t), 1.75, .3, .36, t),
-      _heartIn(.2 + .16 * math.sin(t), 1.75, .1, .36, t + .4),
-    ],
-    air: (t, k) => _hearts(t, 0, .2),
-  ),
+  // Each has the heart of the other in both hands.
+  act: (t, k, a, b, who) {
+    final (me, hers) = _heartOf(_stands(a, -1, .2, .75, t, nod: .1), .44, t);
+    final (you, his) = _heartOf(
+      _stands(b, 1, .2, -.75, t, seed: 2, nod: .1),
+      .44,
+      t + .4,
+    );
+    return _cut(actors: [me, you], bodies: [hers, his], air: _hearts(t, 0, .2));
+  },
 );
 
 final _wonderMoon = _verse(
@@ -3182,8 +3857,15 @@ final _wonderMoon = _verse(
   act: _alone(
     (c, t, k, talk) =>
         _stands(c, -2.4, -1.3, _pi + .3, t, talk: talk, nod: -.14, turn: -.2),
-    props: (t, k) => [
-      _smallMoon(-3.3, 2.9, -3.05, .36, .5 * _ease(.9, 1, k), t),
+    out: (t, k) => [
+      _farMoon(
+        const Shot(-3.1, -1.6, .1, .02, 3.8, y: 2.3),
+        -3.7,
+        3.0,
+        .22,
+        .5 * _ease(.9, 1, k),
+        t,
+      ),
     ],
   ),
 );
@@ -3204,19 +3886,25 @@ final _yearCard = _verse(
   set: _square,
   from: const Shot(0, -6, -.3, -.02, 20, y: 6),
   to: const Shot(0, -4, 0, .06, 14, y: 3),
-  act: (t, k, a, b, who) => _cut(actors: _crowd(t, n: 7)),
+  act: (t, k, a, b, who) => _cut(actors: _crowd(_walked(0, t), n: 7)),
 );
 
 /// Waiting in the square, looking for one face.
-_MoonPlay _waits({double still = 0, bool fix = false}) =>
+_MoonPlay _waits(
+  int scene, {
+  double face = .1,
+  bool fix = false,
+  int from = 0,
+  int n = 9,
+}) =>
     (t, k, a, b, who) => _cut(
       actors: [
-        ..._crowd(t, still: still),
+        ..._crowd(_walked(scene, t), from: from, n: n),
         _stands(
           a,
           0,
           .4,
-          .1,
+          face,
           t,
           turn: .7 * math.sin(t * .5),
           nod: -.06,
@@ -3239,7 +3927,7 @@ final _yearEarly = _verse(
   set: _square,
   from: const Shot(0, 0, .4, .14, 11, y: 2),
   to: const Shot(0, 0, .1, .1, 7, y: 1.8),
-  act: _waits(),
+  act: _waits(1),
 );
 
 final _yearFaces = _verse(
@@ -3254,7 +3942,7 @@ final _yearFaces = _verse(
   set: _square,
   from: const Shot(0, .2, -.35, .1, 6.6, y: 1.8),
   to: const Shot(0, .3, 0, .06, 4.4, y: 1.9),
-  act: _waits(fix: true),
+  act: _waits(2, fix: true, n: 7),
 );
 
 final _yearToes = _verse(
@@ -3269,30 +3957,28 @@ final _yearToes = _verse(
   set: _square,
   from: const Shot(0, 1, _pi - .3, .16, 7, y: 2.2),
   to: const Shot(0, 1, _pi, .12, 5, y: 2.4),
-  act: _waits(),
+  act: _waits(3, face: _pi - .1, from: 7, n: 13),
 );
 
 /// b, coming through the crowd: from [far] to [near].
-_MoonPlay _comes(double far, double near, {double still = .85}) =>
-    (t, k, a, b, who) {
-      final z = far + (near - far) * k;
-      final stride = strideAt((z - far) * 1.0);
-      final base = _stands(b, 0, z, 0, t, seed: 2);
-      return _cut(
-        actors: [
-          for (final p in _crowd(t, still: still, clear: 1))
-            if (p.pos.z < 1 && (p.pos.x.abs() > 1.5 || p.pos.z < z - .8)) p,
-          Actor(
-            config: b,
-            pos: V3(0, 0, z),
-            swing: stride,
-            jump: stride.abs() * .06,
-            blink: base.blink,
-          ),
-        ],
-        air: k > .3 ? _hearts(t, 0, z + .3, wide: .8) : const [],
-      );
-    };
+_MoonPlay _comes(int scene, double far, double near) => (t, k, a, b, who) {
+  final z = far + (near - far) * k;
+  final stride = strideAt(z + 7.4);
+  final base = _stands(b, 0, z, 0, t, seed: 2);
+  return _cut(
+    actors: [
+      ..._parted(_walked(scene, t) - _walked(4, 0)),
+      Actor(
+        config: b,
+        pos: V3(0, 0, z),
+        swing: stride,
+        jump: stride.abs() * .06,
+        blink: base.blink,
+      ),
+    ],
+    air: k > .3 ? _hearts(t, 0, z + .3, wide: .8) : const [],
+  );
+};
 
 final _yearSaw = _verse(
   ['And then, from far away,', 'in the middle of the crowd,', 'I saw you.'],
@@ -3303,7 +3989,7 @@ final _yearSaw = _verse(
   set: _square,
   from: const Shot(0, -4, 0, .1, 13, y: 2.2),
   to: const Shot(0, -5, 0, .06, 7.6, y: 2),
-  act: _comes(-7.4, -5.4, still: .6),
+  act: _comes(4, -7.4, -5.4),
 );
 
 final _yearColor = _verse(
@@ -3319,7 +4005,7 @@ final _yearColor = _verse(
   set: _square,
   from: const Shot(0, -4.6, .2, .06, 6.4, y: 1.8),
   to: const Shot(0, -3, -.1, .06, 5, y: 1.9),
-  act: _comes(-5.4, -3.2),
+  act: _comes(5, -5.4, -3.4),
 );
 
 final _yearHeart = _verse(
@@ -3333,17 +4019,18 @@ final _yearHeart = _verse(
   nerves: .7,
   petals: .6,
   set: _square,
-  from: const Shot(0, .3, .25, .06, 5, y: 1.9),
-  to: const Shot(0, .4, 0, .04, 3.4, y: 2),
+  // Seen from where {b} comes from.
+  from: const Shot(0, .3, _pi + .25, .06, 5, y: 1.9),
+  to: const Shot(0, .4, _pi, .04, 3.4, y: 2),
   act: (t, k, a, b, who) => _cut(
     actors: [
-      for (final p in _crowd(t, still: .85))
-        if (p.pos.z < 0) p,
+      for (final p in _crowd(_walked(6, t), still: .85))
+        if (p.pos.z > 1) p,
       _stands(
         a,
         0,
         .4,
-        0,
+        _pi,
         t,
         reach: .8,
         left: 0,
@@ -3352,7 +4039,7 @@ final _yearHeart = _verse(
         jump: .06 * math.pow(math.sin(t * 4.4).abs(), 5),
       ),
     ],
-    bodies: [_heartIn(.8, 2.9, .5, .55, t * 1.3)],
+    bodies: [_heartIn(-.8, 2.9, .3, .55, t * 1.3)],
     air: _hearts(t * 1.5, 0, .6),
   ),
 );
@@ -3368,9 +4055,9 @@ final _yearBeauty = _verse(
   pink: 1,
   petals: 1,
   set: _square,
-  from: const Shot(0, -2.6, -.2, .04, 4.4, y: 1.95),
-  to: const Shot(0, -1.4, .1, .04, 3.4, y: 2.05),
-  act: _comes(-3.2, -1.6),
+  from: const Shot(0, -3.2, -.2, .04, 4.4, y: 1.95),
+  to: const Shot(0, -2.5, .1, .04, 3.4, y: 2.05),
+  act: _comes(7, -3.4, -2.6),
 );
 
 final _yearSteps = _verse(
@@ -3388,13 +4075,12 @@ final _yearSteps = _verse(
   from: const Shot(0, -1, .55, .12, 8.4, y: 1.9),
   to: const Shot(0, -.2, .8, .1, 6.4, y: 1.8),
   act: (t, k, a, b, who) {
-    final z = -4.6 + 3.4 * k;
-    final stride = strideAt(3.4 * k);
+    final z = -2.6 + 1.5 * k;
+    final stride = strideAt(z + 7.4);
     return _cut(
       actors: [
-        for (final p in _crowd(t, still: .8, clear: 1))
-          if (p.pos.z < -4.9 || (p.pos.x.abs() > 2.4 && p.pos.z < 1)) p,
-        _stands(a, 0, 1.0, _pi, t, jump: .04 * math.sin(t * 5).abs()),
+        ..._parted(_walked(8, t) - _walked(4, 0)),
+        _stands(a, 0, .6, _pi, t, jump: .04 * math.sin(t * 5).abs()),
         Actor(
           config: b,
           pos: V3(0, 0, z),
@@ -3409,22 +4095,31 @@ final _yearSteps = _verse(
   },
 );
 
-_MoonPlay _atLast({double hands = 0, bool shaking = false}) =>
+/// Face to face at last. The first time they still have the last step to take:
+/// he makes room, and {b} comes to stand before him.
+_MoonPlay _atLast(int scene, {double hands = 0, bool shaking = false}) =>
     (t, k, a, b, who) {
+      const pa = Offset(-.95, .3), pb = Offset(.95, .3);
       final m = _both(
-        const Offset(-.95, .3),
-        const Offset(.95, .3),
+        pa,
+        pb,
         hands: hands,
         shake: shaking ? (t) => .02 * math.sin(t * 24) : null,
       )(t, k, a, b, who);
+      final comes = scene == 9 && t < 1.9;
       return _cut(
         actors: [
-          for (final p in _crowd(t, still: .9))
+          for (final p in _crowd(_walked(scene, t), still: .8))
             if (p.pos.z < -1) p,
-          ...m.actors,
+          if (comes) ...[
+            _walks(a, const Offset(0, .6), pa, 0, 1.5, t, then: _pi / 2),
+            _walks(b, const Offset(0, -1.1), pb, 0, 1.6, t, then: -_pi / 2),
+          ] else
+            ...m.actors,
         ],
         bodies: m.bodies,
         air: m.air,
+        out: m.out,
       );
     };
 
@@ -3441,7 +4136,7 @@ final _yearHi = _verse(
   set: _square,
   from: const Shot(0, 0, -.3, .1, 7, y: 1.8),
   to: const Shot(0, .2, 0, .08, 5, y: 1.8),
-  act: _atLast(shaking: true),
+  act: _atLast(9, shaking: true),
 );
 
 final _yearNow = _verse(
@@ -3459,7 +4154,7 @@ final _yearNow = _verse(
   set: _square,
   from: const Shot(0, .3, .4, .08, 5.2, y: 1.9),
   to: const Shot(.2, .3, .6, .06, 4, y: 2),
-  act: _atLast(hands: .6),
+  act: _atLast(10, hands: .6),
 );
 
 /// The last thing said, and it is not all of it.
@@ -3480,7 +4175,7 @@ final _yearCut = _verse(
   set: _square,
   from: const Shot(-.2, .3, .7, .06, 4.2, y: 2),
   to: const Shot(-.6, .3, .95, .04, 2.6, y: 2.15),
-  act: _atLast(hands: .6, shaking: true),
+  act: _atLast(11, hands: .6, shaking: true),
 );
 
 final _yearBlack = FilmShot(
@@ -3561,6 +4256,7 @@ FilmShot _card(
   required Shot to,
   _Sky sky = _pinkDay,
   List<On> set = const [],
+  _Road? road,
 }) {
   const seconds = 9.0;
   return FilmShot(
@@ -3578,6 +4274,7 @@ FilmShot _card(
     under: under,
     pink: 1,
     petals: .8,
+    road: road,
     play: (t, a, b) => act(t, (t / seconds).clamp(0.0, 1.0), a, b, ''),
   );
 }
@@ -3586,7 +4283,8 @@ final _moonCredits = [
   _card(
     'Jump Then Fall',
     'A true story',
-    _stroll(hearts: true, pace: 1.7),
+    _stroll(hearts: true),
+    road: _Road.toUs(pace: 1.7),
     from: const Shot(0, 0, -.25, .04, 9, y: 3),
     to: const Shot(0, 0, 0, .04, 8, y: 2.9),
   ),
@@ -3596,8 +4294,8 @@ final _moonCredits = [
     _passBy(),
     sky: _pinkDusk,
     set: _campus,
-    from: const Shot(0, 0, .15, .05, 9, y: 3),
-    to: const Shot(0, 0, -.1, .05, 8, y: 2.9),
+    from: const Shot(0, 0, -.6, .05, 8.4, y: 3),
+    to: const Shot(0, 0, .55, .05, 8.4, y: 2.9),
   ),
   _card(
     'Also Starring',
@@ -3683,9 +4381,14 @@ final _moonChapters = <(String?, List<FilmShot>)>[
       _dateSoup,
       _dateView,
       _dateHome,
+      _dateCinema,
+      _dateFilm,
       _dateSong,
       _dateDance,
       _dateFive,
+      _dateFair,
+      _dateSky,
+      _dateEyes,
       _dateHands,
       _dateFell,
     ],
@@ -3786,6 +4489,13 @@ final _theMoonSmiled = Film(
   [for (final (_, shots) in _moonChapters) ...shots],
   told: true,
   cues: _cuesOf(_moonChapters),
+  parts: [
+    (_moonOpening, 'The Beginning'),
+    for (final (_, shots) in _moonChapters)
+      for (final s in shots)
+        if (s.kicker.startsWith('Chapter')) (s, s.title),
+    (_moonCredits.first, 'The Credits'),
+  ],
 );
 
 List<FilmCue> _cuesOf(List<(String?, List<FilmShot>)> chapters) {
@@ -3796,11 +4506,4 @@ List<FilmCue> _cuesOf(List<(String?, List<FilmShot>)> chapters) {
     at += shots.fold(0.0, (s, x) => s + x.seconds);
   }
   return out;
-}
-
-extension on Actor {
-  /// The same pose with the legs of somebody walking.
-  Actor withSwing(double swing) => swing == 0
-      ? this
-      : Actor(config: config, pos: pos, facing: facing, swing: swing, busy: 1);
 }

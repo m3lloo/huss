@@ -19,6 +19,7 @@ import '../../domain/models/space.dart';
 import '../settings/sub_screen.dart';
 import 'countdowns_section.dart';
 import 'photo_strips_screen.dart' show stripsOf;
+import 'world/snaps.dart' show snapsProvider;
 import 'together_providers.dart';
 import 'world/whereabouts.dart';
 
@@ -81,7 +82,9 @@ class TogetherScreen extends ConsumerWidget {
             .firstOrNull;
         final counts = ref.watch(countdownsProvider(uid)).value ?? const [];
         final nextCount = nextCountdown(counts, DateTime.now());
-        final strips = stripsOf(ref, uid).length;
+        final strips =
+            stripsOf(ref, uid).length +
+            (ref.watch(snapsProvider(uid)).value?.length ?? 0);
         final base = '${Routes.together}/$uid';
         return SubScreen(
           title: 'Us & ${c.other.displayName}',
@@ -128,9 +131,9 @@ class TogetherScreen extends ConsumerWidget {
                 color: AppColors.warning,
                 title: 'Photo strips',
                 subtitle: switch (strips) {
-                  0 => 'From the photobooth in the mall',
-                  1 => 'One from the photobooth',
-                  _ => '$strips from the photobooth',
+                  0 => 'From the photobooth and our little world',
+                  1 => 'One picture of you two',
+                  _ => '$strips pictures of you two',
                 },
                 onTap: () => context.push('$base/strips'),
               ),

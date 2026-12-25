@@ -24,6 +24,8 @@ import 'package:huss/domain/repositories/presence_repository.dart';
 import 'package:huss/features/together/together_providers.dart';
 import 'package:huss/core/utils/shared_clock.dart';
 import 'package:huss/features/together/world/music_transfer.dart';
+import 'package:huss/features/together/world/booth_talk.dart';
+import 'package:huss/features/together/world/snaps.dart';
 import 'package:huss/features/together/world/steps.dart';
 import 'package:huss/features/together/world/world_painter.dart';
 import 'package:huss/features/together/world/world_screen.dart';
@@ -32,6 +34,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_film_music.dart';
+import 'fake_snaps.dart';
 import 'fakes.dart';
 
 const mello = UserProfile(
@@ -109,6 +112,7 @@ Future<void> loadFonts() async {
 class Huss {
   final space = FakeSpaceRepository();
   final music = FakeFilmMusic();
+  final snaps = FakeSnaps();
   final settings = AppSettings()..soundEnabled = false;
   final profiles = FakeProfileRepository(existing: [mello, bobby]);
   late final conns = FakeConnectionRepository(profiles);
@@ -129,6 +133,10 @@ class Huss {
     String doing = '',
     Offset speed = Offset.zero,
     List<Offset> way = const [],
+    int ride = 0,
+    BoothTalk? booth,
+    CarryNote? carry,
+    int later = 0,
   }) {
     final was = Footstep.decode(space.live['where']?.data, 'u2');
     return space.setLive(
@@ -136,11 +144,14 @@ class Huss {
       'where',
       Footstep(
         level: level,
-        at: math.max(SharedClock.ms, (was?.at ?? 0) + 1),
+        at: math.max(SharedClock.ms + later, (was?.at ?? 0) + 1),
         pos: at ?? was?.pos,
         busy: at == null ? was?.busy ?? '' : doing,
         speed: speed,
         way: way,
+        ride: ride,
+        booth: booth,
+        carry: carry,
       ).encode('u2'),
     );
   }
@@ -163,6 +174,7 @@ Future<Huss> openApp(
   bool dark = false,
   bool online = false,
   bool story = false,
+  int accent = 0,
   double text = 1,
   Future<void> Function(Huss h)? before,
 }) async {
@@ -212,11 +224,14 @@ Future<Huss> openApp(
           if (online) presenceRepositoryProvider.overrideWithValue(Online()),
           spaceRepositoryProvider.overrideWithValue(h.space),
           filmMusicRepositoryProvider.overrideWithValue(h.music),
+          snapStoreProvider.overrideWithValue(h.snaps),
           locationRepositoryProvider.overrideWithValue(Here()),
           sessionProvider.overrideWithValue(session),
           appSettingsProvider.overrideWithValue(h.settings),
           themeControllerProvider.overrideWithValue(
-            ThemeController()..mode = dark ? ThemeMode.dark : ThemeMode.light,
+            ThemeController()
+              ..mode = dark ? ThemeMode.dark : ThemeMode.light
+              ..accent = accent,
           ),
         ],
         child: const HussApp(),
@@ -236,6 +251,16 @@ Future<Huss> openApp(
 
 Future<void> wait(WidgetTester tester, double seconds) async {
   for (var i = 0; i < seconds * 20; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+/// The same, with the clock that both phones share going along: the camera in
+/// the photobooth goes by that one.
+Future<void> pass(WidgetTester tester, double seconds) async {
+  addTearDown(() => SharedClock.skew = Duration.zero);
+  for (var i = 0; i < seconds * 20; i++) {
+    SharedClock.skew += const Duration(milliseconds: 50);
     await tester.pump(const Duration(milliseconds: 50));
   }
 }
