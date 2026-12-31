@@ -416,8 +416,39 @@ class Standing {
     return b < a ? null : Rect.fromLTRB(a, c, b, d);
   }
 
+  /// What of it stands on the floor: all of it as one, or the posts of
+  /// something that one walks through.
+  List<Rect> feet() {
+    final whole = footprint();
+    if (whole == null) return const [];
+    if (!_walkThrough.contains(id)) return [whole];
+    final out = <Rect>[];
+    for (final q in model.boxes) {
+      if (q.y0 > 1.6) continue;
+      final a = world(V3(q.x0, 0, q.z0)), b = world(V3(q.x1, 0, q.z1));
+      var r = Rect.fromPoints(Offset(a.x, a.z), Offset(b.x, b.z));
+      // The parts of one post are one.
+      out.removeWhere((o) {
+        if (!o.overlaps(r)) return false;
+        r = r.expandToInclude(o);
+        return true;
+      });
+      out.add(r);
+    }
+    return out;
+  }
+
   late final List<Poly> faces = modelFaces(model, world);
 }
+
+/// Two posts with something high up between them.
+const _walkThrough = {
+  'arch',
+  'fairgate',
+  'flagline',
+  'newyeararch',
+  'stringlights',
+};
 
 /// Every face of [m], its letters included, moved by [place].
 List<Poly> modelFaces(Furniture m, V3 Function(V3) place) {
@@ -1050,11 +1081,15 @@ class WalkMap {
         if (f == null || f.shortestSide < .02) continue;
         // A seat before a desk is no fence.
         if (s.model.height >= 1 && (usesOf[s.id]?.seats.isEmpty ?? true)) {
-          _screens.add((f.deflate(math.min(.04, f.shortestSide / 4)), s));
+          for (final r in s.feet()) {
+            _screens.add((r.deflate(math.min(.04, r.shortestSide / 4)), s));
+          }
         }
         // Your own furniture can never shut you in.
         if (s.mine != null && doors.any((d) => d.overlaps(f))) continue;
-        _blocks.add(f.inflate(body * .8));
+        for (final r in s.feet()) {
+          _blocks.add(r.inflate(body * .8));
+        }
       }
       for (final p in a.room.people) {
         _blocks.add(_around(a.rect.center + Offset(p.x, p.z), .4 + body));

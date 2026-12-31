@@ -256,6 +256,16 @@ void main() {
         online: true,
         before: (h) async {
           h.space.space = const Space(coins: 200);
+          // On some days a photo is one of the jobs, which brings coins too.
+          final day = todayKey();
+          await h.space.setLive(
+            '',
+            'life',
+            WorldLife(
+              day: day,
+              done: {for (final t in tasksOf(day)) t.id},
+            ).encode(),
+          );
           await h.bobbyIn('mall', at: Offset.zero);
         },
       );

@@ -143,6 +143,19 @@ class FirestoreConnectionRepository implements ConnectionRepository {
     final ref = _connections.doc(id);
     var accepted = false;
     try {
+      // The rules never let a HUSS of theirs through while I block them, so
+      // being connected would only look like it works.
+      final blocked = await _db
+          .collection('blocks')
+          .where('blocker', isEqualTo: myUid)
+          .where('blocked', isEqualTo: target.uid)
+          .limit(1)
+          .get();
+      if (blocked.docs.isNotEmpty) {
+        throw AppFailure(
+          'You blocked @${target.username}. Unblock them in Privacy first.',
+        );
+      }
       await _db.runTransaction((tx) async {
         final existing = await tx.get(ref);
         if (existing.exists) {

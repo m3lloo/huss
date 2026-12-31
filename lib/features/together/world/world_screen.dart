@@ -286,6 +286,13 @@ class WorldScreenState extends ConsumerState<WorldScreen>
 
   /// What is mine but does not fit in my hands yet.
   final _later = <String>[];
+
+  /// A gift of mine that took so long that I have it back, while nobody knows
+  /// yet whether it did get there.
+  _Gift? _slow;
+
+  /// The gifts of my partner that I have had, by when they were given.
+  final _had = <int>{};
   String? _taskSoon;
 
   /// The rides I went on today, how wild it was a moment ago, and the ride my
@@ -386,6 +393,8 @@ class WorldScreenState extends ConsumerState<WorldScreen>
   void dispose() {
     _bareTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    // A notification opened another screen, right over the film.
+    if (_full == _Full.cinema) unawaited(_holdMine());
     unawaited(_sendPosition(gone: true));
     _ticker.dispose();
     _clock.dispose();
@@ -405,6 +414,7 @@ class WorldScreenState extends ConsumerState<WorldScreen>
       t?.cancel();
     }
     _theirBooth.dispose();
+    _chapterList.dispose();
     // Give the phone back its normal rotation and bars.
     SystemChrome.setPreferredOrientations(const []);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -517,12 +527,17 @@ class WorldScreenState extends ConsumerState<WorldScreen>
     });
   }
 
+  /// The list of chapters over the film.
+  final _chapterList = ValueNotifier(false);
+
   /// The back button closes what is open first.
   void _back() {
     // Nobody leaves while the camera counts.
     if (_full == _Full.booth && _posing) return;
     if (_bare) {
       _showAll();
+    } else if (_full == _Full.cinema && _chapterList.value) {
+      _chapterList.value = false;
     } else if (_full == _Full.cinema) {
       _leaveFilm();
     } else if (_full != _Full.none) {
@@ -672,6 +687,10 @@ class WorldScreenState extends ConsumerState<WorldScreen>
   }) {
     // What was on its way from hand to hand arrives first.
     if (_gift case final g?) _given(g);
+    // My dish comes along, unless my partner still sits there with it.
+    if (_untouched case final m? when !(together && _atTable(you))) {
+      _hold(m.dish);
+    }
     scene = _sceneOf(level);
     _weather = _weatherNow;
     // The house stays, other places are built again when needed.
@@ -1047,12 +1066,20 @@ class WorldScreenState extends ConsumerState<WorldScreen>
     _hearBooth(s);
     _theirFood();
     if (_partner == Partner.here) _hearCarry(s);
-    if (_partner != Partner.here || _act != null || _gift != null) return;
-    final p = _theirSpot;
-    if (p == null || s.at == last?.at) return;
+    if (_partner != Partner.here) return;
     // They are where I am.
-    if (_carry != null && _iSteer) return;
-    if (last == null || (p - you.pos).distance > 11) {
+    if (_act != null || _gift != null || (_carry != null && _iSteer)) {
+      if (s.carry == null) _missed = s;
+      return;
+    }
+    _missed = null;
+    if (_theirSpot == null || s.at == last?.at) return;
+    _putThere(s, jump: last == null);
+  }
+
+  /// My partner is where [s] says.
+  void _putThere(Footstep s, {bool jump = false}) {
+    if (jump || (_theirSpot! - you.pos).distance > 11) {
       _placePartner();
     } else {
       _theirBusy();
@@ -1062,6 +1089,26 @@ class WorldScreenState extends ConsumerState<WorldScreen>
       _left = you.pos;
     }
     _makeRoom();
+  }
+
+  /// What they told while we were in the middle of something.
+  Footstep? _missed;
+
+  /// We are done with that. On a slow connection they were earlier, and may be
+  /// on a seat by now: nothing would tell it again for a minute. What is from
+  /// before [end], on the shared clock, is about the time before.
+  void _catchUp([int end = 0]) {
+    if (_close || _gift != null) return;
+    final s = _missed;
+    _missed = null;
+    if (s == null ||
+        s.at < end ||
+        !identical(s, _theirs) ||
+        !together ||
+        _theirSpot == null) {
+      return;
+    }
+    _putThere(s);
   }
 
   /// Which one of our moves was the last that is over, and the last one of
@@ -1235,17 +1282,54 @@ class WorldScreenState extends ConsumerState<WorldScreen>
       await _repo.editLive(
         _pair,
         'room',
-        (_) => jsonEncode({
+        (cur) => jsonEncode({
           ...what,
           'by': _me,
           'l': scene.level.id,
           'n': at ?? SharedClock.ms,
+          'gifts': ?_giftsIn(cur),
         }),
       );
       return true;
     } catch (e) {
       _fail(e);
       return false;
+    }
+  }
+
+  /// The last few gifts that [data] knows of, as who gave it, when and what. A
+  /// phone only hears the last message, so what was given goes along with the
+  /// next ones: else it is lost when they come close after each other.
+  static List<List<Object>>? _giftsIn(String? data) {
+    try {
+      final m = jsonDecode(data!) as Map;
+      final all = [
+        if (m['gifts'] case final List before)
+          for (final g in before)
+            if (g case [final String by, final int at, final String dish])
+              <Object>[by, at, dish],
+        if (m case {
+          'k': 'give',
+          'by': final String by,
+          'n': final int at,
+          'd': final String dish,
+        })
+          <Object>[by, at, dish],
+      ];
+      return all.isEmpty ? null : all.sublist(math.max(0, all.length - 6));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The gifts to me in [data] that I have not had. With [old] they are from
+  /// before I came in.
+  void _hearGifts(String data, {required bool old}) {
+    for (final g in _giftsIn(data) ?? const <List<Object>>[]) {
+      if (g[0] != widget.uid || !_had.add(g[1] as int) || old) continue;
+      final m = jsonDecode(data) as Map<String, dynamic>;
+      // The newest is handed over; one from before is simply mine.
+      _receive(m['k'] == 'give' && m['n'] == g[1] ? m : {'d': g[2]});
     }
   }
 
@@ -1281,17 +1365,25 @@ class WorldScreenState extends ConsumerState<WorldScreen>
         for (final n in news) Beat.say('', '{you} ${_notes[n.kind]}'),
       ]);
       if (!mounted) return;
-      await _change((w, _) => Life.readNotes(w, todayKey(), _me), quiet: true);
+      // Not the ones that came in while I was reading.
+      await _change(
+        (w, _) => Life.readNotes(w, todayKey(), _me, told: _toldNotes),
+        quiet: true,
+      );
     } finally {
       _waking = false;
     }
+    if (mounted) await _readNotes();
   }
 
   /// My partner did something while I am here: play it too.
   void _onLive(LiveDoc next) {
     final first = _lastLiveV == null, same = _lastLiveV == next.v;
     _lastLiveV = next.v;
-    if (first || same || next.data.isEmpty) return;
+    if (same || next.data.isEmpty) return;
+    // Nobody can have given me anything before I was in.
+    _hearGifts(next.data, old: first || !_ready);
+    if (first) return;
     try {
       final m = jsonDecode(next.data) as Map<String, dynamic>;
       if (m['by'] == _me) return;
@@ -1303,15 +1395,23 @@ class WorldScreenState extends ConsumerState<WorldScreen>
         if (at != null && began >= at) _putDown(tell: false);
         return;
       }
+      // Also when it took long to get here: it left their hands.
+      if (m['k'] == 'give') return;
       if (age.abs() > 60000) return;
       final late = (age / 1000).clamp(0.0, 1.2);
-      if (m['k'] == 'give') {
-        _receive(m);
-        return;
-      }
       if (!together || m['l'] != scene.level.id) return;
       if (m['k'] == 'game' || m['k'] == 'wish') {
         _cheerFor(m);
+        return;
+      }
+      if (m['k'] == 'eat' && !_atTable(me)) {
+        // They begin without me: then it is not kept for later either.
+        final d = _dinner;
+        if (d?.table.key == m['t'] && d!.course.index <= Course.ready.index) {
+          d
+            ..course = Course.eating
+            ..ate = late;
+        }
         return;
       }
       if (_decorating || _travelling || riding || _full != _Full.none) return;
@@ -1485,6 +1585,7 @@ class WorldScreenState extends ConsumerState<WorldScreen>
       _decorating = false;
       _selected = null;
     });
+    _missed = null;
   }
 
   /// Does [k] with my partner, walking over to them first if need be.
@@ -1516,7 +1617,12 @@ class WorldScreenState extends ConsumerState<WorldScreen>
           final w = _waiting;
           _waiting = null;
           // They may have left, or fallen asleep, while I was walking.
-          if (w != null && _withMe) _perform(w, swap);
+          if (w == null || !_withMe) return;
+          if (_theyRide) {
+            _say('First off the ride');
+            return;
+          }
+          _perform(w, swap);
         },
       );
       return;
@@ -1656,6 +1762,7 @@ class WorldScreenState extends ConsumerState<WorldScreen>
         ..face = p.partner.facing;
     });
     _stayFaced();
+    _catchUp();
     unawaited(_sendPosition());
   }
 
@@ -1684,6 +1791,7 @@ class WorldScreenState extends ConsumerState<WorldScreen>
       _act = null;
     });
     _stayFaced();
+    _catchUp(a.at + (a.kind.seconds * 1000).round());
     unawaited(_sendPosition());
   }
 
@@ -2177,9 +2285,9 @@ class WorldScreenState extends ConsumerState<WorldScreen>
     setState(() => _panel = null);
     if (first) _say('First time making ${r.name.toLowerCase()}!');
     if (_stillIn(level)) {
-      await _meal(r.dish, r.name);
+      await _serve(r.dish, r.name);
     } else {
-      me.hands.take(r.dish);
+      _keep(r.dish);
     }
   }
 
@@ -2192,7 +2300,7 @@ class WorldScreenState extends ConsumerState<WorldScreen>
       setState(() => _panel = Panel.tickets);
       return;
     }
-    if (!_settings.showOnline) {
+    if (!_settings.showOnline && filmById(t.film).forTwo) {
       // Their phone would never hear that I am here, and wait for ever.
       _say(
         'Turn on "Show when I am online" in Settings > Privacy first, so '
@@ -2230,21 +2338,46 @@ class WorldScreenState extends ConsumerState<WorldScreen>
     return _showing = now;
   }
 
-  /// I leave the cinema: the film stops for both, and waits for me.
+  /// I leave the cinema: the film stops for both, and waits for me. One that the
+  /// other one began alone just goes on.
   void _leaveFilm() {
-    final t = _seen, stays = _besideMe ? widget.uid : null;
+    final t = _seen, both = filmById(t.film).forTwo || _besideMe;
+    unawaited(_holdMine());
     setState(() => _full = _Full.none);
     _standUp();
     if (Life.over(t, SharedClock.ms, filmById(t.film).length)) return;
-    final at = t.at(SharedClock.ms);
-    if (at > 0) _say('Paused. It waits for you both');
-    unawaited(
-      _change(
-        (w, _) =>
-            Life.holdFilm(w, todayKey(), t.film, at, gone: _me, stays: stays),
+    if (t.alone != null && t.alone != _me) return;
+    if (t.at(SharedClock.ms) > 0) {
+      _say(both ? 'Paused. It waits for you both' : 'Paused. It waits for you');
+    }
+  }
+
+  /// Stops the film I am leaving. Without a connection it is said again until it
+  /// is known, also after I left the world: nobody else stops one that I watch
+  /// alone, and the ticket would run out.
+  Future<void> _holdMine() async {
+    final t = _seen, stays = _besideMe ? widget.uid : null;
+    if (t.alone != null && t.alone != _me) return;
+    final length = filmById(t.film).length, at = t.at(SharedClock.ms);
+    var again = false;
+    while (!Life.over(t, SharedClock.ms, length)) {
+      final o = await _change(
+        (w, _) => Life.holdFilm(
+          w,
+          todayKey(),
+          t.film,
+          at,
+          gone: _me,
+          stays: stays,
+          // Not one that went on or began again in the meantime.
+          showing: again ? t.start : null,
+        ),
         quiet: true,
-      ),
-    );
+      );
+      if (o != null || t.idle) return;
+      again = true;
+      await Future<void>.delayed(const Duration(seconds: 3));
+    }
   }
 
   Future<void> _filmOver() async {
@@ -3520,6 +3653,7 @@ class WorldScreenState extends ConsumerState<WorldScreen>
         return CinemaView(
           key: ValueKey(film.id),
           film: film,
+          list: _chapterList,
           ticket: t,
           me: (id: _me, look: _mine),
           them: (id: widget.uid, look: _them.avatar, name: _them.displayName),
@@ -3545,6 +3679,26 @@ class WorldScreenState extends ConsumerState<WorldScreen>
                 at,
                 gone: widget.uid,
                 stays: _me,
+                showing: t.start,
+              ),
+              quiet: true,
+            ),
+          ),
+          hidden: !_settings.showOnline,
+          onAlone: () => _change(
+            (w, _) =>
+                Life.watchAlone(w, todayKey(), film.id, _me, SharedClock.ms),
+          ),
+          onAway: (at) => unawaited(
+            _change(
+              (w, _) => Life.holdFilm(
+                w,
+                todayKey(),
+                film.id,
+                at,
+                gone: _me,
+                stays: _besideMe ? widget.uid : null,
+                showing: t.start,
               ),
               quiet: true,
             ),

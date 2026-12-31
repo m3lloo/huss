@@ -136,7 +136,7 @@ class _HeartCatchGameState extends State<HeartCatchGame>
   final _floats = <FloatText>[];
   Size _size = Size.zero;
   double _basket = 0.5;
-  double _lastT = 0;
+  double _lastT = 0, _played = 0;
   double _spawn = 0.4;
   double _flash = -9;
   int _score = 0;
@@ -157,9 +157,11 @@ class _HeartCatchGameState extends State<HeartCatchGame>
   }
 
   void _tick(Duration d) {
-    final t = d.inMicroseconds / 1e6;
-    final dt = (t - _lastT).clamp(0.0, 0.05);
-    _lastT = t;
+    final at = d.inMicroseconds / 1e6;
+    final dt = (at - _lastT).clamp(0.0, 0.05);
+    _lastT = at;
+    // Away in another app does not count.
+    final t = _played += dt;
     if (_done || _size.isEmpty) {
       _clock.value = t;
       return;
@@ -356,7 +358,7 @@ class _PopHeartsGameState extends State<PopHeartsGame>
   late final Ticker _ticker;
   final _holes = List<_Hole?>.filled(9, null);
   final _floats = <FloatText>[];
-  double _lastT = 0;
+  double _lastT = 0, _played = 0;
   double _spawn = 0.3;
   double _shake = -9;
   int _score = 0;
@@ -376,9 +378,11 @@ class _PopHeartsGameState extends State<PopHeartsGame>
   }
 
   void _tick(Duration d) {
-    final t = d.inMicroseconds / 1e6;
-    final dt = (t - _lastT).clamp(0.0, 0.05);
-    _lastT = t;
+    final at = d.inMicroseconds / 1e6;
+    final dt = (at - _lastT).clamp(0.0, 0.05);
+    _lastT = at;
+    // Away in another app does not count.
+    final t = _played += dt;
     if (!_done) {
       for (var i = 0; i < 9; i++) {
         final h = _holes[i];
@@ -606,6 +610,14 @@ class _MemoryRushGameState extends State<MemoryRushGame> {
   final _up = <int>[];
   final _matched = <int>{};
   final _watch = Stopwatch()..start();
+
+  /// Away in another app does not count.
+  late final _life = AppLifecycleListener(
+    onHide: _watch.stop,
+    onShow: () {
+      if (_matched.length < _deck.length) _watch.start();
+    },
+  );
   Timer? _tick;
   Timer? _back;
   int _moves = 0;
@@ -614,6 +626,7 @@ class _MemoryRushGameState extends State<MemoryRushGame> {
   @override
   void initState() {
     super.initState();
+    _life;
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
@@ -623,6 +636,7 @@ class _MemoryRushGameState extends State<MemoryRushGame> {
   void dispose() {
     _tick?.cancel();
     _back?.cancel();
+    _life.dispose();
     super.dispose();
   }
 
@@ -839,66 +853,68 @@ class _Love2048GameState extends State<Love2048Game> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 12, 8),
-          child: Row(
-            children: [
-              Text('Score ', style: TextStyle(color: AppColors.textMuted)),
-              Text('${_board.score}', style: displayStyle(26)),
-              const Spacer(),
-              TextButton.icon(
-                onPressed: _over ? null : () => widget.run.finish(_board.score),
-                icon: const Icon(Icons.savings_rounded),
-                label: const Text('Cash out'),
-              ),
-            ],
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onPanEnd: (d) {
+        final v = d.velocity.pixelsPerSecond;
+        if (v.distance < 180) return;
+        if (v.dx.abs() > v.dy.abs()) {
+          _swipe(v.dx > 0 ? Dir.right : Dir.left);
+        } else {
+          _swipe(v.dy > 0 ? Dir.down : Dir.up);
+        }
+      },
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 12, 8),
+            child: Row(
+              children: [
+                Text('Score ', style: TextStyle(color: AppColors.textMuted)),
+                Text('${_board.score}', style: displayStyle(26)),
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: _over
+                      ? null
+                      : () => widget.run.finish(_board.score),
+                  icon: const Icon(Icons.savings_rounded),
+                  label: const Text('Cash out'),
+                ),
+              ],
+            ),
           ),
-        ),
-        Expanded(
-          child: Center(
-            child: LayoutBuilder(
-              builder: (context, box) {
-                final side = math.max(
-                  120.0,
-                  math.min(
-                    math.min(box.maxWidth - 32, box.maxHeight - 16),
-                    380.0,
-                  ),
-                );
-                const gap = 8.0;
-                final cell = (side - gap * 5) / 4;
-                Widget tile(Tile2048 t, {bool ghost = false}) {
-                  final merged = _board.mergedIds.contains(t.id);
-                  return AnimatedPositioned(
-                    key: ValueKey(ghost ? 'g${t.id}' : 't${t.id}'),
-                    duration: const Duration(milliseconds: 130),
-                    curve: Curves.easeOutCubic,
-                    left: gap + t.col * (cell + gap),
-                    top: gap + t.row * (cell + gap),
-                    width: cell,
-                    height: cell,
-                    child: _TileBox(
-                      key: ValueKey('${t.id}:${t.value}:$ghost'),
-                      value: t.value,
-                      pop: ghost ? 1 : (merged ? 1.2 : 0),
+          Expanded(
+            child: Center(
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final side = math.max(
+                    120.0,
+                    math.min(
+                      math.min(box.maxWidth - 32, box.maxHeight - 16),
+                      380.0,
                     ),
                   );
-                }
+                  const gap = 8.0;
+                  final cell = (side - gap * 5) / 4;
+                  Widget tile(Tile2048 t, {bool ghost = false}) {
+                    final merged = _board.mergedIds.contains(t.id);
+                    return AnimatedPositioned(
+                      key: ValueKey(ghost ? 'g${t.id}' : 't${t.id}'),
+                      duration: const Duration(milliseconds: 130),
+                      curve: Curves.easeOutCubic,
+                      left: gap + t.col * (cell + gap),
+                      top: gap + t.row * (cell + gap),
+                      width: cell,
+                      height: cell,
+                      child: _TileBox(
+                        key: ValueKey('${t.id}:${t.value}:$ghost'),
+                        value: t.value,
+                        pop: ghost ? 1 : (merged ? 1.2 : 0),
+                      ),
+                    );
+                  }
 
-                return GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onPanEnd: (d) {
-                    final v = d.velocity.pixelsPerSecond;
-                    if (v.distance < 180) return;
-                    if (v.dx.abs() > v.dy.abs()) {
-                      _swipe(v.dx > 0 ? Dir.right : Dir.left);
-                    } else {
-                      _swipe(v.dy > 0 ? Dir.down : Dir.up);
-                    }
-                  },
-                  child: Container(
+                  return Container(
                     width: side,
                     height: side,
                     decoration: BoxDecoration(
@@ -941,20 +957,20 @@ class _Love2048GameState extends State<Love2048Game> {
                           ),
                       ],
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 24),
-          child: Text(
-            'Swipe anywhere',
-            style: TextStyle(color: AppColors.textMuted, fontSize: 12.5),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 24),
+            child: Text(
+              'Swipe anywhere',
+              style: TextStyle(color: AppColors.textMuted, fontSize: 12.5),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

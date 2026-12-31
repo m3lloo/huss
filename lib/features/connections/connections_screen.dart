@@ -165,7 +165,8 @@ class _AddSomeoneTabState extends ConsumerState<_AddSomeoneTab> {
     });
     try {
       final p = await ref.read(connectionRepositoryProvider).findByCode(code);
-      if (!mounted) return;
+      // Another code was typed meanwhile: this is not the person it is for.
+      if (!mounted || _controller.text != code) return;
       setState(() {
         if (p == null) {
           _error = 'No one has that HUSS code. Check the number and try again.';
@@ -176,7 +177,9 @@ class _AddSomeoneTabState extends ConsumerState<_AddSomeoneTab> {
         }
       });
     } catch (e) {
-      if (mounted) setState(() => _error = _failure(e));
+      if (mounted && _controller.text == code) {
+        setState(() => _error = _failure(e));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -226,6 +229,9 @@ class _AddSomeoneTabState extends ConsumerState<_AddSomeoneTab> {
       _error = digits.isEmpty
           ? 'Nothing to paste. Copy a HUSS code first.'
           : null;
+      // Whoever is shown belongs to the code that was there before.
+      _found = null;
+      _sentNote = null;
     });
   }
 

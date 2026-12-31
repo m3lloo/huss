@@ -3,6 +3,45 @@
 Versions follow `MAJOR.MINOR.PATCH+BUILD` in `pubspec.yaml`. Bump the build number
 (`+N`) on every build you install, and the version when features change.
 
+## 1.6.0+12 - Ten new movies
+
+- After every update, HUSS opens once with a "What's new" window.
+- A new opening: your own character whispers, shouts HUSS HUSS HUSS from six camera angles, and ends up in the HUSS logo. The sound is the same.
+- Every movie can be watched alone now, only Jump Then Fall takes the two of you. Your partner can still sit down and join, and it pauses when you leave or put HUSS away.
+- Ten new short movies in the cinema, 11 to 17 minutes each, with their own places and music:
+
+- The House That Remembers and The Last Show (scary, no blood)
+- The Distance Between Us and The Things We Left Behind (romance)
+- Table Number Seven (drama)
+- The Eleventh Passenger (thriller)
+- The Lighthouse at the End of the World (mystery)
+- The Letters Between Sleep (science fiction)
+- Eight Percent (survival)
+- The Treasure That Was Never Lost (adventure)
+
+Fixed:
+
+- Notifications: a tap on one opens the person it is about, and they work right after being allowed later on.
+- Films, rides and the photobooth stay together on a slow connection.
+- Windows that open by themselves come one after another instead of on top of each other.
+- Waiting for midnight under the New Year fireworks no longer opens them twice.
+- Back closes the list of chapters instead of leaving the film.
+- Food given on a bad connection is no longer lost when it arrives late.
+- A streak restore is not used up when you two already started a new streak.
+- The home-screen widget keeps its person when HUSS starts, and does not stay on "Sending...".
+- The question of the day changes at midnight UTC while it is open.
+- Heart Catch, Pop Hearts and Memory Rush wait while you are in another app, and 2048 takes a swipe anywhere.
+- The opening is silent when the HUSS sound is off or in quiet hours, the data export is complete, and the QR code does not mind a wrong clock.
+- Food is not lost any more when a gift and an order come at the same moment, when you order again before eating, when you go somewhere else, or when two messages follow each other quickly. A gift on a slow connection does not count twice.
+- You can walk through the gate of the fair, the arches, and under the lights and flags.
+- An answer typed yesterday does not go out under the question of today, and countdowns and the calendar move on at midnight.
+- The update window gives up after 20 seconds without an answer, instead of staying on "Starting...".
+- After signing out, the next person on the phone does not get the notifications of the one before.
+- A HUSS that did arrive is no longer reported as refused, and a streak is never worked out from half the history.
+- Films do not jump back after choosing another chapter or stop again right after both were ready, and people turn round instead of flipping in one frame.
+- The New Year colours come and go while HUSS stays open.
+- Sync Tap does not start when one of you has left, and pressing Back while something is being deleted goes back one page, not two.
+
 ## 1.5.0+11 - Happy New Year
 
 Both phones need this version: food, rides, the photobooth and the weather are told to the other phone in a new way. The love story is longer now, so a music file of your own has to be chosen again, on both phones.

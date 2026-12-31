@@ -238,7 +238,15 @@ const _nigiri = 'Nigiri', _rolls = 'Rolls', _noodles = 'Noodles';
 const _hot = 'Hot dishes', _dessert = 'Sweet', _tea = 'Drinks';
 
 Dish _table(String id, String name, String about, int price, String group) =>
-    Dish(id, name, about, price, group: group, seated: true);
+    Dish(
+      id,
+      name,
+      about,
+      price,
+      group: group,
+      seated: true,
+      drink: group == _tea,
+    );
 
 final hiromitsuMenu = <Dish>[
   _table(

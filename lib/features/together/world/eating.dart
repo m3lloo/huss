@@ -79,7 +79,11 @@ class Eating {
   /// When in a mouthful the teeth close.
   static const _bite = .44;
 
-  static bool isDrink(String dish) => dishById(dish)?.drink ?? false;
+  /// The ones from our own kitchen are on no menu.
+  static const _homemade = {'smoothies', 'lemonades', 'homecocoa'};
+
+  static bool isDrink(String dish) =>
+      dishById(dish)?.drink ?? _homemade.contains(dish);
 
   static int mouthfulsOf(String dish) => mealFor(dish).bites.length.clamp(4, 7);
 

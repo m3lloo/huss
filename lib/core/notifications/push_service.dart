@@ -43,10 +43,23 @@ class PushService {
     }
   }
 
+  /// The same without asking anything, for when it was allowed later on.
+  Future<void> registerIfAllowed(String uid) async {
+    if (_uid == uid && _token != null) return;
+    try {
+      final now = await FirebaseMessaging.instance.getNotificationSettings();
+      if (now.authorizationStatus != AuthorizationStatus.authorized) return;
+      await register(uid);
+    } catch (e) {
+      debugPrint('HUSS push: could not look: $e');
+    }
+  }
+
   static const _stale = 'pushTokenStale';
 
-  /// If the last person signed out without a connection, this phone's token is
-  /// still on their account. A new one makes sure their HUSSes stop here.
+  /// If the last person signed out without a connection, or before this phone
+  /// knew its token, that token is still on their account. A new one makes sure
+  /// their HUSSes stop here.
   Future<void> _forgetOldToken(FirebaseMessaging messaging) async {
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getBool(_stale) != true) return;
@@ -80,7 +93,12 @@ class PushService {
     _refreshSub = null;
     _uid = null;
     _token = null;
-    if (uid == null || token == null) return;
+    if (uid == null || token == null) {
+      // Not registered since the app started (notifications were off, or it
+      // was too soon), but it may well have been before that.
+      await _markStale();
+      return;
+    }
     try {
       await FirebaseFirestore.instance
           .collection('userDevices')
@@ -94,10 +112,14 @@ class PushService {
       );
     } catch (e) {
       debugPrint('HUSS push: unregister failed: $e');
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setBool(_stale, true);
-      } catch (_) {}
+      await _markStale();
     }
+  }
+
+  Future<void> _markStale() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_stale, true);
+    } catch (_) {}
   }
 }

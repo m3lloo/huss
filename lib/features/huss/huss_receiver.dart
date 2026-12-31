@@ -49,7 +49,7 @@ class _HussReceiverState extends ConsumerState<HussReceiver> {
   @override
   void initState() {
     super.initState();
-    _life = AppLifecycleListener(onResume: _tellWaiting);
+    _life = AppLifecycleListener(onResume: _onResume);
     final uid = ref.read(sessionProvider).user?.uid;
     if (uid != null) {
       _listen(uid);
@@ -89,11 +89,19 @@ class _HussReceiverState extends ConsumerState<HussReceiver> {
     }
   }
 
+  void _onResume() {
+    _tellWaiting();
+    // Notifications may just have been allowed in the settings of Android.
+    final uid = ref.read(sessionProvider).user?.uid;
+    if (uid == null || BackgroundMusic.instance.disabledForTests) return;
+    unawaited(PushService.instance.registerIfAllowed(uid));
+  }
+
   /// Tapping the notification opens HUSS Received for that sender (or Activity
   /// if the message carries no sender).
   void _openFrom(RemoteMessage m) {
     if (!mounted) return;
-    final from = m.data['from'];
+    final from = m.data['sender'];
     final router = GoRouter.of(context);
     if (m.data['type'] == 'reaction') {
       router.go(Routes.activity);

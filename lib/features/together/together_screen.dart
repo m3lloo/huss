@@ -76,12 +76,13 @@ class TogetherScreen extends ConsumerWidget {
         final me = ref.watch(sessionProvider).profile;
         final space = ref.watch(spaceProvider(uid)).value ?? const Space();
         final dates = ref.watch(datesProvider(uid)).value ?? const [];
-        final today = DatePlan.dayKey(DateTime.now());
+        final now = ref.watch(todayProvider);
+        final today = DatePlan.dayKey(now);
         final next = dates
             .where((d) => d.day.compareTo(today) >= 0)
             .firstOrNull;
         final counts = ref.watch(countdownsProvider(uid)).value ?? const [];
-        final nextCount = nextCountdown(counts, DateTime.now());
+        final nextCount = nextCountdown(counts, now);
         final strips =
             stripsOf(ref, uid).length +
             (ref.watch(snapsProvider(uid)).value?.length ?? 0);
@@ -143,7 +144,7 @@ class TogetherScreen extends ConsumerWidget {
                 title: 'Countdowns',
                 subtitle: nextCount == null
                     ? 'To your next big day'
-                    : '${nextCount.title}: ${countdownLabel(nextCount, DateTime.now())}',
+                    : '${nextCount.title}: ${countdownLabel(nextCount, now)}',
                 onTap: () => context.push('$base/dates'),
               ),
             ]),

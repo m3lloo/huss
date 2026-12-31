@@ -1,6 +1,10 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/session.dart';
+import '../../core/utils/shared_clock.dart';
 import '../../domain/models/connection.dart';
 import '../../domain/models/moments.dart';
 import '../../domain/models/space.dart';
@@ -60,6 +64,24 @@ Future<void> untilArrived(bool Function() arrived) async {
     await Future<void>.delayed(const Duration(milliseconds: 50));
   }
 }
+
+/// Today, on this phone's calendar. Changes at midnight, and when the app is
+/// opened again after a night in the background: on the day itself a countdown
+/// may not say "Tomorrow" any more.
+final todayProvider = Provider.autoDispose<DateTime>((ref) {
+  final now = SharedClock.now();
+  final next = DateTime(now.year, now.month, now.day + 1);
+  final timer = Timer(
+    next.difference(now) + const Duration(seconds: 1),
+    ref.invalidateSelf,
+  );
+  final life = AppLifecycleListener(onResume: ref.invalidateSelf);
+  ref.onDispose(() {
+    timer.cancel();
+    life.dispose();
+  });
+  return DateTime(now.year, now.month, now.day);
+});
 
 /// A live game document, kept in step between the two phones.
 final liveProvider = StreamProvider.autoDispose

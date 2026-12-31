@@ -142,7 +142,11 @@ class _DateDetailScreenState extends ConsumerState<DateDetailScreen> {
     if (ok != true || !mounted) return;
     await _run(() async {
       await ref.read(spaceRepositoryProvider).deleteDate(_pair, widget.day);
-      if (mounted) Navigator.of(context).maybePop();
+      if (!mounted) return;
+      // Left already while it was being deleted: not one page further back.
+      if (ModalRoute.isCurrentOf(context) ?? true) {
+        Navigator.of(context).maybePop();
+      }
     });
   }
 
@@ -231,13 +235,7 @@ class _DateDetailScreenState extends ConsumerState<DateDetailScreen> {
                 )
                 .value ??
             const <DatePhoto>[];
-        final past = parsed.isBefore(
-          DateTime(
-            DateTime.now().year,
-            DateTime.now().month,
-            DateTime.now().day,
-          ),
-        );
+        final past = parsed.isBefore(ref.watch(todayProvider));
         return Scaffold(
           backgroundColor: AppColors.background,
           body: ListView(

@@ -127,7 +127,7 @@ class _DateCalendarScreenState extends ConsumerState<DateCalendarScreen> {
                     child: MonthGrid(
                       month: _month,
                       marked: byDay.keys.toSet(),
-                      today: DateTime.now(),
+                      today: ref.watch(todayProvider),
                       onTap: (d) => _open(DatePlan.dayKey(d)),
                     ),
                   ),

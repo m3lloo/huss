@@ -25,6 +25,10 @@ const _slice = <Color>[
   Color(0xFFFF8F7A),
 ];
 
+/// The next day on the calendar. A day later by the clock can still be the same
+/// date, or one too far, when the clocks change.
+DateTime dayAfter(DateTime d) => DateTime(d.year, d.month, d.day + 1);
+
 /// Date Roulette: spin for a date idea, then plan it in your calendar. With
 /// both of you here it is one wheel: whoever spins it, it turns on both phones
 /// and stops at the same date.
@@ -70,16 +74,32 @@ class _RouletteScreenState extends ConsumerState<RouletteScreen>
       live.edit(
         context,
         'room',
-        (_) => jsonEncode({
+        (cur) => jsonEncode({
           'k': 'spin',
           'i': pick,
           't': turns,
           'l': '',
           'by': live.me,
           'n': at,
+          'gifts': ?_giftsIn(cur),
         }),
       ),
     );
+  }
+
+  /// What was given in our little world goes along, as with every other message
+  /// there: a phone only hears the last one, and would miss the gift.
+  static List<Object?>? _giftsIn(String? data) {
+    try {
+      final m = jsonDecode(data!) as Map;
+      final all = [
+        if (m['gifts'] case final List before) ...before,
+        if (m['k'] == 'give') [m['by'], m['n'], m['d']],
+      ];
+      return all.isEmpty ? null : all.sublist(math.max(0, all.length - 6));
+    } catch (_) {
+      return null;
+    }
   }
 
   /// My partner spun it. When we both did, the last one counts, on both phones.
@@ -188,7 +208,7 @@ class _RouletteScreenState extends ConsumerState<RouletteScreen>
               const SizedBox(height: 12),
               FilledButton.icon(
                 onPressed: () => context.push(
-                  '${Routes.together}/${widget.uid}/dates/${DatePlan.dayKey(DateTime.now().add(const Duration(days: 1)))}'
+                  '${Routes.together}/${widget.uid}/dates/${DatePlan.dayKey(dayAfter(DateTime.now()))}'
                   '?idea=${Uri.encodeQueryComponent(dateIdeas[_picked!])}',
                 ),
                 icon: const Icon(Icons.event_rounded),

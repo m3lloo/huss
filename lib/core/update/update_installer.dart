@@ -31,8 +31,11 @@ Future<UpdateOutcome> installUpdate(
   UpdateInfo info, {
   required ValueChanged<double?> onProgress,
   http.Client? client,
+  Duration answerWithin = const Duration(seconds: 20),
 }) async {
-  if (kIsWeb || !Platform.isAndroid) return UpdateOutcome.failed;
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    return UpdateOutcome.failed;
+  }
   final http_ = client ?? http.Client();
   try {
     if (await _channel.invokeMethod<bool>('canInstall') != true) {
@@ -43,7 +46,11 @@ Future<UpdateOutcome> installUpdate(
     final file = File('$dir/huss-update.apk');
     if (await file.exists()) await file.delete();
 
-    final res = await http_.send(http.Request('GET', Uri.parse(info.apkUrl)));
+    // A weak signal or a login page may never answer, and the dialog of this
+    // cannot be closed by hand.
+    final res = await http_
+        .send(http.Request('GET', Uri.parse(info.apkUrl)))
+        .timeout(answerWithin);
     if (res.statusCode != 200) return UpdateOutcome.failed;
     final total = res.contentLength;
     var got = 0;

@@ -14,6 +14,22 @@ const _channel = MethodChannel('huss/widget');
 abstract final class HussWidget {
   static (String, String)? _last;
 
+  /// Whose name was left on it the last time, if any.
+  static Future<String?> target() async {
+    try {
+      final t = await _channel.invokeMapMethod<String, String>('getTarget');
+      final uid = t?['uid'] ?? '';
+      return uid.isEmpty ? null : uid;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// HUSS was opened again. The widget may have written something on itself
+  /// meanwhile ("Open HUSS to check"), so the next [setTarget] goes through also
+  /// when it is for the same person, and wipes that away.
+  static void opened() => _last = null;
+
   /// Called when the person selected on Home changes (and on sign-out with null).
   static Future<void> setTarget({String? uid, String? name}) async {
     final now = (uid ?? '', name ?? '');

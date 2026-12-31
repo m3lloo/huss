@@ -53,18 +53,13 @@ extension WorldMeals on WorldScreenState {
     _update(() => _panel = null);
     // Walked off meanwhile: then it is eaten on the way.
     if (d.seated && _stillIn(level)) {
-      if (_dinner?.course != Course.eaten && _atTable(me)) {
-        // My partner was just ahead of me, or there is one already.
-        _keep(d.id);
-      } else {
-        await _meal(d.id, d.name);
-      }
+      await _serve(d.id, d.name);
       return;
     }
     for (var i = 0; i < want; i++) {
-      me.hands.take(d.id);
+      // A gift may have come in between: then it waits for a free hand.
+      _hold(d.id);
     }
-    _nearStale = true;
     unawaited(_sounds.play('pop', volume: .5));
     _say(
       want == 2
@@ -76,16 +71,43 @@ extension WorldMeals on WorldScreenState {
     unawaited(_sendPosition());
   }
 
-  /// [dish] is mine: in my hand, or as soon as one is free.
+  /// [dish] is mine: in my hand, or as soon as one is free. Whether it is there
+  /// now.
+  bool _hold(String dish) {
+    _nearStale = true;
+    if (me.hands.take(dish)) return true;
+    _later.add(dish);
+    return false;
+  }
+
+  /// The same, and it says so.
   void _keep(String dish) {
-    if (me.hands.take(dish)) {
+    if (_hold(dish)) {
       _say('${_nameOf(dish)} is for later, in your hand');
       unawaited(_sendPosition());
     } else {
-      _later.add(dish);
       _say('${_nameOf(dish)} is for when your hands are free');
     }
-    _nearStale = true;
+  }
+
+  /// What I paid for or cooked comes to a table.
+  Future<void> _serve(String dish, String name) async {
+    if (_close || _dinner?.course != Course.eaten && _atTable(me)) {
+      // My partner was just ahead of me, or there is one already.
+      _keep(dish);
+      return;
+    }
+    // One I never ate makes room for this one, but is not thrown away.
+    if (_untouched case final m?) _keep(m.dish);
+    await _meal(dish, name);
+  }
+
+  /// The dish of mine on the table that nobody has begun with.
+  Meal? get _untouched {
+    final m = _dinner;
+    return m != null && m.mine && m.course.index <= Course.ready.index
+        ? m
+        : null;
   }
 
   /// My partner ordered at [began]. Whether that is the one on the table: when
@@ -93,7 +115,10 @@ extension WorldMeals on WorldScreenState {
   /// loses what they paid for.
   bool _makeRoomForMeal(int began) {
     final m = _dinner;
-    if (m == null || !m.mine || m.course == Course.eaten || !_atTable(me)) {
+    if (m == null || !m.mine || m.course == Course.eaten) return true;
+    if (!_atTable(me)) {
+      // Mine from before, that I got up from.
+      if (_untouched != null) _keep(m.dish);
       return true;
     }
     if (!CarryNote.yields(m.at, began, first: widget.uid.compareTo(_me) < 0)) {
@@ -144,6 +169,11 @@ extension WorldMeals on WorldScreenState {
 
   void _give() {
     if (!_free || me.hands.empty || you.hands.full) return;
+    if (_slow != null) {
+      // It may be theirs already: giving it again would make two of it.
+      _say('The last one is still on its way to ${_them.displayName}');
+      return;
+    }
     // What I am eating is mine.
     var hand = me.hands.toGive;
     if (me.eating?.hand == hand) hand ^= 1;
@@ -155,6 +185,7 @@ extension WorldMeals on WorldScreenState {
     double r(double v) => double.parse(v.toStringAsFixed(2));
     _handOver(dish, mine: true, from: hand);
     final g = _gift!;
+    // One time for it, however often it is sent: only then it counts once.
     unawaited(
       _tell({
         'k': 'give',
@@ -162,8 +193,9 @@ extension WorldMeals on WorldScreenState {
         'h': hand,
         'mx': r(me.pos.dx),
         'mz': r(me.pos.dy),
-      }).then((ok) {
+      }, at: SharedClock.ms).then((ok) {
         g.sent = ok;
+        if (_slow == g) _slow = null;
         if (!mounted || !ok || !g.over) return;
         // It took so long that I had it back already.
         if (me.hands[hand] == dish && me.eating?.hand != hand) {
@@ -224,19 +256,25 @@ extension WorldMeals on WorldScreenState {
     _handOver(dish, mine: false, from: you.hands[from] == dish ? from : 0);
   }
 
-  String _nameOf(String dish) => dishById(dish)?.name ?? 'something nice';
+  String _nameOf(String dish) =>
+      dishById(dish)?.name ??
+      recipes.where((r) => r.dish == dish).firstOrNull?.name ??
+      'something nice';
 
   void _given(_Gift g) {
     _update(() => _gift = null);
     if (g.mine && g.sent != true) {
       // Without a connection it never got there.
       g.over = true;
+      if (g.sent == null) _slow = g;
       _nearStale = true;
+      _catchUp();
       return;
     }
     final from = _walkerOf(g.mine), to = _walkerOf(!g.mine);
     if (from.hands[g.from] == g.dish) from.hands.drop(g.from);
-    to.hands.take(g.dish);
+    // With my hands full meanwhile it is still mine.
+    g.mine ? to.hands.take(g.dish) : _hold(g.dish);
     _nearStale = true;
     _hearts = _clock.value;
     final mid = (me.pos + you.pos) / 2;
@@ -247,6 +285,7 @@ extension WorldMeals on WorldScreenState {
     } else {
       _say('${_them.displayName} gave you: ${_nameOf(g.dish)}');
     }
+    _catchUp();
     unawaited(_sendPosition());
   }
 
@@ -334,6 +373,13 @@ extension WorldMeals on WorldScreenState {
             : table;
       }
     }
+    if (m != null &&
+        m.course == Course.eaten &&
+        !_atTable(me) &&
+        !_atTable(you)) {
+      // Whoever got up last leaves nothing but an empty plate.
+      _dinner = null;
+    }
     if (m == null || m.course != Course.eating) return;
     final was = Eating.bitesAt(m.dish, m.ate);
     if (_atTable(me) || _atTable(you)) m.ate += dt;
@@ -369,7 +415,7 @@ extension WorldMeals on WorldScreenState {
     final t = _table(table);
     if (t == null) {
       // Nowhere to sit: something for on the way.
-      if (me.hands.take(dish)) unawaited(_sendPosition());
+      if (treat ? me.hands.take(dish) : _hold(dish)) unawaited(_sendPosition());
       return;
     }
     final two = _withMe;
@@ -429,7 +475,9 @@ extension WorldMeals on WorldScreenState {
       if (n != _sceneNo || meal.course != Course.coming) return;
       _frame = _served;
     }
-    final talks = servedTalk[cook?.who.id ?? ''] ?? servedTalk['']!;
+    final talks = cook == null && treat
+        ? treatedTalk
+        : servedTalk[cook?.who.id ?? ''] ?? servedTalk['']!;
     final day = DateTime.now().day + name.length;
     await story.play([
       if (treat) const Beat.say('', '{you} is treating you.'),
@@ -518,6 +566,8 @@ extension WorldMeals on WorldScreenState {
     if (m.course == Course.coming) {
       // Off before it came: it is put down anyway.
       _sceneNo++;
+      // The camera may still be walking along with it.
+      _frame = null;
       _waiter
         ?..hurry()
         ..thanked();

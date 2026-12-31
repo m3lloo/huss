@@ -26,6 +26,17 @@ StripCard _card(int at, {String paper = 'Film roll'}) => StripCard(
 );
 
 void main() {
+  // The real jobs of each day, unlike in the other tests.
+  setUp(() => jobsOfDay = null);
+
+  test('every job has its day', () {
+    final all = {
+      for (var i = 0; i < 365; i++)
+        ...tasksOf(todayKey(DateTime.utc(2027, 1, 1 + i))).map((t) => t.id),
+    };
+    expect(all, {for (final t in dailyTasks) t.id});
+  });
+
   group('the gallery', () {
     test('a strip is kept as it was taken, on both phones', () {
       final w = Life.photos(const WorldLife(), _day, 20, _card(7)).life;

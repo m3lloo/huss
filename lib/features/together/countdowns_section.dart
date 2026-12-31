@@ -74,7 +74,7 @@ class CountdownsSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final now = DateTime.now();
+    final now = ref.watch(todayProvider);
     final all = [...(ref.watch(countdownsProvider(uid)).value ?? const [])]
       ..sort((a, b) => Countdown.bySoonest(a, b, now));
     final online = isOnline(ref);

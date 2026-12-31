@@ -58,9 +58,8 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
       final connections = await ref.read(connectionsProvider.future);
       final events = await ref
           .read(hussRepositoryProvider)
-          .watchEvents(user.uid, limit: 5000)
-          .first
-          .timeout(const Duration(seconds: 20));
+          .history(user.uid)
+          .timeout(const Duration(seconds: 60));
       final json = buildDataExport(
         user: user,
         profile: profile,

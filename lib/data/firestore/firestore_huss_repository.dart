@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/utils/newest.dart';
 import '../../core/utils/shared_clock.dart';
 import '../../domain/huss_logic.dart';
 import '../../domain/models/auth_user.dart';
@@ -72,6 +73,10 @@ class FirestoreHussRepository implements HussRepository {
     } on FirebaseException catch (e) {
       switch (e.code) {
         case 'permission-denied':
+          if (await _isThere(key)) {
+            unawaited(lastPush = _push.notifyHuss(key));
+            return;
+          }
           throw const AppFailure(
             'WAIT A LITTLE! You can HUSS them again in a few seconds, and only people you are connected to.',
           );
@@ -84,6 +89,21 @@ class FirestoreHussRepository implements HussRepository {
           debugPrint('HUSS send: unmapped error ${e.code}');
           throw const AppFailure('Something went wrong. Please try again.');
       }
+    }
+  }
+
+  /// Whether the HUSS [key] went out after all. When the answer to the first
+  /// try gets lost, it is tried again, and refused because it exists by then.
+  Future<bool> _isThere(String key) async {
+    try {
+      final d = await _db
+          .collection('huss')
+          .doc(key)
+          .get(const GetOptions(source: Source.server))
+          .timeout(const Duration(seconds: 5));
+      return d.exists;
+    } catch (_) {
+      return false; // nobody may read one that does not exist
     }
   }
 
@@ -182,6 +202,17 @@ class FirestoreHussRepository implements HussRepository {
       .where('to', isEqualTo: to);
 
   @override
+  Future<List<HussEvent>> history(String myUid) async {
+    const server = GetOptions(source: Source.server);
+    final huss = _db.collection('huss');
+    final both = await Future.wait([
+      huss.where('from', isEqualTo: myUid).get(server),
+      huss.where('to', isEqualTo: myUid).get(server),
+    ]);
+    return _toEvents([for (final q in both) ...q.docs], myUid);
+  }
+
+  @override
   Future<int> countWith(String myUid, String otherUid) async {
     final both = await Future.wait([
       _between(myUid, otherUid).count().get(),
@@ -192,9 +223,12 @@ class FirestoreHussRepository implements HussRepository {
 
   @override
   Future<Set<int>> mutualDaysWith(String myUid, String otherUid) async {
+    // From the server: what this phone still has may be a part of it, and the
+    // streak made of that would be saved for both.
+    const server = GetOptions(source: Source.server);
     final both = await Future.wait([
-      _between(myUid, otherUid).get(),
-      _between(otherUid, myUid).get(),
+      _between(myUid, otherUid).get(server),
+      _between(otherUid, myUid).get(server),
     ]);
     Set<int> days(QuerySnapshot<Map<String, dynamic>> q) => {
       for (final d in q.docs)
@@ -295,11 +329,17 @@ class FirestoreHussRepository implements HussRepository {
     String myUid,
   ) async {
     final out = <HussEvent>[];
+    // Each person is asked for once. Somebody whose account is gone is not
+    // remembered by the profiles, and would be asked for with every HUSS.
+    final people = <String, UserProfile?>{};
     for (final d in docs) {
       final data = d.data();
       final sentByMe = data['from'] == myUid;
       final otherUid = (sentByMe ? data['to'] : data['from']) as String;
-      final other = await _whoIs(otherUid);
+      if (!people.containsKey(otherUid)) {
+        people[otherUid] = await _whoIs(otherUid);
+      }
+      final other = people[otherUid];
       if (other == null) continue;
       final ts = data['createdAt'];
       out.add(
@@ -347,10 +387,12 @@ class FirestoreHussRepository implements HussRepository {
     final subs = <StreamSubscription<QuerySnapshot<Map<String, dynamic>>>>[];
     List<QueryDocumentSnapshot<Map<String, dynamic>>>? sent, received;
 
+    final lists = Newest();
     Future<void> emit() async {
       if (sent == null || received == null || controller.isClosed) return;
-      final all = await _toEvents([...sent!, ...received!], myUid);
-      if (!controller.isClosed) controller.add(all.take(limit).toList());
+      await lists.run(() => _toEvents([...sent!, ...received!], myUid), (all) {
+        if (!controller.isClosed) controller.add(all.take(limit).toList());
+      });
     }
 
     void useFallback(Object e) {

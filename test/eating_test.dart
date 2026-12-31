@@ -224,7 +224,10 @@ void main() {
       await tester.tap(find.bySemanticsLabel(RegExp('^Order Double scoop x2')));
       await wait(tester, 1);
       expect(s.me.hands.count, 2);
-      expect(h.space.space.coins, 200 - (2 * 3 - 1));
+      // On some days a snack for two is one of the jobs, which pays too.
+      final done = WorldLife.decode(h.space.live['life']?.data).done.length;
+      final coins = 200 - (2 * 3 - 1) + done * taskCoins;
+      expect(h.space.space.coins, coins);
       await shot(tester, 'f_two');
       // No room for a third.
       await open(tester, s, 'candystall');
@@ -233,7 +236,7 @@ void main() {
       );
       await wait(tester, .5);
       expect(find.textContaining('hands are full'), findsOneWidget);
-      expect(h.space.space.coins, 195);
+      expect(h.space.space.coins, coins);
       s.backForTest();
       await wait(tester, .5);
 
@@ -302,6 +305,21 @@ void main() {
       await wait(tester, 1);
       await h.bobbyDoes({'k': 'give', 'd': 'churro', 'h': 0, 'l': 'fair'});
       await wait(tester, 1);
+      expect(s.me.hands.right, 'churro');
+    });
+
+    testWidgets('a gift that took minutes to get here is not lost', (
+      tester,
+    ) async {
+      final (h, s) = await both(tester, 'fair', const Offset(1.4, 8.4));
+      await h.bobbyDoes({
+        'k': 'give',
+        'd': 'churro',
+        'h': 0,
+        'l': 'fair',
+        'n': DateTime.now().millisecondsSinceEpoch - 5 * 60000,
+      });
+      await wait(tester, 2.5);
       expect(s.me.hands.right, 'churro');
     });
 
@@ -400,6 +418,11 @@ void main() {
       expect(s.story.playing, isTrue);
       s.story.finish();
       await wait(tester, .5);
+      // On a day whose tasks bring enough, a new level is told first.
+      for (var i = 0; i < 4 && s.story.playing; i++) {
+        s.story.finish();
+        await wait(tester, .5);
+      }
       await tester.tap(find.text('Eat'));
       await wait(tester, 3.4);
       await shot(tester, 'f_home');

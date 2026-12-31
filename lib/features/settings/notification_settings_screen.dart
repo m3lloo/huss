@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/session.dart';
 import '../../core/audio/huss_sound.dart';
+import '../../core/notifications/push_service.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_colors.dart';
 
@@ -44,9 +48,12 @@ class NotificationSettingsScreen extends ConsumerWidget {
     await HussSound.instance.play();
   }
 
-  Future<void> _permission(BuildContext context) async {
+  Future<void> _permission(BuildContext context, String? uid) async {
     try {
       final r = await FirebaseMessaging.instance.requestPermission();
+      if (uid != null) {
+        unawaited(PushService.instance.registerIfAllowed(uid));
+      }
       if (!context.mounted) return;
       showSnack(
         context,
@@ -145,7 +152,8 @@ class NotificationSettingsScreen extends ConsumerWidget {
           title: 'Check notification permission',
           trailing: chevron,
           divider: false,
-          onTap: () => _permission(context),
+          onTap: () =>
+              _permission(context, ref.read(sessionProvider).user?.uid),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),

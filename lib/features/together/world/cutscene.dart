@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/motion/motion.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/text_limit.dart';
 import '../../../core/widgets/blocky_character.dart';
 import '../../../core/widgets/ui.dart';
 import '../../../domain/models/avatar_config.dart';
@@ -293,13 +294,10 @@ class StoryOverlay extends StatelessWidget {
                           TextSpan(
                             children: [
                               TextSpan(
-                                text: text.substring(
-                                  0,
-                                  math.min(n, text.length),
-                                ),
+                                text: text.substring(0, wholeCut(text, n)),
                               ),
                               TextSpan(
-                                text: text.substring(math.min(n, text.length)),
+                                text: text.substring(wholeCut(text, n)),
                                 style: const TextStyle(
                                   color: Colors.transparent,
                                 ),

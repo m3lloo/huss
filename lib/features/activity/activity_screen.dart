@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/session.dart';
 import '../../core/motion/motion.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/utils/shared_clock.dart';
 import '../../core/widgets/block.dart';
 import '../../core/widgets/blocky_character.dart';
 import '../../core/widgets/states.dart';
@@ -28,7 +29,8 @@ enum _ActivityFilter {
 }
 
 String timeAgo(DateTime t, [DateTime? now]) {
-  final d = (now ?? DateTime.now()).difference(t);
+  // What is shown here was written down by the server's clock.
+  final d = (now ?? SharedClock.now()).difference(t);
   if (d.inSeconds < 45) return 'just now';
   if (d.inMinutes < 60) return '${d.inMinutes} min ago';
   if (d.inHours < 24) return '${d.inHours} h ago';

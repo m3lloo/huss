@@ -7,6 +7,20 @@ abstract final class SharedClock {
   /// each time it measures it.
   static Duration skew = Duration.zero;
 
+  /// The skew by a [server] time that was asked for at [before] and known here
+  /// at [after]: it was written about half way. Null when the answer took so
+  /// long (a bad connection, or the app was asleep) that it says too little.
+  static Duration? measured(
+    DateTime server, {
+    required DateTime before,
+    required DateTime after,
+    Duration within = const Duration(seconds: 3),
+  }) {
+    final took = after.difference(before);
+    if (took.isNegative || took > within) return null;
+    return server.difference(before.add(took ~/ 2));
+  }
+
   static DateTime now() => DateTime.now().add(skew);
   static int get ms => now().millisecondsSinceEpoch;
 }

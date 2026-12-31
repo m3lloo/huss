@@ -71,7 +71,8 @@ class PersonScreen extends ConsumerWidget {
       }
       if (!context.mounted) return;
       showSnack(context, block ? 'Blocked $name' : 'Removed $name');
-      context.pop();
+      // Left already meanwhile: not one page further back.
+      if (ModalRoute.isCurrentOf(context) ?? true) context.pop();
     } catch (e) {
       if (context.mounted) {
         showSnack(

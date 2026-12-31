@@ -255,7 +255,15 @@ final FilmShot _sea5 = _beachShot(
     final go = (t / 5.5) % 2.0, k = go < 1 ? go : 2 - go;
     // One reads what the other wrote.
     final (me, mine) = _inHands(
-      _stands(a, -3.2, -.6, .6, t, nod: .2 - .3 * _pulse(14.8, 18, t)),
+      _stands(
+        a,
+        -3.2,
+        -.6,
+        .6,
+        t,
+        nod: .2 - .3 * _pulse(14.8, 18, t),
+        talk: _says(_sea5, 'a', t),
+      ),
       'letter',
     );
     final (you, yours) = _inHands(
@@ -459,7 +467,7 @@ final FilmShot _sea9 = _beachShot(
           8.4,
           11,
           t,
-          then: lit ? _pi - .4 : 1.6,
+          then: turnToward(1.6, _pi - .4, _ease(14.6, 15.1, t)),
           talk: _says(_sea9, 'b', t) && !lit,
         ),
       ],

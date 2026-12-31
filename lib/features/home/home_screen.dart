@@ -22,6 +22,7 @@ import 'streak_restore_dialog.dart';
 import '../../core/motion/motion.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/new_year.dart';
+import '../../core/widgets/dialog_line.dart';
 import '../../core/widgets/block.dart';
 import '../../core/widgets/blocky_character.dart';
 import '../../core/widgets/scene.dart';
@@ -51,6 +52,10 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   String? _selectedUid;
+
+  /// Who is really on the screen: somebody else than [_selectedUid] when that
+  /// friend is gone, or nobody was chosen yet.
+  String? _shown;
   int _burst = 0;
 
   @override
@@ -59,12 +64,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     _selectedUid = widget.initialTo;
     _life;
     _waitForMidnight();
+    unawaited(_startWithWidget());
+  }
+
+  /// Whether it is known whose name is on the home-screen widget. Until then
+  /// nothing is written on it.
+  bool _widgetRead = false;
+
+  /// Nobody was chosen yet since HUSS started: begin with whoever was chosen
+  /// the last time, or the widget would change to somebody else by itself.
+  Future<void> _startWithWidget() async {
+    final uid = await HussWidget.target();
+    if (!mounted) return;
+    setState(() {
+      _widgetRead = true;
+      _selectedUid ??= uid;
+    });
   }
 
   /// A timer stands still while the phone sleeps, and the app can stay open for
   /// days: so it is set again every time somebody comes back.
   late final _life = AppLifecycleListener(
     onResume: () {
+      HussWidget.opened();
       if (mounted) setState(_waitForMidnight);
     },
   );
@@ -104,9 +126,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       return;
     }
     settings.markSeen(key);
+    // Waiting for midnight under the fireworks: they say it themselves.
+    if (newYearOpen) return;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await missedHussesTold();
-      if (mounted) await showNewYear(context, mine: mine, theirs: theirs);
+      if (!mounted) return;
+      await inLine(
+        context,
+        () => showNewYear(context, mine: mine, theirs: theirs),
+      );
     });
   }
 
@@ -163,6 +191,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (text != null && mounted) setState(() => _notes[uid] = text);
   }
 
+  /// What came of the HUSS to [to]. Somebody else may be on the screen by now,
+  /// and must not seem to be who it was for.
+  void _tell(UserProfile to, String text, {required bool isError}) {
+    setState(() {
+      _message = _shown == to.uid ? text : 'To ${to.displayName}: $text';
+      _messageIsError = isError;
+    });
+  }
+
   Future<void> _send(UserProfile to) async {
     final me = ref.read(sessionProvider).user?.uid;
     if (me == null || _sending || _secondsLeft(to.uid) > 0) return;
@@ -197,18 +234,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         );
       }
       _startTicker();
-      setState(() {
-        _message = 'HUSS SENT! You just made some noise.';
-        _messageIsError = false;
-      });
+      _tell(to, 'HUSS SENT! You just made some noise.', isError: false);
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        _message = e is AppFailure
-            ? e.message
-            : 'Something went wrong. Please try again.';
-        _messageIsError = true;
-      });
+      _tell(
+        to,
+        e is AppFailure ? e.message : 'Something went wrong. Please try again.',
+        isError: true,
+      );
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -221,17 +254,31 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await missedHussesTold();
       if (!mounted) return;
-      final restored = await showStreakRestore(
+      final restored = await inLine(
         context,
-        name: c.other.displayName,
-        lost: brk.lost,
-        restoresLeft: restoresLeft,
-        online: isOnline(ref),
-        onRestore: () =>
-            ref.read(streakRepositoryProvider).restore(c.id, brk.day),
+        () => showStreakRestore(
+          context,
+          name: c.other.displayName,
+          lost: brk.lost,
+          restoresLeft: restoresLeft,
+          online: isOnline(ref),
+          onRestore: () {
+            // While this was open: then there is nothing left to bring back,
+            // and it would cost one of the three.
+            final now = ref.read(
+              pairStatsProvider((pairId: c.id, otherUid: c.other.uid)),
+            );
+            if (now.ready && now.brk?.day != brk.day) {
+              throw const AppFailure(
+                'You two have already started a new streak today.',
+              );
+            }
+            return ref.read(streakRepositoryProvider).restore(c.id, brk.day);
+          },
+        ),
       );
       if (!mounted) return;
-      if (restored) {
+      if (restored ?? false) {
         setState(() {
           _message = 'Streak restored. Keep it going today!';
           _messageIsError = false;
@@ -253,10 +300,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await missedHussesTold();
       if (!mounted) return;
-      showMilestoneCelebration(
+      await inLine(
         context,
-        name: c.other.displayName,
-        milestone: m,
+        () => showMilestoneCelebration(
+          context,
+          name: c.other.displayName,
+          milestone: m,
+        ),
       );
     });
   }
@@ -295,6 +345,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           if (c.other.uid == _selectedUid) selected = c;
         }
         selected ??= connected.isEmpty ? null : connected.first;
+        _shown = selected?.other.uid;
         if (profile != null && !loading) {
           _wish(profile.avatar, selected?.other.avatar);
         }
@@ -303,6 +354,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           if (BackgroundMusic.instance.disabledForTests) return;
           // Signing out has just taken the name off the widget.
           if (!mounted || ref.read(sessionProvider).user == null) return;
+          // Not known yet who there is: the widget keeps the name it has.
+          if (!_widgetRead || !ref.read(connectionsProvider).hasValue) return;
           HussWidget.setTarget(
             uid: selected?.other.uid,
             name: selected?.other.displayName,

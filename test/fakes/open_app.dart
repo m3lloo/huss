@@ -20,6 +20,7 @@ import 'package:huss/domain/models/presence.dart';
 import 'package:huss/domain/models/shared_location.dart';
 import 'package:huss/domain/models/user_profile.dart';
 import 'package:huss/domain/repositories/location_repository.dart';
+import 'package:huss/domain/repositories/moments_repository.dart';
 import 'package:huss/domain/repositories/presence_repository.dart';
 import 'package:huss/features/together/together_providers.dart';
 import 'package:huss/core/utils/shared_clock.dart';
@@ -110,7 +111,9 @@ Future<void> loadFonts() async {
 
 /// Everything the app talks to, to look into afterwards.
 class Huss {
-  final space = FakeSpaceRepository();
+  Huss({FakeSpaceRepository? space}) : space = space ?? FakeSpaceRepository();
+
+  final FakeSpaceRepository space;
   final music = FakeFilmMusic();
   final snaps = FakeSnaps();
   final settings = AppSettings()..soundEnabled = false;
@@ -160,9 +163,9 @@ class Huss {
     '',
     'room',
     (_) => jsonEncode({
+      'n': DateTime.now().millisecondsSinceEpoch,
       ...what,
       'by': 'u2',
-      'n': DateTime.now().millisecondsSinceEpoch,
     }),
   );
 }
@@ -174,8 +177,11 @@ Future<Huss> openApp(
   bool dark = false,
   bool online = false,
   bool story = false,
+  bool opening = false,
   int accent = 0,
   double text = 1,
+  FakeSpaceRepository? space,
+  MomentsRepository? moments,
   Future<void> Function(Huss h)? before,
 }) async {
   tester.view.physicalSize = size;
@@ -183,7 +189,7 @@ Future<Huss> openApp(
   tester.platformDispatcher.textScaleFactorTestValue = text;
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-  final h = Huss();
+  final h = Huss(space: space);
   if (!story) {
     h.settings.seenScenes = {
       'welcome',
@@ -223,6 +229,8 @@ Future<Huss> openApp(
           hussRepositoryProvider.overrideWithValue(h.huss),
           if (online) presenceRepositoryProvider.overrideWithValue(Online()),
           spaceRepositoryProvider.overrideWithValue(h.space),
+          if (moments != null)
+            momentsRepositoryProvider.overrideWithValue(moments),
           filmMusicRepositoryProvider.overrideWithValue(h.music),
           snapStoreProvider.overrideWithValue(h.snaps),
           locationRepositoryProvider.overrideWithValue(Here()),
@@ -238,6 +246,8 @@ Future<Huss> openApp(
       ),
     ),
   );
+  // The test is about the opening itself.
+  if (opening) return h;
   for (var i = 0; i < 10; i++) {
     await tester.pump(const Duration(milliseconds: 500));
   }

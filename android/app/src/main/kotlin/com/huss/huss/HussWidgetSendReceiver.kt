@@ -35,7 +35,11 @@ class HussWidgetSendReceiver : BroadcastReceiver() {
         }
         WidgetBridge.register(app, engine.dartExecutor.binaryMessenger) { handler.post { finish() } }
         // A broadcast may only run for about ten seconds, so never hold it longer.
-        handler.postDelayed({ finish() }, 9000)
+        handler.postDelayed({
+            // Cut off half way: nobody knows whether it went out.
+            if (!finished) WidgetBridge.setStatus(app, "Open HUSS to check")
+            finish()
+        }, 9000)
 
         engine.dartExecutor.executeDartEntrypoint(
             DartExecutor.DartEntrypoint(loader.findAppBundlePath(), "widgetMain")

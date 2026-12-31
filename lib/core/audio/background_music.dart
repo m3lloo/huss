@@ -329,15 +329,15 @@ class BackgroundMusic with WidgetsBindingObserver {
       _armWatchdog();
     } finally {
       _busy = false;
-    }
-    // Come back to while the last start was still giving way: that resume was
-    // ignored, so start again.
-    final state = _player?.state;
-    if (_cameBack && !_inBackground && state != PlayerState.playing) {
+      // Come back to while the last start was still giving way: that resume was
+      // ignored, so start again. In here, because giving way returns early.
+      final state = _player?.state;
+      if (_cameBack && !_inBackground && state != PlayerState.playing) {
+        _cameBack = false;
+        await _ensurePlaying();
+      }
       _cameBack = false;
-      await _ensurePlaying();
     }
-    _cameBack = false;
   }
 
   /// The watchdog only exists once the audio plugin has proven to be present.

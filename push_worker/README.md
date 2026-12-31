@@ -25,6 +25,7 @@ Blaze plan is not needed. FCM itself is free.
 - The app sends only its Firebase sign-in token and the event id.
 - The worker verifies the token, then reads the HUSS from Firestore: it must be
   from the caller, under 60 s old, and is pushed once (`hussPushes/{id}` marker).
+- A connection request from the same person notifies at most once an hour.
 - The service-account key lives only in Cloudflare's secret store.
 - Limits: if the app is killed in the second between the HUSS being saved and the
   gateway call, no push is sent. Android Do Not Disturb, silent mode and

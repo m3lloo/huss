@@ -21,8 +21,23 @@ Future<void> _save(ui.Picture p, int w, int h, String path) async {
 }
 
 void main() {
-  test('there are four films, each worth a ticket', () {
-    expect(films.map((f) => f.id).toSet(), {'moon', 'star', 'sea', 'bolt'});
+  test('there are fourteen films, each worth a ticket', () {
+    expect(films.map((f) => f.id).toSet(), {
+      'moon',
+      'star',
+      'sea',
+      'bolt',
+      'house',
+      'treasure',
+      'percent',
+      'table',
+      'letters',
+      'passenger',
+      'light',
+      'show',
+      'left',
+      'distance',
+    });
     for (final f in films) {
       expect(f.seconds, greaterThanOrEqualTo(600), reason: f.id);
       for (final (i, s) in f.shots.indexed) {

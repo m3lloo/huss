@@ -36,3 +36,11 @@ class TextLimit extends TextInputFormatter {
     );
   }
 }
+
+/// Where to cut [text] after about [n] letters without cutting an emoji in two.
+int wholeCut(String text, int n) {
+  if (n >= text.length) return text.length;
+  if (n <= 0) return 0;
+  final at = text.codeUnitAt(n);
+  return at >= 0xDC00 && at < 0xE000 ? n + 1 : n;
+}

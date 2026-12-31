@@ -196,6 +196,23 @@ void main() {
       expect(find.text('2027'), findsOneWidget);
     });
 
+    testWidgets('who waits under the fireworks sees it begin there, once', (
+      tester,
+    ) async {
+      NewYear.today = DateTime(2026, 12, 31, 23, 59);
+      await openApp(tester, '/home', const Size(393, 851));
+      await tester.tap(find.byType(NewYearCard));
+      await wait(tester, 1);
+      expect(find.text('2027'), findsOneWidget);
+      NewYear.today = DateTime(2027);
+      await wait(tester, 62);
+      expect(find.text('2027'), findsOneWidget);
+      expect(find.text('Tonight at midnight'), findsNothing);
+      await tester.tap(find.widgetWithText(FilledButton, 'Happy New Year!'));
+      await wait(tester, 2);
+      expect(find.text('2027'), findsNothing);
+    });
+
     testWidgets('also when HUSS was opened days before', (tester) async {
       NewYear.today = DateTime(2026, 12, 29, 20);
       await openApp(tester, '/home', const Size(393, 851));

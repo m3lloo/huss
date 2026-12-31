@@ -1001,7 +1001,7 @@ class SolidBatch {
       final front = <Poly>[];
       _split(q, w, w.dot(e) + _near, front, front, <Poly>[]);
       for (final piece in front) {
-        if (!_crossesEye(piece.pts)) add(piece);
+        if (!_crossesEye(piece.pts)) add(piece, still);
       }
       return;
     }

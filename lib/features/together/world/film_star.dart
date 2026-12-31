@@ -921,7 +921,8 @@ final _starOutside = _nightRoom(
           talk: who == 'a',
           turn: .7 * _pulse(14.6, 18.6, t),
         ).copyWith(swing: stride),
-        if (t < 7.6)
+        // Until the turn at the end is done as well.
+        if (t < 8)
           _roams(
             b,
             const [
@@ -978,7 +979,8 @@ final _starChase = _streetAtNight(
   ],
   act: (t, a, b, who) {
     final x = 1.4 + .5 * math.sin(t * 1.3);
-    final z = 1.2 * _pulse(15.6, 19, t);
+    // To their left: away from us.
+    final z = -1.2 * _pulse(15.6, 19, t);
     final near = -7.6 + 2.2 * _ease(6, 14, t) - 5 * _ease(16.4, 18.6, t);
     final bump = .06 * math.sin(t * 17).abs();
     return _cut(
@@ -1421,7 +1423,7 @@ final _starPlug = _inTheHold(
           mouth: _pulse(19, 22, t),
         ).copyWith(swing: runs, jump: runs.abs() * .12),
         her,
-        if (t < 2.6)
+        if (t < 2.9)
           _walks(
             _greyHidden(a),
             const Offset(1.6, -1.2),
@@ -1552,7 +1554,7 @@ final _starFace = _inSpace(
         talk: who == 'a',
         mouth: .4 * _pulse(8, 12, t),
       ),
-      if (t < 3.4)
+      if (t < 3.7)
         _walks(
           b,
           const Offset(.3, .6),

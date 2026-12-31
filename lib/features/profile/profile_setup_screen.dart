@@ -198,117 +198,124 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
       'Hair, clothes, face. This is who your friends will see.',
       'Choose a name and a username your friends can find.',
     ];
-    return Scaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 24, 0),
-              child: Row(
-                children: [
-                  IconButton(
-                    tooltip: _step == 0 ? 'Sign out' : 'Back',
-                    onPressed: _busy
-                        ? null
-                        : () => _step == 0
-                              ? ref.read(authRepositoryProvider).signOut()
-                              : setState(() => _step--),
-                    icon: Icon(
-                      _step == 0
-                          ? Icons.logout_rounded
-                          : Icons.arrow_back_rounded,
+    // Back goes one step back, as the arrow does, and only then out of HUSS.
+    return PopScope(
+      canPop: _step == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_busy) setState(() => _step--);
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 24, 0),
+                child: Row(
+                  children: [
+                    IconButton(
+                      tooltip: _step == 0 ? 'Sign out' : 'Back',
+                      onPressed: _busy
+                          ? null
+                          : () => _step == 0
+                                ? ref.read(authRepositoryProvider).signOut()
+                                : setState(() => _step--),
+                      icon: Icon(
+                        _step == 0
+                            ? Icons.logout_rounded
+                            : Icons.arrow_back_rounded,
+                      ),
                     ),
-                  ),
-                  const Spacer(),
-                  Semantics(
-                    label: 'Step ${_step + 1} of 3',
-                    child: Row(
+                    const Spacer(),
+                    Semantics(
+                      label: 'Step ${_step + 1} of 3',
+                      child: Row(
+                        children: [
+                          for (var i = 0; i < 3; i++)
+                            AnimatedContainer(
+                              duration: Motion.base,
+                              curve: Motion.curve,
+                              margin: const EdgeInsets.only(left: 6),
+                              width: i == _step ? 28 : 10,
+                              height: 10,
+                              decoration: BoxDecoration(
+                                color: i <= _step
+                                    ? AppColors.accent
+                                    : AppColors.border,
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, box) => SingleChildScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        for (var i = 0; i < 3; i++)
-                          AnimatedContainer(
-                            duration: Motion.base,
-                            curve: Motion.curve,
-                            margin: const EdgeInsets.only(left: 6),
-                            width: i == _step ? 28 : 10,
-                            height: 10,
-                            decoration: BoxDecoration(
-                              color: i <= _step
-                                  ? AppColors.accent
-                                  : AppColors.border,
-                              borderRadius: BorderRadius.circular(5),
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            titles[_step],
+                            style: Theme.of(context).textTheme.displaySmall,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          subs[_step],
+                          style: TextStyle(
+                            color: AppColors.textMuted,
+                            fontSize: 16,
+                            height: 1.35,
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        AnimatedSwitcher(
+                          duration: reducedMotion(context)
+                              ? Duration.zero
+                              : Motion.base,
+                          switchInCurve: Motion.curve,
+                          transitionBuilder: (child, a) => FadeTransition(
+                            opacity: a,
+                            child: SlideTransition(
+                              position: Tween(
+                                begin: const Offset(0.04, 0),
+                                end: Offset.zero,
+                              ).animate(a),
+                              child: child,
                             ),
                           ),
+                          child: KeyedSubtree(
+                            key: ValueKey(_step),
+                            child: _stepBody(box.maxWidth - 48, box.maxHeight),
+                          ),
+                        ),
                       ],
                     ),
                   ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, box) => SingleChildScrollView(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Semantics(
-                        header: true,
-                        child: Text(
-                          titles[_step],
-                          style: Theme.of(context).textTheme.displaySmall,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        subs[_step],
-                        style: TextStyle(
-                          color: AppColors.textMuted,
-                          fontSize: 16,
-                          height: 1.35,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      AnimatedSwitcher(
-                        duration: reducedMotion(context)
-                            ? Duration.zero
-                            : Motion.base,
-                        switchInCurve: Motion.curve,
-                        transitionBuilder: (child, a) => FadeTransition(
-                          opacity: a,
-                          child: SlideTransition(
-                            position: Tween(
-                              begin: const Offset(0.04, 0),
-                              end: Offset.zero,
-                            ).animate(a),
-                            child: child,
-                          ),
-                        ),
-                        child: KeyedSubtree(
-                          key: ValueKey(_step),
-                          child: _stepBody(box.maxWidth - 48, box.maxHeight),
-                        ),
-                      ),
-                    ],
-                  ),
                 ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 4, 24, 16),
-              child: _step < 2
-                  ? FilledButton(
-                      onPressed: _next,
-                      child: Text(_step == 0 ? 'Continue' : 'Looks good'),
-                    )
-                  : BusyButton(
-                      label: "Let's go",
-                      busy: _busy,
-                      onPressed: _submit,
-                    ),
-            ),
-          ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 4, 24, 16),
+                child: _step < 2
+                    ? FilledButton(
+                        onPressed: _next,
+                        child: Text(_step == 0 ? 'Continue' : 'Looks good'),
+                      )
+                    : BusyButton(
+                        label: "Let's go",
+                        busy: _busy,
+                        onPressed: _submit,
+                      ),
+              ),
+            ],
+          ),
         ),
       ),
     );

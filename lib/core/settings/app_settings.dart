@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../domain/models/avatar_config.dart';
 
 /// Sound, vibration and quiet-hours preferences. Kept on the phone (so the
 /// foreground alert follows them instantly) and copied to `userSettings/{uid}`
@@ -48,6 +51,13 @@ class AppSettings extends ChangeNotifier {
   /// The update version the user chose "Later" for, so we do not nag.
   String dismissedUpdate = '';
 
+  /// The newest version whose news were told on this phone.
+  String seenNews = '';
+
+  /// What whoever is signed in on this phone looks like, or null when nobody
+  /// is. The opening is on the screen before the account is there.
+  AvatarConfig? look;
+
   /// Minutes after midnight, local time.
   int quietStart = 22 * 60;
   int quietEnd = 7 * 60;
@@ -63,12 +73,20 @@ class AppSettings extends ChangeNotifier {
     s.shareLocation = prefs.getBool('shareLocation') ?? false;
     s.preciseLocation = prefs.getBool('preciseLocation') ?? true;
     s.dismissedUpdate = prefs.getString('dismissedUpdate') ?? '';
+    s.seenNews = prefs.getString('seenNews') ?? '';
     s.doubleHussMove = prefs.getString('doubleHussMove') ?? 'hug';
     s.celebrated = (prefs.getStringList('celebrated') ?? const []).toSet();
     s.seenScenes = (prefs.getStringList('seenScenes') ?? const []).toSet();
     s.favorites = (prefs.getStringList('favorites') ?? const []).toSet();
     s.quietStart = prefs.getInt('quietStart') ?? s.quietStart;
     s.quietEnd = prefs.getInt('quietEnd') ?? s.quietEnd;
+    try {
+      s.look = AvatarConfig.fromMap(
+        jsonDecode(prefs.getString('look')!) as Map<String, dynamic>,
+      );
+    } catch (_) {
+      // None yet.
+    }
     return s;
   }
 
@@ -103,6 +121,11 @@ class AppSettings extends ChangeNotifier {
   void dismissUpdate(String version) {
     dismissedUpdate = version;
     unawaited(_prefs?.setString('dismissedUpdate', version));
+  }
+
+  void markNewsSeen(String version) {
+    seenNews = version;
+    unawaited(_prefs?.setString('seenNews', version));
   }
 
   void setDoubleHussMove(String name) {
@@ -145,6 +168,17 @@ class AppSettings extends ChangeNotifier {
   void markSeen(String scene) {
     if (!seenScenes.add(scene)) return;
     unawaited(_prefs?.setStringList('seenScenes', seenScenes.toList()));
+  }
+
+  /// Keeps [now] for the next opening, or forgets it (null) after signing out.
+  void rememberLook(AvatarConfig? now) {
+    if (now == look) return;
+    look = now;
+    unawaited(
+      now == null
+          ? _prefs?.remove('look')
+          : _prefs?.setString('look', jsonEncode(now.toMap())),
+    );
   }
 
   final _lastHuss = <String, DateTime>{};

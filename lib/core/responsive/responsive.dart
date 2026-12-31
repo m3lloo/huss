@@ -50,10 +50,12 @@ double maxContentWidth(double width) => switch (ScreenSize.of(width)) {
   ScreenSize.expanded => 760,
 };
 
-/// Screens that want the whole display (the 3D room, the map) instead of a
+/// Screens that want the whole display (the opening, 3D room, map) instead of a
 /// centred column.
 bool isFullBleedPath(String path) =>
-    path == '/map' || (path.startsWith('/together/') && path.endsWith('/home'));
+    path == '/' ||
+    path == '/map' ||
+    (path.startsWith('/together/') && path.endsWith('/home'));
 
 /// Keeps content to a readable column in the middle of wide screens.
 class ContentColumn extends StatelessWidget {

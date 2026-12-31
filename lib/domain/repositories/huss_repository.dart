@@ -21,11 +21,16 @@ abstract class HussRepository {
   /// [limit] events (the Activity list pages by raising it).
   Stream<List<HussEvent>> watchEvents(String myUid, {int? limit});
 
+  /// Every HUSS I ever sent or received, newest first, asked from the server:
+  /// what this phone happens to have may not be all. Throws when offline.
+  Future<List<HussEvent>> history(String myUid);
+
   /// How many HUSSes the two of us ever sent each other.
   Future<int> countWith(String myUid, String otherUid);
 
   /// Every UTC day number on which both of us sent one. Reads the whole
   /// history of the pair, so it is only for filling in a missing streak.
+  /// Throws when offline.
   Future<Set<int>> mutualDaysWith(String myUid, String otherUid);
 
   /// Reacts to a HUSS I received. One reaction per HUSS. Throws [AppFailure].

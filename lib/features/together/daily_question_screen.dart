@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/utils/shared_clock.dart';
 import '../../core/utils/text_limit.dart';
 import '../../app/session.dart';
 import '../../core/theme/app_colors.dart';
@@ -26,11 +29,37 @@ class DailyQuestionScreen extends ConsumerStatefulWidget {
 
 class _DailyQuestionScreenState extends ConsumerState<DailyQuestionScreen> {
   final _text = TextEditingController();
-  late final String _day = dailyDayKey(DateTime.now());
+  String _day = dailyDayKey(SharedClock.now());
   bool _busy = false;
+  Timer? _next;
+  late final AppLifecycleListener _life;
+
+  @override
+  void initState() {
+    super.initState();
+    _life = AppLifecycleListener(onResume: _look);
+    _look();
+  }
+
+  /// A new day has a new question, also when this stayed open all night.
+  void _look() {
+    final now = SharedClock.now().toUtc(), day = dailyDayKey(now);
+    _next?.cancel();
+    _next = Timer(
+      DateTime.utc(now.year, now.month, now.day + 1).difference(now) +
+          const Duration(seconds: 1),
+      _look,
+    );
+    if (day == _day) return;
+    // An answer to yesterday's question would go out under today's.
+    _text.clear();
+    setState(() => _day = day);
+  }
 
   @override
   void dispose() {
+    _next?.cancel();
+    _life.dispose();
     _text.dispose();
     super.dispose();
   }

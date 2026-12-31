@@ -11,6 +11,8 @@ const CHANNEL_ID = 'huss_alerts_v1';
 const SILENT_CHANNEL_ID = 'huss_silent_v1';
 const SOCIAL_CHANNEL_ID = 'huss_social_v1';
 const MAX_EVENT_AGE_MS = 60_000;
+// Whoever has my code can ask, cancel and ask again: that rings once an hour.
+const REQUEST_EVERY_MS = 60 * 60_000;
 const JWKS_URL =
   'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 
@@ -175,19 +177,34 @@ async function fs(env, method, path, body) {
 // ---------- The delivery ----------
 
 // Creating the marker fails if it already exists, so each event pushes once.
-async function claim(env, collection, id) {
-  const mark = await fs(env, 'POST', `${collection}?documentId=${id}`, {
-    fields: { at: { timestampValue: new Date().toISOString() } },
-  });
-  if (mark.status === 409) return false;
-  if (!mark.ok) throw new Error('marker ' + mark.status);
+// With [every] the marker counts again when it is that old.
+async function claim(env, collection, id, every) {
+  const body = { fields: { at: { timestampValue: new Date().toISOString() } } };
+  const mark = await fs(env, 'POST', `${collection}?documentId=${id}`, body);
+  if (mark.status !== 409) {
+    if (!mark.ok) throw new Error('marker ' + mark.status);
+    return true;
+  }
+  if (!every) return false;
+  const res = await fs(env, 'GET', `${collection}/${id}`);
+  if (!res.ok) throw new Error('marker read ' + res.status);
+  const old = await res.json();
+  if (Date.now() - Date.parse(old.fields.at.timestampValue) < every) return false;
+  // Two at the same moment: only the first one still finds it as it was.
+  const took = await fs(
+    env, 'PATCH',
+    `${collection}/${id}?currentDocument.updateTime=${encodeURIComponent(old.updateTime)}`,
+    body,
+  );
+  if (took.status === 400 || took.status === 409) return false;
+  if (!took.ok) throw new Error('marker ' + took.status);
   return true;
 }
 
 // Pushes behind a marker. If nothing got through because a server had trouble,
 // the marker is taken back so the app can ask again.
-async function pushOnce(env, collection, id, push) {
-  if (!(await claim(env, collection, id))) return { sent: 0, duplicate: true };
+async function pushOnce(env, collection, id, push, every) {
+  if (!(await claim(env, collection, id, every))) return { sent: 0, duplicate: true };
   try {
     return { sent: await push() };
   } catch (e) {
@@ -233,6 +250,8 @@ async function isSilent(env, uid) {
   return false;
 }
 
+// `data` must not have a key called `from`: FCM keeps that word for itself, and
+// refuses the message or takes it out.
 async function pushTo(env, to, { title, body, data, channel, sound }) {
   const tokRes = await fs(env, 'GET', `userDevices/${to}/tokens?pageSize=20`);
   if (!tokRes.ok) throw new Error('tokens ' + tokRes.status);
@@ -244,31 +263,38 @@ async function pushTo(env, to, { title, body, data, channel, sound }) {
     if (!token) continue;
     const notification = { channel_id: channel };
     if (sound) notification.sound = sound;
-    const res = await fetch(
-      `https://fcm.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/messages:send`,
-      {
-        method: 'POST',
-        headers: {
-          authorization: `Bearer ${await accessToken(env)}`,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          message: {
-            token,
-            notification: { title, body },
-            data,
-            android: { priority: 'HIGH', ttl: '60s', notification },
+    // Trouble with one phone is not the end for the others, and must not make
+    // the app ask again for one that already rang.
+    try {
+      const res = await fetch(
+        `https://fcm.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/messages:send`,
+        {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${await accessToken(env)}`,
+            'content-type': 'application/json',
           },
-        }),
-      },
-    );
-    if (res.ok) {
-      sent++;
-    } else if (await tokenIsDead(res)) {
-      // Uninstalled app or rotated token: forget it.
-      await fs(env, 'DELETE', d.name.split('/documents/')[1]);
-    } else {
-      console.log('fcm refused', res.status);
+          body: JSON.stringify({
+            message: {
+              token,
+              notification: { title, body },
+              data,
+              android: { priority: 'HIGH', ttl: '60s', notification },
+            },
+          }),
+        },
+      );
+      if (res.ok) {
+        sent++;
+      } else if (await tokenIsDead(res)) {
+        // Uninstalled app or rotated token: forget it.
+        await fs(env, 'DELETE', d.name.split('/documents/')[1]).catch(() => {});
+      } else {
+        console.log('fcm refused', res.status);
+        trouble++;
+      }
+    } catch (e) {
+      console.log('fcm not reached', e && e.message);
       trouble++;
     }
   }
@@ -295,7 +321,7 @@ async function deliver(env, uid, eventId) {
     return pushTo(env, to, {
       title: 'HUSS HUSS HUSS',
       body: note ? `${name} HUSSed you: ${note}` : `${name} HUSSed you!`,
-      data: { type: 'huss', eventId, from: uid },
+      data: { type: 'huss', eventId, sender: uid },
       channel: silent ? SILENT_CHANNEL_ID : CHANNEL_ID,
       sound: silent ? undefined : 'huss_notification',
     });
@@ -326,13 +352,13 @@ async function deliverConnection(env, uid, connectionId, kind) {
     body = `${await displayName(env, uid)} accepted your request`;
   }
   const to = other;
-  const key = `${connectionId}_${kind}_${Date.parse(stamp)}`.replace(/[^A-Za-z0-9_-]/g, '_');
+  const key = `${connectionId}_${kind}_${kind === 'request' ? uid : Date.parse(stamp)}`.replace(/[^A-Za-z0-9_-]/g, '_');
   return pushOnce(env, 'connectionPushes', key, async () => pushTo(env, to, {
     title: 'HUSS',
     body,
-    data: { type: 'connection', kind, from: uid },
+    data: { type: 'connection', kind, sender: uid },
     channel: (await isSilent(env, to)) ? SILENT_CHANNEL_ID : SOCIAL_CHANNEL_ID,
-  }));
+  }), kind === 'request' ? REQUEST_EVERY_MS : undefined);
 }
 
 const REACTION_LABELS = { huss_back: 'HUSS BACK!', laugh: '\u{1F602}', eyes: '\u{1F440}', fire: '\u{1F525}', bruh: 'BRUH' };
@@ -354,7 +380,7 @@ async function deliverReaction(env, uid, hussId) {
     return pushTo(env, to, {
       title: 'HUSS',
       body: `${name} reacted ${REACTION_LABELS[emoji]} to your HUSS`,
-      data: { type: 'reaction', hussId, from: uid },
+      data: { type: 'reaction', hussId, sender: uid },
       channel: (await isSilent(env, to)) ? SILENT_CHANNEL_ID : SOCIAL_CHANNEL_ID,
     });
   });

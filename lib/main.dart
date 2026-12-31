@@ -142,16 +142,30 @@ class HussApp extends ConsumerStatefulWidget {
 class _HussAppState extends ConsumerState<HussApp> with WidgetsBindingObserver {
   late final GoRouter _router = createRouter(ref.read(sessionProvider));
   late final ThemeController _theme = ref.read(themeControllerProvider);
+  late final SessionController _session = ref.read(sessionProvider);
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _theme.addListener(_themeChanged);
+    _session.addListener(_whoIsIt);
+    _whoIsIt();
+  }
+
+  /// The next opening shows whoever is signed in now.
+  void _whoIsIt() {
+    if (_session.status == SessionStatus.loading) return;
+    ref.read(appSettingsProvider).rememberLook(_session.profile?.avatar);
   }
 
   @override
   void didChangePlatformBrightness() => _themeChanged();
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _theme.newDay();
+  }
 
   /// Repaints everything with the new palette (many widgets read
   /// [AppColors] directly, so a new ThemeData alone is not enough).
@@ -165,6 +179,7 @@ class _HussAppState extends ConsumerState<HussApp> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _theme.removeListener(_themeChanged);
+    _session.removeListener(_whoIsIt);
     _router.dispose();
     super.dispose();
   }

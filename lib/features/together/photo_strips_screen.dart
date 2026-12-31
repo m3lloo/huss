@@ -141,6 +141,12 @@ class _Heading extends StatelessWidget {
   );
 }
 
+/// Closes the dialog, unless that was done already while the picture was being
+/// deleted: then the whole page would go with it.
+void _shut(BuildContext context) {
+  if (ModalRoute.isCurrentOf(context) ?? true) Navigator.of(context).pop();
+}
+
 /// One picture from the world, small.
 class _SnapTile extends ConsumerWidget {
   const _SnapTile({super.key, required this.uid, required this.at});
@@ -226,7 +232,7 @@ class _SnapDialogState extends ConsumerState<_SnapDialog> {
       try {
         await ref.read(snapStoreProvider).remove(widget.uid, widget.snap.at);
         ref.invalidate(snapsProvider(widget.uid));
-        if (mounted) Navigator.of(context).pop();
+        if (mounted) _shut(context);
         return null;
       } catch (_) {
         _sure = false;
@@ -397,7 +403,7 @@ class _StripDialogState extends ConsumerState<_StripDialog> {
             return (text: o.life.encode(), coins: 0);
           },
         );
-        if (mounted) Navigator.of(context).pop();
+        if (mounted) _shut(context);
         return null;
       } catch (e) {
         _sure = false;

@@ -210,7 +210,9 @@ class FairRides extends Mover {
       return r.byItself ? (t + r.high * 3) % r.trip : 0;
     }
     var go = t - from;
-    if (go < -60) go += wrap;
+    // A little before its start it waits. Longer before it, the time began
+    // again since: also for a ride that somebody got off from long ago.
+    if (go < (ridden.contains(id) ? -60 : -2)) go += wrap;
     if (go < 0) return 0;
     return ridden.contains(id) ? math.min(go, r.trip) : go % r.trip;
   }

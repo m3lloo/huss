@@ -1579,10 +1579,11 @@ final _luckWaiting = _verse(
         nod: .2 * (1 - _ease(.6, 1.2, t)),
       ).copyWith(sit: 1 - up, knee: 1 - up);
     }
+    const by = Offset(2.2, -.15);
     return _roams(
       c,
       const [
-        (2.7, Offset(2.2, -.15)),
+        (3.2, by),
         (6.2, p),
         (6.8, p),
         (10.2, q),
@@ -1593,6 +1594,10 @@ final _luckWaiting = _verse(
       ],
       t,
       then: .15,
+    ).copyWith(
+      facing: t < 3.2
+          ? turnToward(0, headingOf(by, p), _ease(2.6, 3.2, t))
+          : null,
     );
   }),
 );
@@ -3600,7 +3605,11 @@ Moment _rideScene(
                 _teacher(b),
                 .3,
                 .2,
-                turnToward(-1.0, .2, _ease(comes, comes + 1, t)),
+                turnToward(
+                  turnToward(-1.0, .2, _ease(comes, comes + 1, t)),
+                  headingOf(const Offset(.3, .2), const Offset(2.4, 1.2)),
+                  _ease(goes - 5.2, goes - 4.4, t),
+                ),
                 t,
                 seed: 2,
                 talk: who == 'b',
@@ -4488,6 +4497,7 @@ final _theMoonSmiled = Film(
   const Color(0xFFFF8FC0),
   [for (final (_, shots) in _moonChapters) ...shots],
   told: true,
+  forTwo: true,
   cues: _cuesOf(_moonChapters),
   parts: [
     (_moonOpening, 'The Beginning'),

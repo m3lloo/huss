@@ -770,6 +770,17 @@ _Place? _placeOf(FilmShot s) {
   if (s.title == 'The End' || s.title == 'To Be Continued') {
     return get('bow', _theBow);
   }
+  for (final own in _talePlaces) {
+    if (own(s) case final place?) return get(place.key, () => place);
+  }
+  if (has('oldwall')) {
+    final z = wall('oldwall');
+    return get('oldday$z', () => _oldRooms(z, night: false));
+  }
+  if (has('oldnightwall')) {
+    final z = wall('oldnightwall');
+    return get('oldnight$z', () => _oldRooms(z, night: true));
+  }
   if (has('backwall')) {
     final z = wall('backwall');
     if (has('stove')) return get('kitchen$z', () => _homeKitchen(z));
@@ -838,6 +849,48 @@ _Place? _placeOf(FilmShot s) {
   }
   return get('street', _nightTown);
 }
+
+/// The rooms of the house that remembers: faded paper, bare boards, and very
+/// little that anybody has touched.
+_Place _oldRooms(double z, {required bool night}) => _Place(
+  night ? 'oldnight' : 'oldday',
+  walls: night
+      ? _Walls(
+          8.6,
+          z,
+          6,
+          0x3F4A48,
+          0x35302F,
+          0x2C3233,
+          0x241F1E,
+          stripe: 0x45514E,
+        )
+      : _Walls(
+          8.6,
+          z,
+          5.4,
+          0xA9AE93,
+          0x6E5844,
+          0xBDB6A0,
+          0x5A4634,
+          stripe: 0x9DA388,
+        ),
+  things: [
+    On('tallbooks', -7.2, z + .9, r: .2),
+    On('crate', 7.0, z + 1.0, r: -.3),
+    On('boxes', -7.0, z + 3.2),
+  ],
+  patches: [
+    ..._boards(
+      8.6,
+      z,
+      night ? 0x4A3A31 : 0x8A6648,
+      night ? 0x42342C : 0x7F5D41,
+      night ? 0x2A211D : 0x5E4430,
+    ),
+    ..._carpet(0, .4, 3.6, 1.8, 0x6A3B3E, 0x8C6A4A),
+  ],
+);
 
 const _roseWalls = _Walls(
   8.8,

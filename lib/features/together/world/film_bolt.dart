@@ -43,7 +43,10 @@ final FilmShot _bolt1 = _workshopShot(
   ],
   play: (t, a, b) => _cut(
     actors: [
-      actorOf(doingPose(Doing.cook, t, const V3(-1.5, 0, .3), 1.4), a),
+      // Talks while the hands go on working.
+      actorOf(doingPose(Doing.cook, t, const V3(-1.5, 0, .3), 1.4), a).copyWith(
+        mouth: _says(_bolt1, 'a', t) ? .5 * math.sin(t * 11).abs() : 0,
+      ),
       _stands(
         b,
         1.6,
@@ -1334,7 +1337,7 @@ final FilmShot _boltJob = _inFactory(
         // The hand toward the robot stays down.
         right: 0,
       ).copyWith(swing: t > 3.6 && t < 4.6 ? strideAt(t * 1.4) * .6 : 0),
-      _stands(b, -2.4, -.3, 1.4, t, seed: 2, tuck: 1),
+      _stands(b, -2.4, -.3, 1.4, t, seed: 2, tuck: 1, talk: who == 'b'),
     ],
     bodies: [
       _bolt(
@@ -1538,6 +1541,7 @@ final FilmShot _boltMany = _inFactory(
         1.1,
         t,
         seed: 2,
+        talk: who == 'b',
         arms: .8 * _ease(12.4, 13.4, t),
         mouth: .6 * _ease(12.4, 13.4, t),
       ),

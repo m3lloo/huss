@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../core/audio/background_music.dart';
 import '../core/location/location_service.dart';
@@ -12,8 +13,10 @@ import '../core/settings/app_settings.dart';
 import '../core/update/update_checker.dart';
 import '../core/update/update_dialogs.dart';
 import '../core/update/update_installer.dart';
+import '../core/update/whats_new.dart';
 import '../core/theme/app_colors.dart';
 import '../core/widgets/block.dart';
+import '../core/widgets/dialog_line.dart';
 import '../core/widgets/offline_banner.dart';
 import '../core/widgets/ui.dart';
 import '../domain/models/connection.dart';
@@ -48,9 +51,37 @@ class _AppShellState extends ConsumerState<AppShell>
     _lastPrecise = _settings.preciseLocation;
     _settings.addListener(_settingsChanged);
     _startBeating();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _offerUpdate());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _greet());
     // Idempotent: makes sure the theme plays whichever screen came first.
     unawaited(BackgroundMusic.instance.start());
+  }
+
+  /// What the last update brought, and then whether there is a newer one.
+  Future<void> _greet() async {
+    await _tellNews();
+    if (mounted) await _offerUpdate();
+  }
+
+  Future<void> _tellNews() async {
+    final PackageInfo info;
+    try {
+      info = await PackageInfo.fromPlatform();
+    } catch (_) {
+      return; // No way to know the version: nothing to tell.
+    }
+    final installed = info.installTime, updated = info.updateTime;
+    final news = newsSince(
+      _settings.seenNews,
+      info.version,
+      fresh: installed != null && installed == updated,
+    );
+    if (news.isNotEmpty) {
+      await missedHussesTold();
+      if (!mounted) return;
+      await inLine(context, () => showWhatsNew(context, news));
+      if (!mounted) return;
+    }
+    _settings.markNewsSeen(info.version);
   }
 
   // --- updates: tell people when a newer release is out --------------------
@@ -68,9 +99,10 @@ class _AppShellState extends ConsumerState<AppShell>
     if (info == null || _settings.dismissedUpdate == info.version) return;
     await missedHussesTold();
     if (!mounted) return;
-    final go = await showUpdatePrompt(context, info);
+    final go = await inLine(context, () => showUpdatePrompt(context, info));
+    if (!mounted) return;
     if (go == true) {
-      if (mounted) await runUpdate(context, info);
+      await runUpdate(context, info);
     } else {
       _settings.dismissUpdate(info.version);
     }

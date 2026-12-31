@@ -33,7 +33,7 @@ const _notes = <String, String>{
   'hiromitsu': 'Sushi and ramen by the koi',
   'mall': 'Grocery, clothes, arcade, photobooth',
   'mall2': 'Tickets, toys and books',
-  'cinema': 'Four films, one screen',
+  'cinema': 'Films for the two of you',
   'beach': 'Fire, fishing and the pier',
   'fair': 'Nine rides, games and stalls',
 };

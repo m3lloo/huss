@@ -230,6 +230,12 @@ class FakeConnectionRepository implements ConnectionRepository {
     if (target.uid == myUid) {
       throw const AppFailure('That is your own HUSS code.');
     }
+    if (isBlocked(myUid, target.uid)) {
+      throw AppFailure('You blocked @${target.username}.');
+    }
+    if (isBlocked(target.uid, myUid)) {
+      throw const AppFailure('You do not have permission to do that.');
+    }
     final id = Connection.pairId(myUid, target.uid);
     final existing = _links[id];
     if (existing != null) {
@@ -259,8 +265,12 @@ class FakeConnectionRepository implements ConnectionRepository {
     _changes.add(null);
   }
 
+  /// Removing takes until this is done, when there is one.
+  Completer<void>? slow;
+
   @override
   Future<void> remove({required String connectionId}) async {
+    await slow?.future;
     _links.remove(connectionId);
     _changes.add(null);
   }
@@ -437,6 +447,9 @@ class FakeHussRepository implements HussRepository {
   _between(String a, String b) => _events.where(
     (e) => (e.from == a && e.to == b) || (e.from == b && e.to == a),
   );
+
+  @override
+  Future<List<HussEvent>> history(String myUid) => watchEvents(myUid).first;
 
   @override
   Future<int> countWith(String myUid, String otherUid) async =>

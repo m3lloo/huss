@@ -62,6 +62,10 @@ class _SyncTapScreenState extends ConsumerState<SyncTapScreen>
   VoidCallback? _unready;
   late final AppLifecycleListener _lifecycle;
 
+  /// In another app: then nobody here is ready, also when the server only says
+  /// so now.
+  bool _away = false;
+
   /// Whoever leaves is not ready any more, or the other one would start alone.
   void _giveUp() {
     if (_awaiting == null || _phase != _Phase.lobby) return;
@@ -75,8 +79,10 @@ class _SyncTapScreenState extends ConsumerState<SyncTapScreen>
     super.initState();
     _lifecycle = AppLifecycleListener(
       onPause: () {
+        _away = true;
         if (mounted) setState(_giveUp);
       },
+      onResume: () => _away = false,
     );
     _ticker = createTicker((_) {
       final t = _clock.elapsedMicroseconds / 1000;
@@ -130,7 +136,7 @@ class _SyncTapScreenState extends ConsumerState<SyncTapScreen>
             .syncUnready(pair, myUid: me, round: round)
             .catchError((Object e) => debugPrint('HUSS sync: $e')),
       );
-      if (!mounted || _phase != _Phase.lobby) return unready();
+      if (!mounted || _away || _phase != _Phase.lobby) return unready();
       _unready = unready;
       setState(() => _awaiting = round);
     } catch (e) {

@@ -592,10 +592,18 @@ void main() {
     await pass(tester, 1);
     expect(find.text('Look at you two!'), findsOneWidget);
     expect(tester.takeException(), isNull);
-    final card = WorldLife.decode(h.space.live['life']!.data).gallery.single;
+    final life = WorldLife.decode(h.space.live['life']!.data);
+    final card = life.gallery.single;
     expect((card.curtain, card.paper), ('Sweethearts', 'Film roll'));
     expect(card.poses.toSet(), hasLength(4));
-    expect(h.space.space.coins, lessThan(200));
+    // Paid once. On some days a strip is one of the jobs, which pays too.
+    expect(
+      h.space.space.coins,
+      200 -
+          boothPrice +
+          life.done.length * taskCoins +
+          (life.level - 1) * levelCoins,
+    );
     await tester.pumpWidget(const SizedBox());
 
     // On to Our space, on a phone held upright.

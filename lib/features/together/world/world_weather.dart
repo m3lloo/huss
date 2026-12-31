@@ -46,7 +46,7 @@ extension WorldWeather on WorldScreenState {
           w.busy == null &&
           hand != null &&
           _gift == null &&
-          (!share || mine || (mine ? you : me).hands.full);
+          (!share || mine || (w == me ? you : me).hands.full);
       // The hand it is in stays the same while it is up.
       if (up && w.umbrella == null) w.umbrella = hand;
       if (w.umbrella != null && w.hands[w.umbrella!] != null) w.umbrella = hand;

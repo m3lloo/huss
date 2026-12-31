@@ -188,6 +188,362 @@ def rise(dur, rng, vel=.12):
 HOME = ['C', 'Am7', 'Fmaj7', 'G']
 SCORES = {
     # Key, melody shape (steps above the chord root's scale), sections.
+    'film_house': (-3, [4, 3, 2, 0, 2, 3, 4, 2], [
+        (27, ['Am', 'Dm', 'Am', 'E'], 60, 'pl'),
+        (24, ['Am', 'F', 'Dm', 'E'], 60, 'pl'),
+        (26, ['Dm', 'Am', 'Bdim', 'E'], 60, 'pl'),
+        (26, ['Am', 'Em', 'F', 'E'], 60, 'pl'),
+        (26, ['Am', 'Dm', 'Am', 'E'], 60, 'pl'),
+        (25, ['Am', 'F', 'Dm', 'E'], 60, 'pl'),
+        (25, ['Dm', 'Am', 'Bdim', 'E'], 60, 'pm'),
+        (25, ['Am', 'Em', 'F', 'E'], 60, 'pm'),
+        (27, ['Am', 'Dm', 'Am', 'E'], 56, 'prc'),
+        (25, ['Am', 'F', 'Dm', 'E'], 56, 'prc'),
+        (26, ['Dm', 'Am', 'Bdim', 'E'], 60, 'pl'),
+        (26, ['Am', 'Em', 'F', 'E'], 60, 'pl'),
+        (26, ['Am', 'Dm', 'Am', 'E'], 56, 'prc'),
+        (25, ['Am', 'F', 'Dm', 'E'], 60, 'prl'),
+        (26, ['Dm', 'Am', 'Bdim', 'E'], 60, 'prl'),
+        (26, ['Am', 'Em', 'F', 'E'], 60, 'prl'),
+        (27, ['Am', 'Dm', 'Am', 'E'], 54, 'prth'),
+        (27, ['Am', 'F', 'Dm', 'E'], 60, 'prl'),
+        (26, ['Dm', 'Am', 'Bdim', 'E'], 60, 'prl'),
+        (25, ['Am', 'Em', 'F', 'E'], 60, 'pl'),
+        (25, ['Am', 'Dm', 'Am', 'E'], 60, 'pl'),
+        (26, ['Am', 'F', 'Dm', 'E'], 54, 'prth'),
+        (26, ['Dm', 'Am', 'Bdim', 'E'], 54, 'prth'),
+        (26, ['Am', 'Em', 'F', 'E'], 60, 'prl'),
+        (28, ['Am', 'Dm', 'Am', 'E'], 58, 'pml'),
+        (26, ['Am', 'F', 'Dm', 'E'], 58, 'pml'),
+        (26, ['Dm', 'Am', 'Bdim', 'E'], 58, 'pml'),
+        (27, ['Am', 'Em', 'F', 'E'], 56, 'prc'),
+        (28, ['Am', 'Dm', 'Am', 'E'], 56, 'prc'),
+        (26, ['Am', 'F', 'Dm', 'E'], 54, 'prth'),
+        (25, ['Dm', 'Am', 'Bdim', 'E'], 54, 'prth'),
+        (25, ['Am', 'Em', 'F', 'E'], 60, 'rl'),
+        (14, ['F', 'G', 'C', 'C'], 80, 'pmabd'),
+    ]),
+    'film_distance': (2, [4, 5, 7, 4, 2, 4, 1, 0], [
+        (25, ['Cadd9', 'Am7', 'Fmaj7', 'G'], 66, 'pal'),  # two places
+        (26, ['C', 'Em7', 'Fmaj7', 'Gsus'], 72, 'pa'),  # wrong number
+        (24, ['C', 'Am7', 'Fmaj7', 'G'], 72, 'pab'),  # until dark
+        (25, ['Cadd9', 'G', 'Am7', 'F'], 80, 'pmab'),  # the hills
+        (25, ['Fmaj7', 'G', 'Em7', 'Am7'], 80, 'pmabl'),  # the harbor, seven
+        (24, ['C', 'F', 'Dm7', 'G'], 80, 'pab'),  # meals
+        (24, ['Am7', 'Fmaj7', 'C', 'G'], 76, 'pma'),  # childhood
+        (24, ['Am', 'Em', 'F', 'G'], 66, 'pm'),  # fears
+        (24, ['Fmaj7', 'Em7', 'Dm7', 'Gsus'], 66, 'pal'),  # dreams
+        (26, ['Cmaj7', 'Am7', 'Fmaj7', 'G'], 72, 'pmal'),  # if we ever meet
+        (26, ['F', 'G', 'Em', 'Am'], 66, 'pml'),  # come and see it
+        (24, ['C', 'G', 'F', 'G'], 76, 'pab'),  # muddy
+        (26, ['Am7', 'Em7', 'Fmaj7', 'E'], 66, 'pa'),  # salt
+        (25, ['Am7', 'Fmaj7', 'Dm7', 'E7'], 72, 'pma'),  # a bakery
+        (26, ['Fmaj7', 'Em7', 'Am7', 'Gsus'], 60, 'pl'),  # a bell far away
+        (25, ['Am', 'F', 'Dm', 'E'], 60, 'pm'),  # where are you
+        (23, ['Am', 'Dm', 'Am', 'E'], 56, 'prc'),  # no answer
+        (22, ['Dm', 'Am', 'F', 'E'], 56, 'pm'),  # still walking
+        (24, ['Am', 'Em', 'F', 'G'], 56, 'prh'),  # not yet
+        (22, ['Am', 'F', 'Dm', 'E'], 54, 'pr'),  # the fourth evening
+        (24, ['Dm7', 'Fmaj7', 'Am7', 'Gsus'], 66, 'pal'),  # close
+        (24, ['F', 'G', 'Am', 'G'], 80, 'pmabd'),  # the sea
+        (26, ['Fmaj7', 'G', 'Cmaj7', 'Gsus'], 60, 'plc'),  # seven
+        (24, ['Fmaj7', 'Em7', 'Dm7', 'G'], 60, 'pl'),  # behind you
+        (26, ['C', 'Em', 'F', 'G'], 66, 'pml'),  # late
+        (26, ['Am7', 'Fmaj7', 'C', 'G'], 66, 'pm'),  # why
+        (26, ['F', 'G', 'Em7', 'Am'], 72, 'pma'),  # the way here
+        (25, ['Cmaj7', 'Am7', 'Fmaj7', 'G'], 66, 'pal'),  # the bench
+        (26, ['Cadd9', 'G', 'Am7', 'F'], 80, 'pmabl'),  # one walk
+        (22, ['Fmaj7', 'G', 'Cmaj7', 'Cmaj7'], 60, 'pl'),  # still connected
+        (14, ['F', 'G', 'C', 'C'], 80, 'pmabd'),  # credits
+    ]),
+    'film_left': (-2, [2, 4, 7, 6, 4, 2, 4, 1], [
+        (23, ['Fmaj7', 'C', 'Dm7', 'G'], 72, 'pal'),  # the station
+        (23, ['C', 'Am7', 'Fmaj7', 'G'], 72, 'pab'),  # lost things
+        (24, ['Am7', 'Fmaj7', 'C', 'Gsus'], 66, 'pm'),  # the first day
+        (26, ['Dm7', 'G', 'Cmaj7', 'Am7'], 66, 'pml'),
+        (24, ['Fmaj7', 'Em7', 'Dm7', 'G'], 72, 'pab'),
+        (23, ['Am', 'Fmaj7', 'Dm', 'E'], 56, 'pmr'),  # the drawer
+        (24, ['C', 'F', 'Am', 'G'], 84, 'pmab'),  # a glove
+        (24, ['C', 'Am7', 'Dm7', 'G'], 84, 'pmab'),  # a scarf
+        (26, ['Fmaj7', 'Cmaj7', 'Dm7', 'G'], 80, 'pmal'),
+        (24, ['C', 'F', 'Dm', 'G'], 92, 'pmabd'),  # the record
+        (24, ['C', 'F', 'Am', 'G'], 92, 'pmabd'),  # a shoe
+        (26, ['Fmaj7', 'C', 'Dm7', 'G'], 72, 'pmab'),  # lunch
+        (24, ['Am7', 'Fmaj7', 'Cmaj7', 'G'], 66, 'pml'),
+        (24, ['C', 'Em', 'F', 'G'], 76, 'pmab'),  # the long way
+        (24, ['Fmaj7', 'Em7', 'Dm7', 'Cmaj7'], 66, 'pmal'),  # the gift
+        (23, ['Am', 'Dm', 'F', 'E'], 56, 'prc'),  # closing
+        (23, ['Am', 'Em', 'F', 'E'], 56, 'pmr'),
+        (24, ['Dm7', 'Am7', 'Fmaj7', 'Gsus'], 60, 'pm'),  # the last day
+        (24, ['Am7', 'Fmaj7', 'Dm7', 'E7'], 56, 'pmh'),
+        (24, ['C', 'Am7', 'Fmaj7', 'G'], 80, 'pab'),  # the trains
+        (23, ['Dm7', 'G', 'Em7', 'Am7'], 76, 'pabm'),
+        (26, ['Fmaj7', 'Em7', 'Dm7', 'Gsus'], 60, 'pml'),  # the drawer opens
+        (24, ['Cmaj7', 'Am7', 'Fmaj7', 'G'], 60, 'pm'),
+        (26, ['Am', 'Fmaj7', 'Dm7', 'E'], 58, 'pmab'),  # years ago
+        (23, ['Am', 'F', 'C', 'G'], 58, 'pmt'),
+        (27, ['Fmaj7', 'C', 'Dm7', 'G'], 60, 'pml'),  # not ready
+        (28, ['C', 'F', 'Am', 'G'], 72, 'pmabl'),  # two under one
+        (25, ['Fmaj7', 'Cmaj7', 'Dm7', 'C'], 56, 'pml'),  # found
+        (14, ['C', 'Am7', 'Fmaj7', 'G'], 72, 'pmal'),  # the end
+    ]),
+    'film_show': (-5, [2, 4, 3, 1, 2, 0, 1, 4], [
+        (28, ['Dm', 'Am', 'F', 'E'], 58, 'pml'),
+        (24, ['Am', 'F', 'Dm', 'E'], 66, 'pab'),
+        (26, ['Dm', 'Am', 'Bdim', 'E'], 62, 'pmc'),
+        (26, ['Am', 'Em', 'F', 'E'], 62, 'pl'),
+        (25, ['Am', 'Dm', 'Am', 'E'], 56, 'prc'),
+        (26, ['Am', 'F', 'Dm', 'E'], 56, 'prl'),
+        (25, ['Dm', 'Am', 'Bdim', 'E'], 56, 'prc'),
+        (24, ['Am', 'Em', 'F', 'E'], 58, 'pl'),
+        (25, ['Am', 'Dm', 'Am', 'E'], 54, 'prt'),
+        (24, ['Am', 'F', 'Dm', 'E'], 58, 'prc'),
+        (25, ['Dm', 'Am', 'Bdim', 'E'], 54, 'prth'),
+        (24, ['Am', 'Em', 'F', 'E'], 54, 'prt'),
+        (25, ['Am', 'Dm', 'Am', 'E'], 54, 'prth'),
+        (24, ['Am', 'F', 'Dm', 'E'], 56, 'prh'),
+        (25, ['Dm', 'Am', 'Bdim', 'E'], 56, 'prth'),
+        (26, ['Am', 'Em', 'F', 'E'], 52, 'prth'),
+        (24, ['Am', 'Dm', 'F', 'E'], 80, 'prbh'),
+        (25, ['Dm', 'Am', 'Bdim', 'E'], 54, 'prt'),
+        (25, ['Am', 'Em', 'F', 'E'], 54, 'prth'),
+        (27, ['Am', 'F', 'Dm', 'E'], 60, 'pml'),
+        (26, ['Dm', 'Am', 'F', 'E'], 60, 'pml'),
+        (24, ['Am', 'Dm', 'F', 'E'], 100, 'prbdh'),
+        (26, ['F', 'G', 'C', 'C'], 60, 'pml'),
+        (25, ['C', 'F', 'Am', 'G'], 66, 'pal'),
+        (26, ['Am', 'F', 'Dm', 'E'], 60, 'pmc'),
+        (24, ['Am', 'Dm', 'Am', 'E'], 54, 'prlc'),
+        (14, ['F', 'G', 'C', 'C'], 80, 'pmabd'),
+    ]),
+    'film_light': (2, [4, 6, 7, 4, 2, 4, 1, 0], [
+        (27, ['Dm', 'Bb', 'F', 'C'], 66, 'pal'),
+        (26, ['Dm', 'Gm', 'Bb', 'A'], 60, 'prl'),
+        (27, ['F', 'C', 'Dm', 'Bb'], 72, 'pab'),
+        (24, ['Dm', 'Gm', 'C', 'F'], 66, 'pa'),
+        (25, ['F', 'Am', 'Bb', 'C'], 72, 'pab'),
+        (25, ['Gm', 'Dm', 'A', 'Dm'], 72, 'pab'),
+        (24, ['Bb', 'F', 'Gm', 'A'], 66, 'pa'),
+        (22, ['Dm', 'Bb', 'F', 'C'], 60, 'prl'),
+        (26, ['F', 'C', 'Dm', 'Bb'], 66, 'pal'),
+        (27, ['Dm', 'Gm', 'Dm', 'A'], 60, 'prc'),
+        (24, ['Gm', 'Dm', 'Bb', 'A'], 60, 'prc'),
+        (26, ['Dm', 'Bb', 'Gm', 'A'], 66, 'pml'),
+        (24, ['F', 'Am', 'Bb', 'C'], 63, 'pal'),
+        (22, ['Dm', 'Am', 'Dm', 'A'], 54, 'prch'),
+        (26, ['Gm', 'Dm', 'A', 'Dm'], 58, 'prc'),
+        (23, ['F', 'C', 'Gm', 'C'], 72, 'pab'),
+        (23, ['Bb', 'F', 'Gm', 'C'], 72, 'pab'),
+        (26, ['F', 'Bb', 'C', 'F'], 72, 'pmab'),
+        (26, ['Dm', 'Bb', 'F', 'C'], 60, 'pl'),
+        (26, ['Bb', 'F', 'Gm', 'Dm'], 63, 'pml'),
+        (27, ['Dm', 'Bb', 'Gm', 'A'], 84, 'trd'),
+        (26, ['Gm', 'Dm', 'Bb', 'A'], 54, 'prl'),
+        (25, ['F', 'C', 'Dm', 'Bb'], 63, 'pal'),
+        (25, ['Dm', 'Bb', 'F', 'C'], 60, 'pml'),
+        (23, ['F', 'Am', 'Bb', 'C'], 72, 'pab'),
+        (27, ['Bb', 'F', 'Gm', 'C'], 63, 'pl'),
+        (26, ['Dm', 'Gm', 'Bb', 'A'], 60, 'pml'),
+        (24, ['Dm', 'Bb', 'F', 'C'], 60, 'prl'),
+        (26, ['F', 'C', 'Bb', 'F'], 63, 'pml'),
+        (25, ['Gm', 'Dm', 'A', 'Dm'], 52, 'prh'),
+        (26, ['Bb', 'F', 'C', 'F'], 52, 'pl'),
+        (27, ['F', 'C', 'Dm', 'Bb'], 60, 'pal'),
+        (28, ['Bb', 'C', 'Am', 'Dm'], 63, 'pmal'),
+        (28, ['Bb', 'F', 'C', 'F'], 60, 'pmal'),
+        (14, ['F', 'C', 'Bb', 'F'], 80, 'pmabd'),
+    ]),
+    'film_passenger': (-2, [4, 7, 6, 4, 2, 3, 2, 0], [
+        (25, ['Am7', 'Fmaj7', 'Dm7', 'E'], 60, 'pml'),
+        (25, ['Am', 'Fmaj7', 'C', 'Em7'], 66, 'pab'),
+        (25, ['Am7', 'Fmaj7', 'Dm7', 'E'], 60, 'pac'),
+        (25, ['Fmaj7', 'Am7', 'Dm7', 'Gsus'], 62, 'pam'),
+        (25, ['Am', 'Bdim', 'Dm', 'E'], 60, 'pcl'),
+        (25, ['Am', 'Bdim', 'Dm', 'E'], 66, 'pabc'),
+        (24, ['Am7', 'Fmaj7', 'Dm7', 'E'], 58, 'pc'),
+        (25, ['Am', 'Fmaj7', 'C', 'Em7'], 60, 'pal'),
+        (24, ['Am', 'Fmaj7', 'C', 'Em7'], 66, 'pab'),
+        (25, ['Am7', 'Fmaj7', 'Dm7', 'E'], 56, 'pa'),
+        (25, ['Fmaj7', 'Am7', 'Dm7', 'Gsus'], 66, 'pal'),
+        (25, ['Am', 'Bdim', 'Dm', 'E'], 66, 'pal'),
+        (25, ['Am', 'Bdim', 'Dm', 'E'], 56, 'prh'),
+        (25, ['Am', 'Bdim', 'Dm', 'E'], 64, 'prth'),
+        (25, ['Am7', 'Fmaj7', 'Dm7', 'E'], 54, 'prl'),
+        (25, ['Am', 'Bdim', 'Dm', 'E'], 96, 'prbd'),
+        (25, ['Am7', 'Fmaj7', 'Dm7', 'E'], 54, 'pm'),
+        (25, ['Am', 'Bdim', 'Dm', 'E'], 72, 'prbc'),
+        (25, ['Am7', 'Fmaj7', 'Dm7', 'E'], 60, 'pal'),
+        (28, ['Am', 'Bdim', 'Dm', 'E'], 52, 'prh'),
+        (25, ['Fmaj7', 'Am7', 'Dm7', 'Gsus'], 56, 'pm'),
+        (25, ['Am7', 'Fmaj7', 'Dm7', 'E'], 58, 'pa'),
+        (28, ['Am7', 'Fmaj7', 'Dm7', 'E'], 52, 'pmr'),
+        (27, ['Am', 'Fmaj7', 'C', 'Em7'], 56, 'pm'),
+        (27, ['Fmaj7', 'Am7', 'Dm7', 'Gsus'], 60, 'pam'),
+        (26, ['Fmaj7', 'Am7', 'Dm7', 'Gsus'], 58, 'pml'),
+        (26, ['Am', 'Fmaj7', 'C', 'Em7'], 62, 'pab'),
+        (28, ['Fmaj7', 'Am7', 'Dm7', 'Gsus'], 56, 'pml'),
+        (28, ['Fmaj7', 'Am7', 'Dm7', 'Gsus'], 60, 'pmab'),
+        (25, ['C', 'G', 'Am', 'F'], 58, 'pm'),
+        (26, ['C', 'G', 'Am', 'F'], 66, 'pmal'),
+        (28, ['Am7', 'Fmaj7', 'Dm7', 'E'], 54, 'pmlc'),
+        (14, ['F', 'G', 'C', 'C'], 80, 'pmabd'),
+    ]),
+    'film_letters': (2, [4, 6, 7, 4, 2, 3, 1, 0], [
+        (26, ['Cmaj7', 'Am7', 'Fmaj7', 'G'], 66, 'pal'),  # the ship sets out
+        (25, ['Am7', 'Fmaj7', 'C', 'G'], 60, 'pal'),  # two pods
+        (25, ['Cmaj7', 'Am7', 'Fmaj7', 'G'], 72, 'pmal'),  # the robot
+        (27, ['C', 'F', 'Am', 'G'], 70, 'pmal'),  # the first waking
+        (25, ['Cmaj7', 'Am7', 'Fmaj7', 'G'], 72, 'pmal'),  # the table
+        (27, ['Fmaj7', 'G', 'Em', 'Am'], 66, 'pml'),  # the first note
+        (27, ['C', 'F', 'Am', 'G'], 80, 'pmal'),  # ink on a hand
+        (26, ['Cmaj7', 'Am7', 'Fmaj7', 'G'], 72, 'pmab'),  # the reply
+        (23, ['Am7', 'Fmaj7', 'C', 'G'], 58, 'pal'),  # goodnight, pod two
+        (22, ['Fmaj7', 'G', 'Em', 'Am'], 58, 'pal'),  # ten years, ten more
+        (25, ['C', 'F', 'Am', 'G'], 84, 'mab'),  # an answer
+        (25, ['Cmaj7', 'Am7', 'Fmaj7', 'G'], 80, 'mabc'),  # the slow game
+        (26, ['Fmaj7', 'G', 'Em', 'Am'], 72, 'pmal'),  # two moons
+        (27, ['Am7', 'Fmaj7', 'C', 'G'], 66, 'pmal'),  # the kettle
+        (27, ['Am', 'Dm', 'Am', 'E'], 56, 'pml'),  # a door with nobody
+        (27, ['C', 'F', 'Am', 'G'], 76, 'pmab'),  # the list
+        (26, ['Fmaj7', 'G', 'Em', 'Am'], 66, 'pmal'),  # two of us
+        (26, ['Am7', 'Fmaj7', 'C', 'G'], 60, 'pml'),  # at the glass
+        (22, ['Dm', 'Am', 'Bdim', 'E'], 84, 'prth'),  # something broke
+        (24, ['Am', 'Dm', 'Am', 'E'], 88, 'pbcth'),  # too early
+        (27, ['Dm', 'Am', 'Bdim', 'E'], 60, 'prth'),  # never opened
+        (26, ['Am', 'Dm', 'Am', 'E'], 62, 'pmr'),  # the letters on the table
+        (27, ['Dm', 'Am', 'Bdim', 'E'], 56, 'prl'),  # who writes
+        (28, ['Am7', 'Fmaj7', 'C', 'G'], 60, 'pal'),  # talking in sleep
+        (27, ['Fmaj7', 'G', 'Em', 'Am'], 62, 'pml'),  # the words
+        (26, ['C', 'F', 'Am', 'G'], 72, 'pmal'),  # the hand with the pen
+        (27, ['Am', 'Dm', 'Am', 'E'], 58, 'pmr'),  # pod two
+        (27, ['Fmaj7', 'G', 'Em', 'Am'], 62, 'pmal'),  # not alone
+        (28, ['Am7', 'Fmaj7', 'C', 'G'], 58, 'pmalh'),  # the last letter
+        (23, ['Cmaj7', 'Am7', 'Fmaj7', 'G'], 72, 'pmabl'),  # arrival
+        (28, ['Fmaj7', 'G', 'Em', 'Am'], 66, 'pmal'),  # both awake
+        (26, ['Cmaj7', 'Am7', 'Fmaj7', 'G'], 76, 'pmabl'),  # two moons
+        (27, ['C', 'F', 'Am', 'G'], 72, 'pmabl'),  # the tree
+        (28, ['Cmaj7', 'Am7', 'Fmaj7', 'G'], 66, 'pmal'),  # just live it
+        (14, ['F', 'G', 'C', 'C'], 80, 'pmabd'),  # the end
+    ]),
+    'film_table': (5, [2, 4, 5, 6, 5, 4, 1, 2], [
+        (25, ['F', 'Dm', 'Bb', 'C'], 66, 'pam'),
+        (24, ['F', 'Dm', 'Bb', 'C'], 66, 'pab'),
+        (24, ['Bb', 'F', 'Gm', 'C'], 64, 'pm'),
+        (24, ['Bb', 'F', 'Gm', 'C'], 70, 'pab'),
+        (26, ['Dm', 'Bb', 'Gm', 'A'], 58, 'pm'),
+        (23, ['Dm', 'Bb', 'Gm', 'A'], 60, 'pac'),
+        (24, ['Bb', 'F', 'Gm', 'C'], 62, 'pa'),
+        (22, ['Dm', 'Am', 'Bb', 'F'], 52, 'pmr'),
+        (24, ['F', 'Dm', 'Bb', 'C'], 80, 'pabm'),
+        (26, ['Bb', 'F', 'Gm', 'C'], 62, 'pam'),
+        (25, ['F', 'Dm', 'Bb', 'C'], 66, 'pml'),
+        (24, ['Bb', 'F', 'Gm', 'C'], 68, 'pam'),
+        (24, ['F', 'Bb', 'C', 'F'], 104, 'abmd'),
+        (22, ['F', 'Dm', 'Bb', 'C'], 76, 'pam'),
+        (24, ['F', 'C', 'Dm', 'Bb'], 96, 'abmd'),
+        (24, ['F', 'Dm', 'Bb', 'C'], 64, 'pm'),
+        (24, ['Bb', 'F', 'Gm', 'C'], 68, 'paml'),
+        (24, ['F', 'Dm', 'Bb', 'C'], 66, 'pm'),
+        (25, ['Dm', 'Am', 'Bb', 'F'], 56, 'pac'),
+        (24, ['Dm', 'Bb', 'Gm', 'A'], 50, 'pl'),
+        (24, ['Dm', 'Am', 'Bb', 'F'], 56, 'pm'),
+        (26, ['Dm', 'Bb', 'Gm', 'A'], 52, 'pr'),
+        (24, ['F', 'C', 'Dm', 'Bb'], 84, 'pabml'),
+        (24, ['Dm', 'Am', 'Bb', 'F'], 54, 'pa'),
+        (24, ['F', 'C', 'Dm', 'Bb'], 90, 'pabml'),
+        (25, ['Dm', 'Bb', 'Gm', 'A'], 50, 'prc'),
+        (25, ['Dm', 'Am', 'Bb', 'F'], 56, 'pam'),
+        (24, ['Bb', 'F', 'Gm', 'C'], 58, 'pm'),
+        (22, ['Dm', 'Am', 'Bb', 'F'], 52, 'pmr'),
+        (27, ['Dm', 'Bb', 'Gm', 'A'], 54, 'pac'),
+        (25, ['Bb', 'F', 'Gm', 'C'], 56, 'pm'),
+        (25, ['Bb', 'F', 'Gm', 'C'], 60, 'pam'),
+        (24, ['F', 'Dm', 'Bb', 'C'], 56, 'pml'),
+        (26, ['F', 'C', 'Dm', 'Bb'], 62, 'pabm'),
+        (24, ['F', 'Dm', 'Bb', 'C'], 60, 'pml'),
+        (25, ['F', 'C', 'Dm', 'Bb'], 58, 'pabml'),
+        (14, ['F', 'Bb', 'C', 'F'], 72, 'pabml'),
+    ]),
+    'film_percent': (2, [7, 6, 4, 2, 4, 1, 2, 0], [
+        (26, ['Cadd9', 'Fmaj7', 'Am7', 'G'], 72, 'pal'),  # the ride up
+        (24, ['C', 'F', 'Am7', 'G'], 76, 'pab'),
+        (25, ['Am', 'F', 'Dm', 'E'], 60, 'prt'),  # it stops
+        (25, ['Am', 'Em', 'F', 'E'], 56, 'prc'),  # eight percent
+        (23, ['Dm', 'Am', 'Bdim', 'E'], 56, 'prc'),
+        (25, ['Am', 'Bdim', 'Dm', 'E'], 84, 'prbtx'),  # the warning
+        (25, ['Am', 'F', 'Dm', 'E'], 70, 'prth'),  # the ladder
+        (27, ['Am7', 'Fmaj7', 'Dm7', 'Em7'], 58, 'pml'),  # the bent tree
+        (24, ['Dm', 'Am', 'Bdim', 'E'], 60, 'prc'),
+        (24, ['Am', 'Bdim', 'F', 'E'], 80, 'prtb'),  # white out
+        (25, ['Am', 'F', 'Bdim', 'E'], 70, 'prth'),
+        (23, ['Fmaj7', 'Am7', 'Dm7', 'Em7'], 56, 'pr'),
+        (25, ['Am7', 'Fmaj7', 'C', 'Em7'], 58, 'pa'),  # the cave
+        (24, ['Fmaj7', 'C', 'Am7', 'G'], 60, 'pm'),
+        (26, ['Cadd9', 'Fmaj7', 'Cadd9', 'G'], 72, 'pab'),  # chocolate
+        (26, ['Am7', 'Em7', 'Fmaj7', 'Cmaj7'], 58, 'pm'),
+        (26, ['Fmaj7', 'Cmaj7', 'Dm7', 'Am7'], 60, 'pml'),
+        (24, ['Fmaj7', 'Em7', 'Dm7', 'Cmaj7'], 60, 'pm'),
+        (25, ['Am', 'Dm', 'F', 'E'], 50, 'prh'),  # stay awake
+        (28, ['C', 'Am7', 'Fmaj7', 'G'], 66, 'pmabl'),  # their song
+        (24, ['Am7', 'Fmaj7', 'Dm7', 'G'], 56, 'prc'),
+        (24, ['Am', 'Em', 'F', 'E'], 60, 'prbh'),  # out again
+        (24, ['F', 'G', 'Am', 'G'], 92, 'pabm'),  # a light
+        (27, ['Am', 'Bdim', 'Dm', 'E'], 52, 'prth'),  # their own lamp
+        (25, ['Am7', 'Fmaj7', 'Dm7', 'G'], 62, 'pl'),
+        (25, ['F', 'G', 'C', 'Am'], 72, 'pabl'),  # the ring
+        (26, ['C', 'G', 'Am', 'F'], 92, 'pabd'),
+        (27, ['Am', 'F', 'Dm', 'E'], 56, 'prch'),  # one percent
+        (27, ['Dm7', 'Am7', 'Bdim', 'E7'], 50, 'pr'),
+        (26, ['Am7', 'Fmaj7', 'C', 'G'], 54, 'pml'),
+        (26, ['F', 'C', 'G', 'Am'], 96, 'pmabd'),  # the helicopter
+        (24, ['C', 'F', 'G', 'C'], 84, 'pmab'),
+        (27, ['Cadd9', 'Am7', 'Fmaj7', 'G'], 66, 'pml'),  # home
+        (27, ['Fmaj7', 'G', 'Am7', 'C'], 60, 'pm'),
+        (22, ['F', 'G', 'C', 'C'], 68, 'pmal'),
+        (14, ['F', 'G', 'C', 'C'], 80, 'pmabd'),
+    ]),
+    'film_treasure': (5, [0, 2, 4, 5, 4, 2, 3, 1], [
+        (26, ['C', 'Am', 'F', 'G'], 76, 'pmab'),
+        (23, ['C', 'Am', 'F', 'G'], 76, 'pmab'),
+        (24, ['C', 'Am', 'F', 'G'], 76, 'pmab'),
+        (25, ['Cmaj7', 'Am7', 'Fmaj7', 'G'], 76, 'pabl'),
+        (24, ['Cmaj7', 'Am7', 'Fmaj7', 'G'], 76, 'pabl'),
+        (27, ['Cmaj7', 'Am7', 'Fmaj7', 'G'], 76, 'pabl'),
+        (26, ['Cmaj7', 'Am7', 'Fmaj7', 'G'], 76, 'pabl'),
+        (26, ['Am', 'F', 'C', 'G'], 92, 'pmabd'),
+        (24, ['Am', 'F', 'C', 'G'], 92, 'pmabd'),
+        (25, ['Am', 'F', 'C', 'G'], 92, 'pmabd'),
+        (24, ['Am', 'F', 'C', 'G'], 92, 'pmabd'),
+        (26, ['C', 'Am', 'F', 'G'], 88, 'pmabd'),
+        (26, ['C', 'Am', 'F', 'G'], 88, 'pmabd'),
+        (23, ['C', 'Am', 'F', 'G'], 88, 'pmabd'),
+        (24, ['Am', 'Em', 'F', 'E'], 84, 'ptbh'),
+        (27, ['Am', 'Em', 'F', 'E'], 84, 'ptbh'),
+        (23, ['Am', 'Em', 'F', 'E'], 84, 'ptbh'),
+        (24, ['Am', 'Em', 'F', 'E'], 84, 'pmabd'),
+        (25, ['Am', 'F', 'C', 'G'], 72, 'pml'),
+        (26, ['Dm', 'Am', 'Bdim', 'E'], 66, 'prcl'),
+        (25, ['Dm', 'Am', 'Bdim', 'E'], 66, 'prcl'),
+        (26, ['Dm', 'Am', 'Bdim', 'E'], 66, 'prcl'),
+        (27, ['Dm', 'Am', 'Bdim', 'E'], 66, 'prcl'),
+        (25, ['Cmaj7', 'Am7', 'Fmaj7', 'G'], 72, 'pal'),
+        (25, ['Cmaj7', 'Am7', 'Fmaj7', 'G'], 72, 'pal'),
+        (27, ['Cmaj7', 'Am7', 'Fmaj7', 'G'], 72, 'pmal'),
+        (25, ['Am', 'F', 'C', 'G'], 64, 'pl'),
+        (27, ['Am', 'F', 'C', 'G'], 64, 'pl'),
+        (28, ['Am', 'F', 'C', 'G'], 64, 'pl'),
+        (26, ['Am', 'F', 'C', 'G'], 64, 'pl'),
+        (27, ['Cmaj7', 'Am7', 'Fmaj7', 'G'], 68, 'pml'),
+        (27, ['Cmaj7', 'Am7', 'Fmaj7', 'G'], 68, 'pml'),
+        (26, ['Cmaj7', 'Am7', 'Fmaj7', 'G'], 68, 'pml'),
+        (26, ['Cmaj7', 'Am7', 'Fmaj7', 'G'], 68, 'pml'),
+        (27, ['C', 'Am', 'F', 'G'], 72, 'pmal'),
+        (27, ['C', 'Am', 'F', 'G'], 72, 'pmal'),
+        (28, ['C', 'Am', 'F', 'G'], 72, 'pmal'),
+        (25, ['Cmaj7', 'Am7', 'Fmaj7', 'G'], 76, 'pmab'),
+        (27, ['Cmaj7', 'Am7', 'Fmaj7', 'G'], 76, 'pmab'),
+        (14, ['F', 'G', 'C', 'C'], 80, 'pmabd'),
+    ]),
     'film_star': (0, [4, 2, 4, 7, 6, 4, 2, 1], [
         (22, ['Cmaj7', 'Am7', 'Fmaj7', 'G'], 72, 'pmal'),  # when there were many
         (17, ['Cmaj7', 'Am7', 'Fmaj7', 'Gsus'], 72, 'pal'),  # the last one

@@ -16,7 +16,12 @@ class FirestorePresenceRepository implements PresenceRepository {
   DateTime? _skewAt;
   static const _skewFor = Duration(minutes: 10);
 
-  Future<void> _measureSkew(DocumentReference<Map<String, dynamic>> ref) async {
+  /// The report that is up now was sent at [before] and there at [after].
+  Future<void> _measureSkew(
+    DocumentReference<Map<String, dynamic>> ref,
+    DateTime before,
+    DateTime after,
+  ) async {
     final last = _skewAt;
     // abs: the phone's clock may have been put back since.
     if (last != null && DateTime.now().difference(last).abs() < _skewFor) {
@@ -27,7 +32,16 @@ class FirestorePresenceRepository implements PresenceRepository {
       final snap = await ref.get(const GetOptions(source: Source.server));
       final ts = snap.data()?['lastSeen'];
       if (ts is Timestamp) {
-        SharedClock.skew = ts.toDate().difference(DateTime.now());
+        final skew = SharedClock.measured(
+          ts.toDate(),
+          before: before,
+          after: after,
+        );
+        if (skew == null) {
+          _skewAt = null; // too slow to tell: with the next report
+        } else {
+          SharedClock.skew = skew;
+        }
       }
     } catch (_) {
       _skewAt = null; // try again with the next report
@@ -41,12 +55,13 @@ class FirestorePresenceRepository implements PresenceRepository {
     required bool visible,
   }) async {
     final ref = _db.collection('presence').doc(uid);
+    final before = DateTime.now();
     await ref.set({
       'online': online && visible,
       'hidden': !visible,
       'lastSeen': FieldValue.serverTimestamp(),
     });
-    await _measureSkew(ref);
+    await _measureSkew(ref, before, DateTime.now());
   }
 
   @override

@@ -163,7 +163,7 @@ final _made = <String, Furniture>{};
 const newYearPuts = <String, List<Put>>{
   'home/hall': [Put.n('newyearwall', 8.35)],
   'town/row2': [Put('newyearcloth', -.3, -.9)],
-  'town/row3': [Put('newyeararch', -3.0, 2.3)],
+  'town/row3': [Put('newyeararch', -3.3, 2.3)],
   'mall/atrium': [Put('newyearlights', 0, 5.6)],
   'fair/gate': [Put.at('newyearlights', -5.4, 8.9)],
   'beach/boardwalk': [Put('newyeararch', 0, 2.7)],

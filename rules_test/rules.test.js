@@ -6,7 +6,7 @@ import {
   assertFails,
   assertSucceeds,
 } from '@firebase/rules-unit-testing';
-import { Bytes, runTransaction, doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, writeBatch, serverTimestamp, getDocs, collection, query, where } from 'firebase/firestore';
+import { Bytes, runTransaction, doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, writeBatch, serverTimestamp, getDocs, collection, query, where, limit } from 'firebase/firestore';
 
 let env;
 before(async () => {
@@ -254,6 +254,38 @@ test('the 10 second cooldown is enforced by the database', async () => {
   await assertSucceeds(sendHuss(env.authenticatedContext('bob').firestore(), 'bob', 'alice'));
 });
 
+test('a cooldown marker may name its HUSS, and then it counts for that one only', async () => {
+  await connectPair();
+  const alice = env.authenticatedContext('alice').firestore();
+  // [ids] sent in one go, with a marker that names [names].
+  const send = (ids, names, count = 1, to = 'bob') => {
+    const b = writeBatch(alice);
+    for (const id of ids) b.set(doc(alice, 'huss', id), { from: 'alice', to, createdAt: serverTimestamp() });
+    b.set(doc(alice, 'hussCooldowns', `alice_${to}`), { lastAt: serverTimestamp(), hussId: names });
+    b.set(doc(alice, 'hussQuota', 'alice'), { day: today(), count });
+    return b.commit();
+  };
+  await assertFails(send(['one', 'two'], 'one'));
+  await assertFails(send(['one'], 'other'));
+  await assertFails(send(['one'], ''));
+  await assertFails(send(['one'], 7));
+  await assertSucceeds(send(['one'], 'one'));
+  await assertFails(send(['two'], 'two', 2)); // still ten seconds
+
+  // A marker on its own cannot point at an old one, nor at a HUSS to another.
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'hussCooldowns', 'alice_bob'), { lastAt: new Date(Date.now() - 60000), hussId: 'one' });
+    await setDoc(doc(ctx.firestore(), 'connections', 'alice_carl'), { members: ['alice', 'carl'], requesterId: 'alice', status: 'accepted', createdAt: new Date(), updatedAt: new Date() });
+  });
+  const mark = (who, over = {}) => setDoc(doc(alice, 'hussCooldowns', `alice_${who}`), { lastAt: serverTimestamp(), ...over });
+  await assertFails(mark('bob', { hussId: 'one' }));
+  await assertFails(mark('carl', { hussId: 'one' }));
+  await assertFails(mark('bob', { junk: 1 }));
+
+  // An app that does not name it can follow one that does.
+  await assertSucceeds(sendHuss(alice, 'alice', 'bob', 'three'));
+});
+
 test('the cooldown marker cannot be read or written for someone else', async () => {
   await connectPair();
   const eve = env.authenticatedContext('eve').firestore();
@@ -300,6 +332,10 @@ test('blocks: only the blocker can create, read and remove them', async () => {
   await assertFails(block(env.authenticatedContext('eve').firestore(), 'bob', 'carol')); // not yours
   await assertFails(block(bob, 'bob', 'bob')); // not yourself
   await assertSucceeds(getDoc(doc(bob, 'blocks', 'bob_alice')));
+  // The app looks for it before it asks somebody to connect.
+  const mine = (who) => getDocs(query(collection(bob, 'blocks'), where('blocker', '==', 'bob'), where('blocked', '==', who), limit(1)));
+  assert.equal((await assertSucceeds(mine('alice'))).size, 1);
+  assert.equal((await assertSucceeds(mine('carol'))).size, 0);
   await assertFails(getDoc(doc(env.authenticatedContext('alice').firestore(), 'blocks', 'bob_alice'))); // blocked can't see
   await assertFails(deleteDoc(doc(env.authenticatedContext('alice').firestore(), 'blocks', 'bob_alice')));
   await assertSucceeds(deleteDoc(doc(bob, 'blocks', 'bob_alice')));

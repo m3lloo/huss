@@ -12,6 +12,11 @@ object WidgetBridge {
 
     fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    fun setStatus(context: Context, text: String) {
+        prefs(context).edit().putString("status", text).apply()
+        HussWidgetProvider.refresh(context)
+    }
+
     fun register(context: Context, messenger: BinaryMessenger, onDone: (() -> Unit)? = null) {
         MethodChannel(messenger, CHANNEL).setMethodCallHandler { call, result ->
             val p = prefs(context)
@@ -29,8 +34,7 @@ object WidgetBridge {
                     mapOf("uid" to (p.getString("uid", "") ?: ""), "name" to (p.getString("name", "") ?: ""))
                 )
                 "setStatus" -> {
-                    p.edit().putString("status", call.argument<String>("text") ?: "").apply()
-                    HussWidgetProvider.refresh(context)
+                    setStatus(context, call.argument<String>("text") ?: "")
                     result.success(null)
                 }
                 "done" -> {

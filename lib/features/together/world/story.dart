@@ -995,7 +995,7 @@ const arrivals = <String, List<Beat>>{
   'cinema': [
     Beat(
       title: 'Lights down',
-      text: 'Pick any two seats. With tickets, the film starts when you sit.',
+      text: 'Pick any seat. Watch alone, or start when you are both ready.',
       from: Shot(0, 5, .25, .5, 14),
       to: Shot(0, -4, 0, .2, 12, y: 3),
       seconds: 5,
@@ -1094,6 +1094,15 @@ const servedTalk = <String, List<List<Beat>>>{
     [Beat.say('', 'You put {n} down in the middle and light the candle.')],
   ],
 };
+
+/// The same in our own kitchen, for the one who did not cook.
+const treatedTalk = <List<Beat>>[
+  [
+    Beat.say('', '{n} is on the table. The whole house smells of it.'),
+    Beat.say('you', 'I made this. With my own hands!'),
+  ],
+  [Beat.say('', '{you} puts {n} down in the middle and lights the candle.')],
+];
 
 /// Whoever is cooked for says thank you too.
 const cookedTalk = <List<Beat>>[

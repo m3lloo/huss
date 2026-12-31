@@ -199,6 +199,8 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/connections/$(pairOf(request.auth.uid, request.resource.data.to))).data.status == 'accepted'
         && !exists(/databases/$(database)/documents/blocks/$(request.resource.data.to + '_' + request.auth.uid))
         && getAfter(/databases/$(database)/documents/hussCooldowns/$(request.auth.uid + '_' + request.resource.data.to)).data.lastAt == request.time
+        // A marker that names its HUSS counts for that one only.
+        && getAfter(/databases/$(database)/documents/hussCooldowns/$(request.auth.uid + '_' + request.resource.data.to)).data.get('hussId', id) == id
         // Daily cap: the same write must raise today's counter by exactly one.
         && getAfter(/databases/$(database)/documents/hussQuota/$(request.auth.uid)).data.day == today()
         && getAfter(/databases/$(database)/documents/hussQuota/$(request.auth.uid)).data.count ==
@@ -228,15 +230,28 @@ service cloud.firestore {
     // Last HUSS time per (sender, recipient). The 10 second gap is enforced
     // here, so a modified app cannot spam someone.
     match /hussCooldowns/{pair} {
+      // `hussId` may be left out. If it is there, it is a HUSS that is sent in
+      // this same write, to the person this marker is about.
+      function namesItsHuss() {
+        let id = request.resource.data.get('hussId', '');
+        return !('hussId' in request.resource.data)
+          || (id is string
+              && getAfter(/databases/$(database)/documents/huss/$(id)).data.from == request.auth.uid
+              && request.auth.uid + '_' + getAfter(/databases/$(database)/documents/huss/$(id)).data.to == pair
+              && getAfter(/databases/$(database)/documents/huss/$(id)).data.createdAt == request.time);
+      }
+
       allow read: if false;
       allow create: if signedIn()
         && pair.matches('^' + request.auth.uid + '_.+$')
-        && request.resource.data.keys().hasOnly(['lastAt'])
-        && request.resource.data.lastAt == request.time;
+        && request.resource.data.keys().hasOnly(['lastAt', 'hussId'])
+        && request.resource.data.lastAt == request.time
+        && namesItsHuss();
       allow update: if signedIn()
         && pair.matches('^' + request.auth.uid + '_.+$')
-        && request.resource.data.keys().hasOnly(['lastAt'])
+        && request.resource.data.keys().hasOnly(['lastAt', 'hussId'])
         && request.resource.data.lastAt == request.time
+        && namesItsHuss()
         && request.time >= resource.data.lastAt + duration.value(10, 's');
       allow delete: if false;
     }

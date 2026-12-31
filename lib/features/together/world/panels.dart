@@ -521,7 +521,8 @@ class TicketPanel extends StatelessWidget {
                             'a seat, or swap them for free.'
                 : '${filmById(t.film).name} is playing. Take a seat!'
           : 'One ticket is for you and ${pair.theirName}, $ticketPrice coins. '
-                'The movie begins when you are both ready.',
+                'Watch alone or together. Jump Then Fall is only for the two '
+                'of you.',
       coins: coins,
       onClose: onClose,
       child: ListView(
@@ -569,6 +570,7 @@ class TicketPanel extends StatelessWidget {
                                 Text(f.about, style: _muted),
                                 Text(
                                   '${f.kind}, ${(f.seconds / 60).round()} minutes'
+                                  '${f.forTwo ? ', only together' : ''}'
                                   '${life.films.contains(f.id) ? ', seen' : ''}',
                                   style: _muted,
                                 ),

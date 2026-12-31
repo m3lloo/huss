@@ -49,6 +49,13 @@ class ThemeController extends ChangeNotifier {
     }
   }
 
+  /// HUSS can stay open for days, so the season may have begun or ended since.
+  void newDay() {
+    final was = accent;
+    _dressUp();
+    if (accent != was) notifyListeners();
+  }
+
   static const _before = 'accentBeforeNewYear', _dressed = 'dressedForNewYear';
 
   void _wear(int i) {

@@ -18,10 +18,21 @@ import 'uses.dart';
 
 part 'film_cast.dart';
 part 'film_faces.dart';
+part 'film_house.dart';
 part 'film_places.dart';
 part 'film_props.dart';
 part 'film_ready.dart';
 part 'film_star.dart';
+part 'film_tale.dart';
+part 'film_treasure.dart';
+part 'film_percent.dart';
+part 'film_table.dart';
+part 'film_letters.dart';
+part 'film_passenger.dart';
+part 'film_light.dart';
+part 'film_show.dart';
+part 'film_left.dart';
+part 'film_distance.dart';
 part 'film_sea.dart';
 part 'film_bolt.dart';
 part 'film_moon.dart';
@@ -373,6 +384,7 @@ class Film {
     this.shots, {
     this.cues = const [],
     this.told = false,
+    this.forTwo = false,
     this.parts = const [],
   });
 
@@ -387,6 +399,9 @@ class Film {
 
   /// Told by `a` to `b`, so it matters who is who (see [flips]).
   final bool told;
+
+  /// Only for the two of you together: nobody can watch it alone.
+  final bool forTwo;
 
   /// Where the chapters begin, and what each is called.
   final List<(FilmShot, String)> parts;
@@ -677,6 +692,46 @@ final _props = <String, List<Box>>{
       _b(x, z, .1, .1, .5, 2.2, 0x5A5F6B),
     _b(0, 0, 1.8, 1.8, 2.7, .2, 0x3A3F4A),
   ],
+  // Upstairs has to be got to somehow.
+  'stairs': [
+    for (var i = 0; i < 9; i++)
+      _b(
+        -1.6 + i * .4,
+        0,
+        .4,
+        1.0,
+        0,
+        .3 + i * .3,
+        i.isEven ? 0x7A5138 : 0x6A4530,
+      ),
+  ],
+  // The old house from outside, one window awake upstairs.
+  'oldhouse': [
+    _b(0, 0, 7.6, 2.4, 0, 4.4, 0x8D7A6A),
+    _b(0, 0, 8.4, 3.0, 4.4, .5, 0x4E3F3C),
+    _b(0, 0, 6.4, 2.6, 4.9, .7, 0x5E4A44),
+    _b(0, 0, 3.6, 2.2, 5.6, .7, 0x6A544C),
+    _b(2.4, 0, .6, .6, 5.6, 1.6, 0x6A4A42),
+    _b(0, 1.22, 1.4, .1, 0, 2.4, 0x3E2A22),
+    _b(.45, 1.3, .12, .06, 1.1, .12, 0xE8C45A),
+    for (final x in [-2.4, 2.4]) _b(x, 1.22, 1.2, .08, .9, 1.2, 0x2C3252),
+    _b(-2.4, 1.22, 1.2, .08, 2.8, 1.1, 0x2C3252),
+    _b(2.4, 1.22, 1.2, .08, 2.8, 1.1, 0xFFD890, true),
+  ],
+  'recorder': [
+    _b(0, 0, .8, .4, 0, .34, 0x4A3B34),
+    for (final x in [-.2, .2]) _b(x, .21, .22, .03, .08, .22, 0xD9C6A0),
+    _b(.32, .21, .07, .03, .24, .07, 0xE5484D, true),
+  ],
+  // The walls of the old house: faded green, and darker at night.
+  'oldwall': [
+    _b(0, 0, 22, .3, 0, 5.4, 0xA9AE93),
+    _b(0, .2, 22, .1, 0, 1.1, 0x6E5844),
+  ],
+  'oldnightwall': [
+    _b(0, 0, 24, .3, 0, 6, 0x3F4A48),
+    _b(0, .2, 24, .1, 0, 1.0, 0x35302F),
+  ],
   'biglight': [_b(0, 0, .9, .9, .95, 1.5, 0xFFF3B0, true)],
   'dimlight': [_b(0, 0, .9, .9, .95, 1.5, 0x5D6670)],
   'bulb': [
@@ -706,6 +761,16 @@ final _made = {
     ..._dressing,
     ..._filmBeds,
     ..._frames,
+    ..._treasureProps,
+    ..._percentProps,
+    ..._houseProps,
+    ..._tableProps,
+    ..._lettersProps,
+    ..._passengerProps,
+    ..._lightProps,
+    ..._showProps,
+    ..._leftProps,
+    ..._distanceProps,
   }.entries)
     e.key: Furniture(e.value),
 };
@@ -1127,7 +1192,25 @@ Actor _roams(
   final (t1, q) = path[i + 1];
   if (p != q) {
     final last = i == path.length - 2;
-    return _walks(c, p, q, t0, t1, t, then: last ? then : null, talk: talk);
+    final going = _walks(
+      c,
+      p,
+      q,
+      t0,
+      t1,
+      t,
+      then: last ? then : null,
+      talk: talk,
+    );
+    if (i == 0 || path[i - 1].$2 == p) return going;
+    // Round a corner without stopping: that takes a moment too.
+    return going.copyWith(
+      facing: turnToward(
+        headingOf(path[i - 1].$2, p),
+        going.facing,
+        _ease(t0, t0 + .35, t),
+      ),
+    );
   }
   final before = i > 0 ? headingOf(path[i - 1].$2, p) : null;
   final after = i + 2 < path.length ? headingOf(q, path[i + 2].$2) : then;
@@ -1187,7 +1270,8 @@ Actor _walks(
 }
 
 /// One of the couple's moves from the world, [t] seconds in, looping its middle
-/// so it can last as long as the shot.
+/// so it can last as long as the shot. [met] when they look at each other
+/// already, from the move before.
 (List<Actor>, List<Particle>) _together(
   Interaction k,
   double t,
@@ -1196,9 +1280,18 @@ Actor _walks(
   Offset pa,
   Offset pb, {
   double y = 0,
+  bool met = false,
 }) {
   final at = t.clamp(0.0, k.seconds - .01);
-  final p = posesFor(k, at, meFrom: pa, partnerFrom: pb, meLeft: true);
+  final p = posesFor(
+    k,
+    at,
+    meFrom: pa,
+    partnerFrom: pb,
+    meLeft: true,
+    meFacing: met ? headingOf(pa, pb) : .55,
+    partnerFacing: met ? headingOf(pb, pa) : -.55,
+  );
   Actor lift(Actor x) =>
       y == 0 ? x : x.copyWith(pos: V3(x.pos.x, x.pos.y + y, x.pos.z));
   return (
@@ -1354,7 +1447,8 @@ FilmShot _credits(String name, List<String> thanks) => FilmShot(
   from: const Shot(0, 0, 0, .12, 11, y: 2.6),
   to: const Shot(0, 0, 0, .1, 9.5, y: 2.4),
   play: (t, a, b) {
-    final (who, air) = t < 7
+    // Twice each, one right after the other.
+    final (who, air) = t < 6.8
         ? _together(
             Interaction.wave,
             t % 3.4,
@@ -1362,14 +1456,16 @@ FilmShot _credits(String name, List<String> thanks) => FilmShot(
             b,
             const Offset(-3.4, .6),
             const Offset(3.4, .6),
+            met: t >= 3.4,
           )
         : _together(
             Interaction.bow,
-            (t - 7) % 3.6,
+            (t - 6.8) % 3.6,
             a,
             b,
             const Offset(-3.4, .6),
             const Offset(3.4, .6),
+            met: true,
           );
     return _cut(actors: who, air: air);
   },
@@ -1381,6 +1477,16 @@ final films = <Film>[
   _theLastStar,
   _somethingForTheSea,
   _theBolt,
+  _theHouse,
+  _treasureFilm,
+  _percentFilm,
+  _tableFilm,
+  _lettersFilm,
+  _passengerFilm,
+  _lightFilm,
+  _showFilm,
+  _leftFilm,
+  _distanceFilm,
 ];
 
 Film filmById(String id) =>
@@ -1886,8 +1992,18 @@ final photoTime =
 /// A good moment of each film for its poster: the moon, the chase, the storm,
 /// the door.
 final posterTime = {
+  'treasure': _treasurePoster,
+  'percent': _percentPoster,
+  'table': _tablePoster,
+  'letters': _lettersPoster,
+  'passenger': _passengerPoster,
+  'light': _lightPoster,
+  'show': _showPoster,
+  'left': _leftPoster,
+  'distance': _distancePoster,
   'moon': _theMoonSmiled.startOf(_moonSmiles) + 14,
   'star': _theLastStar.startOf(_starChase) + 7,
   'sea': _somethingForTheSea.startOf(_sea8) + 14,
   'bolt': _theBolt.startOf(_boltEnters) + 12,
+  'house': _theHouse.startOf(_houseLast) + 18,
 };

@@ -59,10 +59,15 @@ const dailyTasks = [
 
 const taskCoins = 6, allTasksCoins = 12, levelCoins = 10;
 
+/// Tests take the jobs of this day on every date: a job done brings coins, and
+/// what they count would depend on the day they run.
+@visibleForTesting
+String? jobsOfDay;
+
 /// The three jobs of [day], the same on both phones.
 List<DailyTask> tasksOf(String day) {
   var h = 17;
-  for (final u in day.codeUnits) {
+  for (final u in (jobsOfDay ?? day).codeUnits) {
     h = (h * 31 + u) & 0x3fffffff;
   }
   final r = math.Random(h);
@@ -99,6 +104,7 @@ class Ticket {
     this.go = 0,
     this.ready = const {},
     this.gone,
+    this.alone,
   });
   final String film;
   final int start;
@@ -114,6 +120,10 @@ class Ticket {
 
   /// Who left, so that it stopped.
   final String? gone;
+
+  /// Who began it without the other one, while it runs. It does not stop for
+  /// the other one, who can still come and sit down.
+  final String? alone;
 
   /// Nobody is watching it right now: it has not begun, or it is paused.
   bool get idle => start == 0 || held != null;
@@ -358,6 +368,7 @@ class WorldLife {
     'gallery',
     'notes',
     'dress',
+    'solo',
   };
 
   /// The strip of the two of you that was printed just before [now], if any.
@@ -399,7 +410,7 @@ class WorldLife {
           if (e.value is num && (e.value as num) > 0)
             e.key.toString(): (e.value as num).toInt(),
       };
-      final t = m['ticket'], a = m['ask'];
+      final t = m['ticket'], a = m['ask'], solo = m['solo'];
       final dress = m['dress'] is Map ? m['dress'] as Map : const {};
       StripCard? strip(Object? v) {
         final s = StripCard.decode(v), d = s == null ? null : dress['${s.at}'];
@@ -429,6 +440,9 @@ class WorldLife {
                     for (final v in all) '$v',
                 },
                 gone: t['b'] as String?,
+                alone: solo is Map && t['h'] == null && solo['s'] == t['s']
+                    ? solo['by'] as String?
+                    : null,
               )
             : null,
         ask: a is Map
@@ -482,6 +496,10 @@ class WorldLife {
         if (ticket!.ready.isNotEmpty) 'r': [...ticket!.ready],
         'b': ?ticket!.gone,
       },
+    // Apart from the ticket: a phone with an older version writes that again
+    // without it, and the film would stop for the one who is not there. It
+    // counts for the film that began then, and only while that runs.
+    if (ticket?.alone case final by?) 'solo': {'by': by, 's': ticket!.start},
     if (ask != null) 'ask': {'by': ask!.by, 'l': ask!.look, 'h': ask!.half},
     'cooked': [...cooked],
     'films': [...films],
@@ -739,8 +757,32 @@ abstract final class Life {
     );
   }
 
+  /// [uid] does not wait for the other one: [film] begins, or goes on from where
+  /// it stopped, when the countdown is over.
+  static LifeChange watchAlone(
+    WorldLife w,
+    String day,
+    String film,
+    String uid,
+    int nowMs,
+  ) {
+    final t = w.ticket, now = w.on(day);
+    if (t == null || t.film != film || !t.idle) return (life: now, coins: 0);
+    final go = nowMs + countdown.inMilliseconds;
+    return (
+      life: now._with(
+        ticket: () =>
+            Ticket(film, start: go - (t.held ?? 0), go: go, alone: uid),
+      ),
+      coins: 0,
+    );
+  }
+
   /// [gone] left: [film] stops [at] milliseconds in, on both phones. Whoever
-  /// [stays] is still ready, so it goes on as soon as the other one is.
+  /// [stays] is still ready, so it goes on as soon as the other one is. With
+  /// [showing] only the one that began then: a phone that was late to hear of
+  /// another chapter does not stop that. One that somebody watches alone only
+  /// stops for them.
   static LifeChange holdFilm(
     WorldLife w,
     String day,
@@ -748,9 +790,15 @@ abstract final class Life {
     int at, {
     required String gone,
     String? stays,
+    int? showing,
   }) {
     final t = w.ticket, now = w.on(day);
-    if (t == null || t.film != film) return (life: now, coins: 0);
+    if (t == null ||
+        t.film != film ||
+        (showing != null && t.start != showing) ||
+        (t.alone != null && t.alone != gone)) {
+      return (life: now, coins: 0);
+    }
     final begun = !t.idle || t.held != null;
     return (
       life: now._with(
@@ -789,7 +837,7 @@ abstract final class Life {
                 ready: t.ready,
                 gone: t.gone,
               )
-            : Ticket(film, start: go - to, go: go),
+            : Ticket(film, start: go - to, go: go, alone: t.alone),
       ),
       coins: 0,
     );
@@ -816,14 +864,20 @@ abstract final class Life {
     coins: 0,
   );
 
-  /// [uid] woke up and read what the other one did.
-  static LifeChange readNotes(WorldLife w, String day, String uid) => (
+  /// [uid] woke up and read what the other one did. What was not [told] yet,
+  /// by the time it was done, is left for the next time.
+  static LifeChange readNotes(
+    WorldLife w,
+    String day,
+    String uid, {
+    Set<int>? told,
+  }) => (
     life: w
         .on(day)
         ._with(
           notes: [
             for (final n in w.notes)
-              if (n.by == uid) n,
+              if (n.by == uid || told != null && !told.contains(n.at)) n,
           ],
         ),
     coins: 0,

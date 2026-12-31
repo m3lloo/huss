@@ -1,3 +1,4 @@
+import 'package:huss/features/onboarding/splash_stage.dart';
 import 'package:material_ui/material_ui.dart' show Scrollable, TextFormField;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -76,7 +77,7 @@ void main() {
     (tester) async {
       await _openApp(tester);
       await tester.pump(const Duration(milliseconds: 1200));
-      expect(find.text('HUSS'), findsWidgets);
+      expect(find.byType(SplashStage), findsOneWidget);
 
       await _pastSplash(tester);
       expect(find.text('Get started'), findsOneWidget);

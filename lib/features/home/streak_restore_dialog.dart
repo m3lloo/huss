@@ -58,7 +58,16 @@ class _StreakRestoreDialogState extends State<StreakRestoreDialog> {
     });
     try {
       await widget.onRestore();
-      if (mounted) Navigator.pop(context, true);
+      if (!mounted) return;
+      // Tapped away meanwhile: then a page would go with it. And something
+      // else may have opened on top: leave that one.
+      final mine = ModalRoute.of(context);
+      if (mine == null || !mine.isActive) return;
+      if (mine.isCurrent) {
+        Navigator.pop(context, true);
+      } else {
+        Navigator.of(context).removeRoute(mine, true);
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {

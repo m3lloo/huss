@@ -12,9 +12,24 @@ import '../firestore/firestore_film_music_repository.dart';
 
 class FirebaseAuthRepository implements AuthRepository {
   FirebaseAuthRepository([FirebaseAuth? auth])
-    : _auth = auth ?? FirebaseAuth.instance;
+    : _auth = auth ?? FirebaseAuth.instance {
+    // As long as the app: there is one of these.
+    AppLifecycleListener(onResume: _lookVerified);
+  }
 
   final FirebaseAuth _auth;
+
+  /// The link in the email opens somewhere else, and Firebase only hears of it
+  /// when asked: so ask when somebody comes back from there.
+  Future<void> _lookVerified() async {
+    final user = _auth.currentUser;
+    if (user == null || user.emailVerified) return;
+    try {
+      await user.reload();
+    } catch (e) {
+      debugPrint('HUSS auth: not known whether the email is verified ($e)');
+    }
+  }
 
   static AuthUser? _map(User? u) => u == null
       ? null
@@ -81,7 +96,12 @@ class FirebaseAuthRepository implements AuthRepository {
   @override
   Future<void> sendEmailVerification() async {
     try {
-      await _auth.currentUser?.sendEmailVerification();
+      await _auth.currentUser?.reload();
+      final user = _auth.currentUser;
+      if (user?.emailVerified ?? false) {
+        throw const AppFailure('Your email is already verified.');
+      }
+      await user?.sendEmailVerification();
     } on FirebaseAuthException catch (e) {
       throw AppFailure(_message(e));
     }

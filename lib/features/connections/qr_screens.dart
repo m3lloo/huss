@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../app/session.dart';
+import '../../core/utils/shared_clock.dart';
 import '../../core/responsive/responsive.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/offline_banner.dart';
@@ -41,7 +42,7 @@ class _MyQrScreenState extends ConsumerState<MyQrScreen> {
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       final e = _expires;
-      if (_token != null && e != null && !e.isAfter(DateTime.now())) {
+      if (_token != null && e != null && !e.isAfter(SharedClock.now())) {
         setState(() => _token = null); // expired: stop showing a dead code
       } else if (_token != null) {
         setState(() {});
@@ -90,7 +91,7 @@ class _MyQrScreenState extends ConsumerState<MyQrScreen> {
   @override
   Widget build(BuildContext context) {
     final profile = ref.watch(sessionProvider).profile;
-    final left = _expires?.difference(DateTime.now());
+    final left = _expires?.difference(SharedClock.now());
     final expired =
         _token == null && !_busy && _error == null && _expires != null;
     final secondsLeft = left == null ? 0 : left.inSeconds.clamp(0, 99999);

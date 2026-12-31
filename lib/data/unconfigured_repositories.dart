@@ -155,6 +155,9 @@ class UnconfiguredHussRepository implements HussRepository {
   }) => Future.error(_notConnected);
 
   @override
+  Future<List<HussEvent>> history(String myUid) async => const [];
+
+  @override
   Future<int> countWith(String myUid, String otherUid) async => 0;
 
   @override

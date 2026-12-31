@@ -88,15 +88,20 @@ class NewYearCard extends StatelessWidget {
   );
 }
 
+/// The fireworks are on the screen, however they came there.
+bool newYearOpen = false;
+
 /// The whole screen full of fireworks, with the two of us under them.
 Future<void> showNewYear(
   BuildContext context, {
   required AvatarConfig mine,
   AvatarConfig? theirs,
-}) {
+}) async {
+  if (newYearOpen) return;
+  newYearOpen = true;
   HapticFeedback.mediumImpact();
   unawaited(BackgroundMusic.instance.suit('song_auld'));
-  return showGeneralDialog<void>(
+  await showGeneralDialog<void>(
     context: context,
     barrierDismissible: true,
     barrierLabel: 'Close the fireworks',
@@ -106,11 +111,37 @@ Future<void> showNewYear(
   );
 }
 
-class _NewYearNight extends StatelessWidget {
+class _NewYearNight extends StatefulWidget {
   const _NewYearNight({required this.mine, this.theirs});
 
   final AvatarConfig mine;
   final AvatarConfig? theirs;
+
+  @override
+  State<_NewYearNight> createState() => _NewYearNightState();
+}
+
+class _NewYearNightState extends State<_NewYearNight> {
+  /// Looks again now and then: at midnight it has begun.
+  Timer? _look;
+  bool _here = NewYear.here();
+
+  @override
+  void initState() {
+    super.initState();
+    _look = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_here == NewYear.here()) return;
+      HapticFeedback.mediumImpact();
+      setState(() => _here = NewYear.here());
+    });
+  }
+
+  @override
+  void dispose() {
+    _look?.cancel();
+    newYearOpen = false;
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -166,7 +197,7 @@ class _NewYearNight extends StatelessWidget {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                for (final a in [mine, ?theirs])
+                                for (final a in [widget.mine, ?widget.theirs])
                                   Flexible(
                                     child: IdleBlockyCharacter(
                                       height: tall,

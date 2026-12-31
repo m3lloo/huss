@@ -110,8 +110,8 @@ class _PhotoWallScreenState extends ConsumerState<PhotoWallScreen> {
     return PartnerGate(
       uid: widget.uid,
       builder: (context, c) {
-        final dates = [...?ref.watch(datesProvider(widget.uid)).value]
-          ..sort((a, b) => b.day.compareTo(a.day));
+        final known = ref.watch(datesProvider(widget.uid));
+        final dates = [...?known.value]..sort((a, b) => b.day.compareTo(a.day));
         final online = isOnline(ref);
         return SubScreen(
           title: 'Photo wall',
@@ -144,7 +144,13 @@ class _PhotoWallScreenState extends ConsumerState<PhotoWallScreen> {
                       : null,
                 ),
               ),
-            _NoPhotos(uid: widget.uid, dates: dates, name: c.other.displayName),
+            // Not before the dates are here, or they would seem to be gone.
+            if (known.hasValue)
+              _NoPhotos(
+                uid: widget.uid,
+                dates: dates,
+                name: c.other.displayName,
+              ),
           ],
         );
       },

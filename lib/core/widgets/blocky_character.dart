@@ -3353,6 +3353,8 @@ class _IdleBlockyCharacterState extends State<IdleBlockyCharacter>
         builder: (context, _) {
           final s = _c.value * _loop;
           final dt = (s - _last).clamp(0.0, 0.05);
+          // Round again: without this it waves at the same moment every time.
+          if (s < _last) _waveFrom -= _loop;
           _last = s;
           // A flick keeps turning and slows down on its own.
           _drag += _spin * dt;
